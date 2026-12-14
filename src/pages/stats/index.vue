@@ -214,11 +214,12 @@ import {
 import {
   clearRepoConfig,
   exportToRepo,
-  fetchRepoContent,
   fetchRepoContentAtCommit,
+  fetchRepoFile,
   getRepoConfig,
   hasRepoBound,
   listRepoBackups,
+  listRepoRoot,
   saveRepoConfig,
   verifyRepoToken,
   verifyRepo,
@@ -580,55 +581,101 @@ const onExportCloud = async () => {
 }
 
 const onImportCloud = async () => {
-  uni.showLoading({ title: '读取云端历史', mask: true })
+  uni.showLoading({ title: '读取云端文件', mask: true })
+  let files: any[] = []
   try {
-    const commits = await listRepoBackups()
+    files = await listRepoRoot()
     uni.hideLoading()
-    if (!commits.length) {
-      uni.showToast({ title: '还没有云端备份', icon: 'none' })
-      return
-    }
-    // 只有一条，直接读最新版
-    if (commits.length === 1) {
-      const latest = commits[0]
-      uni.showLoading({ title: '下载备份', mask: true })
-      const text = await fetchRepoContent()
-      uni.hideLoading()
-      confirmImport(text, latest.updatedAt)
-      return
-    }
-    // 多条，让用户选
-    const list = commits.slice(0, 6)
-    const itemList = list.map((c) => c.updatedAt)
-    uni.showActionSheet({
-      itemList,
-      success: async (res) => {
-        const target = list[res.tapIndex]
-        uni.showLoading({ title: '下载备份', mask: true })
-        try {
-          const text = await fetchRepoContentAtCommit(target.commitSha)
-          uni.hideLoading()
-          confirmImport(text, target.updatedAt)
-        } catch (e: any) {
-          uni.hideLoading()
-          console.error('fetch repo content error:', e)
-          uni.showModal({
-            title: '下载失败',
-            content: String(e?.message || e || '未知错误'),
-            showCancel: false,
-          })
-        }
-      },
-    })
   } catch (e: any) {
     uni.hideLoading()
-    console.error('list repo backups error:', e)
-    uni.showModal({
-      title: '读取失败',
-      content: String(e?.message || e || '未知错误'),
-      showCancel: false,
+    uni.showModal({ title: '读取失败', content: String(e?.message || e), showCancel: false })
+    return
+  }
+
+  if (!files.length) {
+    uni.showToast({ title: '仓库里还没有 JSON 文件', icon: 'none' })
+    return
+  }
+
+  // 用户选文件（只有 1 个就直接用）
+  const pickFile = (): Promise<string> =>
+    new Promise((resolve) => {
+      if (files.length === 1) {
+        resolve(files[0].path)
+        return
+      }
+      const itemList = files.map((f: any) => `${f.name}  ·  ${f.updatedAt || '未知时间'}`)
+      uni.showActionSheet({
+        itemList,
+        success: (res) => resolve(files[res.tapIndex].path),
+        fail: () => resolve(''),
+      })
+    })
+
+  const filePath = await pickFile()
+  if (!filePath) return
+
+  // 查这个文件的 commit 历史
+  uni.showLoading({ title: '读取历史版本', mask: true })
+  let commits: any[] = []
+  try {
+    commits = await listRepoBackups(filePath)
+    uni.hideLoading()
+  } catch (e: any) {
+    uni.hideLoading()
+    uni.showModal({ title: '读取失败', content: String(e?.message || e), showCancel: false })
+    return
+  }
+
+  const doDownload = (commitSha?: string, label?: string) => {
+    uni.showLoading({ title: '下载备份', mask: true })
+    const p = commitSha
+      ? fetchRepoContentAtCommitForPath(commitSha, filePath)
+      : fetchRepoFile(filePath)
+    p.then((text) => {
+      uni.hideLoading()
+      confirmImport(text, label || '最新版')
+    }).catch((e: any) => {
+      uni.hideLoading()
+      uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
     })
   }
+
+  // 只有 1 条 commit 或没 commit 记录，直接读最新文件
+  if (commits.length <= 1) {
+    doDownload(undefined, commits[0]?.updatedAt)
+    return
+  }
+
+  // 多条 commit，让用户选历史版本
+  const list = commits.slice(0, 6)
+  const itemList = list.map((c) => c.updatedAt)
+  uni.showActionSheet({
+    itemList: ['最新版（当前文件）', ...itemList],
+    success: (res) => {
+      if (res.tapIndex === 0) {
+        doDownload(undefined, '最新版')
+      } else {
+        const target = list[res.tapIndex - 1]
+        doDownload(target.commitSha, target.updatedAt)
+      }
+    },
+  })
+}
+
+/** 从任意文件的历史 commit 读取内容 */
+const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: string): Promise<string> => {
+  const { token, owner, repo } = getRepoConfig()
+  const res = await new Promise<any>((resolve) => {
+    uni.request({
+      url: `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${commitSha}/${encodeURIComponent(filePath)}?access_token=${token}`,
+      method: 'GET',
+      success: (r) => resolve(r),
+      fail: (r) => resolve({ statusCode: 0, data: '', errMsg: r.errMsg }),
+    })
+  })
+  if (res.statusCode !== 200) throw new Error('读取历史版本失败')
+  return typeof res.data === 'string' ? res.data : String(res.data || '')
 }
 </script>
 
