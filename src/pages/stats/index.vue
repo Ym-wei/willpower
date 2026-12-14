@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <view class="header">
       <view class="header__title">统计报表</view>
@@ -139,13 +139,39 @@
         <text class="card__tip">换手机时使用</text>
       </view>
 
-      <view class="backup__actions">
-        <view class="backup__btn" @click="onExport">导出备份</view>
-        <view class="backup__btn backup__btn--ghost" @click="onImport">导入备份</view>
+      <view class="backup__section">
+        <view class="backup__section-head">
+          <text class="backup__section-title">本地备份</text>
+        </view>
+        <view class="backup__actions">
+          <view class="backup__btn" @click="onExport">导出备份</view>
+          <view class="backup__btn backup__btn--ghost" @click="onImport">导入备份</view>
+        </view>
+        <view class="backup__hint">导出保存为 JSON 文件到手机的文档/willpower 或下载/willpower 目录。</view>
       </view>
-      <view class="backup__hint">导出会把备份保存为 JSON 文件，放在手机的“文档/willpower”或“下载/willpower”目录；导入时从同一目录选择文件。H5 端会直接下载文件。</view>
-    </view>
 
+      <view class="backup__section">
+        <view class="backup__section-head">
+          <text class="backup__section-title">Gitee 云端备份</text>
+          <text :class="['backup__bind-tag', repoBound ? 'backup__bind-tag--on' : '']">
+            {{ repoBound ? `已绑定 ${repoOwner}/${repoName}` : '未绑定' }}
+          </text>
+        </view>
+
+        <template v-if="repoBound">
+          <view class="backup__actions">
+            <view class="backup__btn" @click="onExportCloud">导出到云端</view>
+            <view class="backup__btn backup__btn--ghost" @click="onImportCloud">从云端导入</view>
+          </view>
+          <view class="backup__hint">通过 Gitee 私有仓库备份，单文件 50MB，自带版本历史。</view>
+          <view class="backup__unbind" @click="onUnbindRepo">解除绑定</view>
+        </template>
+        <template v-else>
+          <view class="backup__btn backup__btn--full" @click="onBindRepo">绑定 Gitee 仓库</view>
+          <view class="backup__hint">Gitee 建一个私有仓库（空仓库），填仓库名即可。</view>
+        </template>
+      </view>
+    </view>
     <Tabbar />
   </view>
 </template>
@@ -183,9 +209,25 @@ import {
   listBackupFiles,
   readBackupFile,
   saveBackupFile,
+  shareBackupFile,
 } from '@/shared/utils/backupFile'
+import {
+  clearRepoConfig,
+  exportToRepo,
+  fetchRepoContent,
+  fetchRepoContentAtCommit,
+  getRepoConfig,
+  hasRepoBound,
+  listRepoBackups,
+  saveRepoConfig,
+  verifyRepoToken,
+  verifyRepo,
+} from '@/shared/utils/repoBackup'
 
 const statusBarHeight = getStatusBarHeight()
+const repoBound = ref(hasRepoBound())
+const repoOwner = ref(getRepoConfig().owner || '')
+const repoName = ref(getRepoConfig().repo || '')
 
 const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -323,10 +365,16 @@ const onExport = async () => {
     uni.hideLoading()
     console.error('export backup error:', e)
     uni.showModal({
-      title: '导出失败',
-      content: String(e?.message || e || '未知错误'),
-      showCancel: false,
-    })
+          title: '备份已保存',
+          content: `位置：${result.path}\n物理路径：${result.physicalPath}\n\n可以点分享把文件发到微信或其他 App。`,
+          confirmText: '分享',
+          cancelText: '完成',
+          success: (res) => {
+            if (res.confirm) {
+              shareBackupFile(result.physicalPath)
+            }
+          },
+        })
   }
 }
 
@@ -424,6 +472,162 @@ const onImport = async () => {
     uni.hideLoading()
     console.error('list backup files error:', e)
     uni.showToast({ title: '读取备份失败', icon: 'none' })
+  }
+}
+
+// ========== Gitee 仓库云端备份 ==========
+
+const onBindRepo = () => {
+  // 第一步：输入 token
+  uni.showModal({
+    title: '绑定 Gitee 仓库（1/3）',
+    editable: true,
+    placeholderText: '粘贴你的 Gitee 私人令牌',
+    confirmText: '下一步',
+    success: async (res1: any) => {
+      if (!res1.confirm) return
+      const token = String(res1.content || '').trim()
+      if (!token) {
+        uni.showToast({ title: 'token 不能为空', icon: 'none' })
+        return
+      }
+      uni.showLoading({ title: '验证 token', mask: true })
+      try {
+        const login = await verifyRepoToken(token)
+        uni.hideLoading()
+        // 第二步：输入仓库名（owner 从 /user 接口自动拿到）
+        uni.showModal({
+          title: `绑定 Gitee 仓库（2/3）\n账号：${login}`,
+          editable: true,
+          placeholderText: '输入仓库名，例如 willpower-backup',
+          confirmText: '验证仓库',
+          success: async (res2: any) => {
+            if (!res2.confirm) return
+            const repo = String(res2.content || '').trim()
+            if (!repo) {
+              uni.showToast({ title: '仓库名不能为空', icon: 'none' })
+              return
+            }
+            uni.showLoading({ title: '验证仓库', mask: true })
+            try {
+              await verifyRepo(login, repo, token)
+              uni.hideLoading()
+              saveRepoConfig({ token, owner: login, repo })
+              repoOwner.value = login
+              repoName.value = repo
+              repoBound.value = true
+              uni.showToast({ title: `绑定成功（${login}/${repo}）`, icon: 'success' })
+            } catch (e: any) {
+              uni.hideLoading()
+              uni.showModal({
+                title: '仓库验证失败',
+                content: String(e?.message || e || '未知错误'),
+                showCancel: false,
+              })
+            }
+          },
+        })
+      } catch (e: any) {
+        uni.hideLoading()
+        uni.showModal({
+          title: 'token 验证失败',
+          content: String(e?.message || e || '未知错误'),
+          showCancel: false,
+        })
+      }
+    },
+  })
+}
+
+const onUnbindRepo = () => {
+  uni.showModal({
+    title: '解除绑定',
+    content: '解除后不会删除云端仓库里的备份，只是不再自动使用这个 token。',
+    success: (res) => {
+      if (!res.confirm) return
+      clearRepoConfig()
+      repoBound.value = false
+      repoOwner.value = ''
+      repoName.value = ''
+      uni.showToast({ title: '已解除绑定', icon: 'none' })
+    },
+  })
+}
+
+const onExportCloud = async () => {
+  uni.showLoading({ title: '生成备份中', mask: true })
+  try {
+    const data = await exportBackup()
+    const json = JSON.stringify(data)
+    uni.hideLoading()
+    uni.showLoading({ title: '上传到 Gitee', mask: true })
+    const result = await exportToRepo(json)
+    uni.hideLoading()
+    uni.showModal({
+      title: result.isUpdate ? '云端已更新' : '云端备份成功',
+      content: `时间：${result.updatedAt}\n\n链接：${result.htmlUrl}`,
+      showCancel: false,
+    })
+  } catch (e: any) {
+    uni.hideLoading()
+    console.error('export cloud error:', e)
+    uni.showModal({
+      title: '导出失败',
+      content: String(e?.message || e || '未知错误'),
+      showCancel: false,
+    })
+  }
+}
+
+const onImportCloud = async () => {
+  uni.showLoading({ title: '读取云端历史', mask: true })
+  try {
+    const commits = await listRepoBackups()
+    uni.hideLoading()
+    if (!commits.length) {
+      uni.showToast({ title: '还没有云端备份', icon: 'none' })
+      return
+    }
+    // 只有一条，直接读最新版
+    if (commits.length === 1) {
+      const latest = commits[0]
+      uni.showLoading({ title: '下载备份', mask: true })
+      const text = await fetchRepoContent()
+      uni.hideLoading()
+      confirmImport(text, latest.updatedAt)
+      return
+    }
+    // 多条，让用户选
+    const list = commits.slice(0, 6)
+    const itemList = list.map((c) => c.updatedAt)
+    uni.showActionSheet({
+      itemList,
+      success: async (res) => {
+        const target = list[res.tapIndex]
+        uni.showLoading({ title: '下载备份', mask: true })
+        try {
+          const text = await fetchRepoContentAtCommit(target.commitSha)
+          uni.hideLoading()
+          confirmImport(text, target.updatedAt)
+        } catch (e: any) {
+          uni.hideLoading()
+          console.error('fetch repo content error:', e)
+          uni.showModal({
+            title: '下载失败',
+            content: String(e?.message || e || '未知错误'),
+            showCancel: false,
+          })
+        }
+      },
+    })
+  } catch (e: any) {
+    uni.hideLoading()
+    console.error('list repo backups error:', e)
+    uni.showModal({
+      title: '读取失败',
+      content: String(e?.message || e || '未知错误'),
+      showCancel: false,
+    })
   }
 }
 </script>
@@ -686,6 +890,42 @@ const onImport = async () => {
 }
 
 .backup {
+  &__section {
+    padding-top: 24rpx;
+
+    & + & {
+      margin-top: 24rpx;
+      padding-top: 28rpx;
+      border-top: 1rpx solid #f1f5f9;
+    }
+  }
+
+  &__section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  &__section-title {
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #333;
+  }
+
+  &__bind-tag {
+    font-size: 20rpx;
+    color: #f39c12;
+    background: #fef5e7;
+    padding: 4rpx 14rpx;
+    border-radius: 20rpx;
+
+    &--on {
+      color: #27ae60;
+      background: #eafaf1;
+    }
+  }
+
   &__actions {
     display: flex;
     margin-top: 8rpx;
@@ -707,6 +947,13 @@ const onImport = async () => {
       background: #f2f3f7;
       color: #555555;
     }
+
+    &--full {
+      width: 100%;
+      flex: none;
+      background: #ff6633; // Gitee 橙
+      color: #ffffff;
+    }
   }
 
   &__hint {
@@ -714,6 +961,13 @@ const onImport = async () => {
     font-size: 22rpx;
     line-height: 34rpx;
     color: #9aa0a6;
+  }
+
+  &__unbind {
+    margin-top: 16rpx;
+    font-size: 22rpx;
+    color: #e74c3c;
+    text-align: center;
   }
 }
 

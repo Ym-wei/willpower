@@ -71,16 +71,8 @@ const installWgt = (url: string) => {
 const handleWgt = (info: VersionInfo) => {
   const serverWgtVersion = Number(info.wgtName || 0)
   if (!info.wgtUrl || !serverWgtVersion || serverWgtVersion <= localWgtVersion) return
-  uni.showModal({
-    title: '发现新版本内容',
-    content: info.wgtDesc ? `${info.wgtDesc}\n\n是否立即更新？` : '检测到新的版本内容，是否立即更新？',
-    showCancel: true,
-    confirmText: '立即更新',
-    cancelText: '稍后',
-    success: (res) => {
-      if (res.confirm) installWgt(info.wgtUrl as string)
-    },
-  })
+  // 自动热更新：下载 → 安装 → 重启，全程不弹窗
+  installWgt(info.wgtUrl as string)
 }
 
 /** App 启动时检查更新：版本号不同走整包更新，相同则比较 wgt 版本 */

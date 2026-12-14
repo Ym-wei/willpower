@@ -49,7 +49,7 @@ android {
     defaultConfig {
         applicationId "com.willpower.app"
         minSdkVersion 21
-        targetSdkVersion 30
+        targetSdkVersion 28
         versionCode versionProps['verCode']
         versionName versionProps['verName']
         multiDexEnabled true
