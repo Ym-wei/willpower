@@ -26,6 +26,20 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "历史备注"
       }
+    },
+    {
+      "path": "pages/webview/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "网页"
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "我的"
+      }
     }
   ],
   "tabBar": {
@@ -41,6 +55,10 @@
       {
         "pagePath": "pages/stats/index",
         "text": "统计"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的"
       }
     ]
   },

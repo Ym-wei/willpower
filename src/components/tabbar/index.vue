@@ -25,9 +25,9 @@ const tabBarList = ref([
     path: '/pages/index/index',
   },
   {
-    text: '统计',
-    icon: 'icon-tongji',
-    path: '/pages/stats/index',
+    text: '我的',
+    icon: 'icon-wo',
+    path: '/pages/mine/index',
   },
 ])
 
@@ -82,9 +82,7 @@ onBeforeMount(() => {
 
 const tabBarChange = (path: string, index: number) => {
   pageStore.setTabBarActive(index)
-  routeReLaunch({
-    url: path,
-  })
+  uni.switchTab({ url: path })
 }
 </script>
 
@@ -123,7 +121,7 @@ const tabBarChange = (path: string, index: number) => {
 
     .item-name {
       position: relative;
-      font-size: 28rpx;
+      font-size: 20rpx;
       text-align: center;
     }
 

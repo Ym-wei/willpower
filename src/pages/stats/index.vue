@@ -133,45 +133,6 @@
       <common-empty v-else title="还没有备注" small />
     </view>
 
-    <view class="card backup">
-      <view class="card__head">
-        <text class="card__title">数据备份</text>
-        <text class="card__tip">换手机时使用</text>
-      </view>
-
-      <view class="backup__section">
-        <view class="backup__section-head">
-          <text class="backup__section-title">本地备份</text>
-        </view>
-        <view class="backup__actions">
-          <view class="backup__btn" @click="onExport">导出备份</view>
-          <view class="backup__btn backup__btn--ghost" @click="onImport">导入备份</view>
-        </view>
-        <view class="backup__hint">导出保存为 JSON 文件到手机的文档/willpower 或下载/willpower 目录。</view>
-      </view>
-
-      <view class="backup__section">
-        <view class="backup__section-head">
-          <text class="backup__section-title">Gitee 云端备份</text>
-          <text :class="['backup__bind-tag', repoBound ? 'backup__bind-tag--on' : '']">
-            {{ repoBound ? `已绑定 ${repoOwner}/${repoName}` : '未绑定' }}
-          </text>
-        </view>
-
-        <template v-if="repoBound">
-          <view class="backup__actions">
-            <view class="backup__btn" @click="onExportCloud">导出到云端</view>
-            <view class="backup__btn backup__btn--ghost" @click="onImportCloud">从云端导入</view>
-          </view>
-          <view class="backup__hint">通过 Gitee 私有仓库备份，单文件 50MB，自带版本历史。</view>
-          <view class="backup__unbind" @click="onUnbindRepo">解除绑定</view>
-        </template>
-        <template v-else>
-          <view class="backup__btn backup__btn--full" @click="onBindRepo">绑定 Gitee 仓库</view>
-          <view class="backup__hint">Gitee 建一个私有仓库（空仓库），填仓库名即可。</view>
-        </template>
-      </view>
-    </view>
     <Tabbar />
   </view>
 </template>
@@ -203,32 +164,8 @@ import {
   type OptionCount,
   type OptionStreak,
 } from '@/shared/db'
-import {
-  canUseFileBackup,
-  downloadBackupFile,
-  listBackupFiles,
-  readBackupFile,
-  saveBackupFile,
-  shareBackupFile,
-} from '@/shared/utils/backupFile'
-import {
-  clearRepoConfig,
-  exportToRepo,
-  fetchRepoContentAtCommit,
-  fetchRepoFile,
-  getRepoConfig,
-  hasRepoBound,
-  listRepoBackups,
-  listRepoRoot,
-  saveRepoConfig,
-  verifyRepoToken,
-  verifyRepo,
-} from '@/shared/utils/repoBackup'
 
 const statusBarHeight = getStatusBarHeight()
-const repoBound = ref(hasRepoBound())
-const repoOwner = ref(getRepoConfig().owner || '')
-const repoName = ref(getRepoConfig().repo || '')
 
 const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六']
 

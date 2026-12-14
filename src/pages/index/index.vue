@@ -2,14 +2,19 @@
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <view class="header">
       <view class="header__left">
-        <view class="header__title">意志力打卡1</view>
+        <view class="header__title">意志力打卡</view>
         <view class="header__sub">记录每一次自律与坚持</view>
       </view>
-      <view class="streak">
-        <text class="streak__label">已保持</text>
-        <view class="streak__main">
-          <text class="streak__value">{{ streakDays === null ? '—' : streakDays }}</text>
-          <text class="streak__unit">天</text>
+      <view class="header__right">
+        <view class="header__entry" @click="goStats">
+          <text class="header__entry-text">统计</text>
+        </view>
+        <view class="streak">
+          <text class="streak__label">已保持</text>
+          <view class="streak__value"
+            >{{ streakDays === null ? '—' : streakDays }}
+            <text class="streak__unit">天</text>
+          </view>
         </view>
       </view>
     </view>
@@ -122,12 +127,7 @@
       @submit="onSubmitOption"
     >
       <view class="add-form">
-        <input
-          v-model="newOptionName"
-          class="add-form__input"
-          placeholder="例如：熬夜、刷短视频"
-          maxlength="12"
-        />
+        <input v-model="newOptionName" class="add-form__input" placeholder="例如：熬夜、刷短视频" maxlength="12" />
         <view class="add-form__icons">
           <view
             v-for="icon in iconOptions"
@@ -200,9 +200,7 @@ const monthTitle = computed(() => getMonthTitle(month.value))
 const cells = computed(() => buildMonthCells(month.value))
 const selectedTitle = computed(() => `${getDateTitle(selectedDate.value)} ${getWeekdayText(selectedDate.value)}`)
 const monthDayCount = computed(() => Object.keys(records.value).length)
-const monthRecordCount = computed(() =>
-  Object.values(records.value).reduce((total, ids) => total + ids.length, 0),
-)
+const monthRecordCount = computed(() => Object.values(records.value).reduce((total, ids) => total + ids.length, 0))
 
 const loadOptions = async () => {
   options.value = await getOptions()
@@ -229,6 +227,10 @@ onShow(async () => {
   uni.hideTabBar({ animation: false })
   await Promise.all([loadOptions(), loadRecords(), loadMarks(), loadStreak()])
 })
+
+const goStats = () => {
+  uni.switchTab({ url: '/pages/stats/index' })
+}
 
 const changeMonth = async (delta: number) => {
   month.value = addMonth(month.value, delta)
@@ -422,29 +424,50 @@ const onDeleteOption = (option: CheckOption) => {
     font-size: 24rpx;
     color: #9aa0a6;
   }
+
+  &__right {
+    display: flex;
+    align-items: center;
+    gap: 20rpx;
+  }
+
+  &__entry {
+    display: flex;
+    align-items: center;
+    padding: 10rpx 20rpx;
+    background: #fff1f1;
+    border-radius: 28rpx;
+  }
+
+  &__entry-text {
+    font-size: 24rpx;
+    color: #ff5c58;
+    font-weight: 500;
+  }
+
+  &__entry-arrow {
+    font-size: 24rpx;
+    color: #ff5c58;
+    margin-left: 2rpx;
+  }
 }
 
 .streak {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  padding-top: 6rpx;
+  padding: 8rpx 0;
 
   &__label {
     font-size: 22rpx;
     color: #9aa0a6;
-  }
-
-  &__main {
-    display: flex;
-    align-items: baseline;
-    margin-top: 2rpx;
+    margin-right: 8rpx;
   }
 
   &__value {
     font-size: 44rpx;
     font-weight: 700;
     color: $theme-color;
+    line-height: 1;
   }
 
   &__unit {
