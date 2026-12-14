@@ -2,7 +2,7 @@
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <view class="header">
       <view class="header__left">
-        <view class="header__title">意志力打卡</view>
+        <view class="header__title">意志力打卡1</view>
         <view class="header__sub">记录每一次自律与坚持</view>
       </view>
       <view class="streak">

@@ -114,7 +114,7 @@ function upToOss() {
 
   const ossBasePath = 'zpApk'
 
-  putOSS(`${ossBasePath}/${app.versionName}/will-${app.wgtVersion}_${buildTypeName}.wgt`, targetFile)
+  putOSS(`${ossBasePath}/${app.versionName}/wms-${app.wgtVersion}_${buildTypeName}.wgt`, targetFile)
 
 }
 

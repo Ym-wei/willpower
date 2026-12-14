@@ -6,7 +6,7 @@ import { downloadVersion, toast } from './function'
  * appId 需要与后端登记的 App 标识保持一致，未登记时接口返回空数据，会静默跳过。
  */
 const VERSION_API = 'https://v3.izhongpei.com/ierp/api/sysVersionNotice/getLastVersionNotice'
-const APP_ID = 'will'
+const APP_ID = 'wms'
 
 interface VersionInfo {
   versionName?: string
