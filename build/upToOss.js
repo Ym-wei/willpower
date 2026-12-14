@@ -8,8 +8,8 @@ const OSS = require('ali-oss')
 
 const accessKeyId = process.env.OSS_ACCESS_KEY_ID
 const accessKeySecret = process.env.OSS_ACCESS_KEY_SECRET
-const region = process.env.OSS_REGION || 'oss-cn-shenzhen'
-const bucket = process.env.OSS_BUCKET || 'zp-test'
+const region = process.env.OSS_REGION
+const bucket = process.env.OSS_BUCKET
 
 const client = new OSS({
   region,

@@ -7,6 +7,20 @@
 const fs = require('fs')
 const path = require('path')
 
+// 读取项目根目录 .env（不提交），已存在的环境变量优先
+const envPath = path.join(__dirname, '../.env')
+if (fs.existsSync(envPath)) {
+  fs.readFileSync(envPath, 'utf8')
+    .split(/\r?\n/)
+    .forEach((line) => {
+      const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)$/)
+      if (!match || line.trim().startsWith('#')) return
+      if (!process.env[match[1]]) {
+        process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '')
+      }
+    })
+}
+
 const { execSync } = require('child_process')
 
 const { putOSS } = require('./upToOss')
