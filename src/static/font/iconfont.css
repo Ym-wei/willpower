@@ -1,0 +1,46 @@
+@font-face {
+  font-family: "iconfont"; /* Project id 5259584 */
+  src: url('https://at.alicdn.com/t/c/font_5259584_axvec99xfat.woff2?t=1796714014426') format('woff2'),
+  url('https://at.alicdn.com/t/c/font_5259584_axvec99xfat.woff?t=1796714014426') format('woff'),
+  url('https://at.alicdn.com/t/c/font_5259584_axvec99xfat.ttf?t=1796714014426') format('truetype');
+}
+
+.iconfont {
+  font-family: "iconfont" !important;
+  font-size: 16px;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-riqi:before {
+  content: "\e65e";
+}
+
+.icon-tongji:before {
+  content: "\e680";
+}
+
+.icon-suo:before {
+  content: "\e604";
+}
+
+.icon-keaide:before {
+  content: "\e600";
+}
+
+.icon-wo:before {
+  content: "\e611";
+}
+
+.icon-jilu:before {
+  content: "\e62c";
+}
+
+.icon-yundong-:before {
+  content: "\ee4f";
+}
+
+.icon-zhijin:before {
+  content: "\e6a1";
+}

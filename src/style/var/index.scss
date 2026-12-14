@@ -1,0 +1,65 @@
+@import './function';
+
+// 主题色
+//$theme-color: #007aff;
+$theme-color: #ff5c58;
+// 成功色
+$success-color: #40AE36;
+// 通用边距
+$commonPadding: 24rpx;
+$smallPadding: 16rpx;
+// 边框弧度
+$borderRadius: 20rpx;
+// 边框颜色
+$border-color: #F1F5F9;
+// 浅背景色
+$bg-gray: #F8F8F8;
+
+// tabBar高度
+$tabBarHeight: 110rpx;
+
+$text-color: #333;
+$text-gray: #999;
+$price-color: #FF3E04;
+
+$fontSize-mini: 24rpx;
+$fontSize-small: 26rpx;
+$fontSize-default: 28rpx;
+$fontSize-middle: 32rpx;
+$fontSize-large: 40rpx;
+
+
+$font-colors: (
+        gray: #999,
+        lightBalck: #333,
+        theme: $theme-color,
+        success: $success-color,
+        error: #F66F39
+);
+
+// 渐变
+$linear-primary: linear-gradient(90deg, #FFA18C, #f66f39);
+$linear-default: linear-gradient(to right, #DEDEDE, #BDBDBD);
+$linear-warning: linear-gradient(to right, #FFD673, #FAB662);
+$linear-danger: linear-gradient(to right, #FFA18C, #FF664E);
+$linear-success: linear-gradient(to right, #AEE451, #76D737);
+
+// 业务相关
+$detail-bottom-operation-height: 120rpx;
+
+@mixin radial-bg($color, $base: #f2f3f7) {
+  background-color: $base;
+  background-image: radial-gradient(
+                  closest-side,
+                  $color,
+                  $base
+  ),  radial-gradient(
+                  circle,
+                  rgba(1, 31, 9, 0.8) 0%,
+                  rgba(1, 31, 9, 0.4) 40%,
+                  rgba(1, 31, 9, 0) 70%
+  );;
+  background-size: 170vmax 170vmax, 12vmax 12vmax;
+  background-position: 0vmax -70vmax, 13vmax -17vmax;
+  background-repeat: no-repeat;
+}

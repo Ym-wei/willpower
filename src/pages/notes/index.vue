@@ -1,0 +1,130 @@
+<template>
+  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+    <view class="nav">
+      <view class="nav__back" @click="goBack">‹</view>
+      <view class="nav__title">历史备注</view>
+      <view class="nav__space" />
+    </view>
+
+    <view v-if="notes.length" class="list">
+      <view v-for="item in notes" :key="item.date" class="note-item">
+        <view class="note-item__head">
+          <view class="note-item__date">
+            {{ getDateTitle(item.date) }}
+            <text class="note-item__week">{{ getWeekdayText(item.date) }}</text>
+          </view>
+          <text v-if="item.checked" class="note-item__checked">已打卡</text>
+        </view>
+        <text class="note-item__text">{{ item.note }}</text>
+      </view>
+    </view>
+
+    <common-empty v-else title="还没有备注" />
+  </view>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { getDateTitle, getStatusBarHeight, getWeekdayText } from '@/shared'
+import { getDayNotes, type DayMark } from '@/shared/db'
+
+const statusBarHeight = getStatusBarHeight()
+
+const notes = ref<DayMark[]>([])
+
+const load = async () => {
+  notes.value = await getDayNotes()
+}
+
+onShow(load)
+
+const goBack = () => {
+  uni.navigateBack()
+}
+</script>
+
+<style lang="scss" scoped>
+.page {
+  min-height: 100vh;
+  padding: 0 $commonPadding 40rpx;
+  background: #f5f6f8;
+  box-sizing: border-box;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 0 24rpx;
+
+  &__back {
+    width: 64rpx;
+    height: 64rpx;
+    line-height: 60rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #666666;
+    font-size: 40rpx;
+  }
+
+  &__title {
+    font-size: 34rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__space {
+    width: 64rpx;
+  }
+}
+
+.list {
+  padding-bottom: 40rpx;
+}
+
+.note-item {
+  padding: 24rpx;
+  margin-bottom: 16rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__date {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__week {
+    margin-left: 8rpx;
+    font-size: 22rpx;
+    font-weight: 400;
+    color: #9aa0a6;
+  }
+
+  &__checked {
+    padding: 2rpx 14rpx;
+    border-radius: 999rpx;
+    background: rgba(16, 172, 132, 0.1);
+    font-size: 20rpx;
+    color: #10ac84;
+  }
+
+  &__text {
+    display: block;
+    margin-top: 12rpx;
+    font-size: 26rpx;
+    line-height: 40rpx;
+    color: #555555;
+    word-break: break-all;
+  }
+}
+</style>

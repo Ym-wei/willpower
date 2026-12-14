@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">willpower</string>
+    <string name="dcloud_permission_write_external_storage_message">为保证您正常、安全地使用，需要获取设备储权限使用，请允许。</string>  
+    <string name="dcloud_permission_read_phone_state_message">为保证您正常、安全地使用，需要读取手机状态权限，请允许。</string> 
+</resources>

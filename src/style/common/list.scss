@@ -1,0 +1,131 @@
+/**
+ * 业务主列表通用样式
+ * 覆盖：页面容器、列表容器、卡片的头部/字段区/底部、键值对、空态与操作按钮
+ * 页面只需 @import 本文件，再写页面独有样式
+ */
+
+/* 页面容器 */
+.order-page,
+.goods-page {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+  background-color: #f5f6f8;
+}
+
+/* 列表容器：顶部不留白，避免与吸顶筛选重复 */
+.order-list,
+.record-list {
+  padding: 0 $commonPadding $commonPadding;
+}
+
+/* 列表卡片 */
+.order-card,
+.record-card {
+  margin-bottom: 20rpx;
+  padding: $commonPadding;
+  background-color: #fff;
+  border-radius: $borderRadius;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 20rpx;
+    border-bottom: 1rpx solid $border-color;
+  }
+
+  &__sn,
+  &__title {
+    flex: 1;
+    min-width: 0;
+    margin-right: 16rpx;
+    font-size: $fontSize-small;
+    font-weight: bold;
+    color: $text-color;
+  }
+
+  &__tags {
+    display: flex;
+    flex: none;
+    gap: 12rpx;
+  }
+
+  /* 键值对区域：列布局由 common-kv-list 组件内部负责，这里只控制上下间距 */
+  &__rows,
+  &__body {
+    padding: 20rpx 0;
+    /* 小程序端 class 落在组件宿主节点上，需显式声明块级才能撑满宽度 */
+    /* #ifdef MP-WEIXIN */
+    display: block;
+    /* #endif */
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 20rpx;
+    border-top: 1rpx solid $border-color;
+
+    &--end {
+      justify-content: flex-end;
+    }
+  }
+
+  &__time {
+    flex: 1;
+    min-width: 0;
+    margin-right: 16rpx;
+    font-size: $fontSize-mini;
+    color: $text-gray;
+  }
+
+  &__amount {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+  }
+
+  &__amount-label {
+    margin-right: 8rpx;
+    font-size: $fontSize-mini;
+    color: $text-gray;
+  }
+
+  &__price {
+    font-size: $fontSize-middle;
+    font-weight: bold;
+    color: $price-color;
+  }
+}
+
+/* 键值对 */
+.kv {
+  display: flex;
+  min-width: 0;
+  font-size: $fontSize-mini;
+
+  .k {
+    flex: none;
+    margin-right: 8rpx;
+    color: $text-gray;
+  }
+
+  .v {
+    flex: 1;
+    min-width: 0;
+    color: $text-color;
+  }
+
+  &--full {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 加载到底提示 */
+.no-more {
+  padding: 20rpx 0;
+  font-size: $fontSize-mini;
+  color: $text-gray;
+  text-align: center;
+}

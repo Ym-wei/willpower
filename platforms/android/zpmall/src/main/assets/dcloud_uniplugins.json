@@ -1,0 +1,25 @@
+{  
+  "nativePlugins": [  
+    {
+      "plugins": [  
+        {
+          "type": "module",
+          "name": "cpcn-cpcnpay",
+          "class": "com.cpcn.cpcnpay.CPCNPayModule"
+        },
+        {
+          "type": "module",
+          "name": "JG-JCore",
+          "class": "cn.jiguang.uniplugin_jcore.JCoreModule"
+        },
+        {
+          "type": "module",
+          "name": "JG-JPush",
+          "class": "cn.jiguang.uniplugin_jpush.JPushModule"
+        }
+      ],
+      "integrateType": "aar",
+      "minSdkVersion": "19"
+    }  
+  ]  
+}

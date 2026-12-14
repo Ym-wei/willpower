@@ -1,0 +1,45 @@
+/*
+ * @Author: zhongzhixin
+ * @Date: 2023-04-17 09:54:00
+ * @LastEditors: zhongzhixin
+ * @LastEditTime: 2025-06-07 23:49:54
+ */
+import { defineConfig } from 'vite'
+import uni from '@dcloudio/vite-plugin-uni'
+import { V3_URL, SIT_URL } from './src/shared/api/config'
+
+// const target = V3_URL
+const target = SIT_URL
+const path = require('path')
+
+// https://vitejs.dev/config/
+export default defineConfig({
+  plugins: [uni()],
+  css: {
+    preprocessorOptions: {
+      scss: {
+        additionalData: `
+          @import "@/uni.scss";
+          @import "@/style/var/index.scss";
+        `,
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      '@': path.join(__dirname, 'src'),
+    },
+  },
+  server: {
+    port: 8090,
+    host: true,
+    open: false,
+    proxy: {
+      '/api': {
+        target,
+        changeOrigin: true,
+        rewrite: (p: any) => p.replace(/^\/api/, ''),
+      }
+    },
+  },
+})
