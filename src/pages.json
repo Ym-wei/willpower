@@ -28,6 +28,41 @@
       }
     },
     {
+      "path": "pages/meter/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "抄电表"
+      }
+    },
+    {
+      "path": "pages/meter/add/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "新增抄表"
+      }
+    },
+    {
+      "path": "pages/meter/template/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "修改模板"
+      }
+    },
+    {
+      "path": "pages/meter/stats/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "抄表统计"
+      }
+    },
+    {
+      "path": "pages/backup/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "备份"
+      }
+    },
+    {
       "path": "pages/webview/index",
       "style": {
         "navigationStyle": "custom",

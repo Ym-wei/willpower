@@ -18,12 +18,27 @@ export interface DayMark {
   note: string
 }
 
+export interface MeterItem {
+  room: string
+  value: number
+}
+
+export interface MeterRecord {
+  id: number
+  date: string
+  items: MeterItem[]
+}
+
+export const DEFAULT_METER_ROOMS = ['301', '302', '303', '401', '402', '403', '501', '502', '601', '602']
+
 export interface BackupData {
   version: number
   exportedAt: string
   options: CheckOption[]
   records: RawRecord[]
   days: DayMark[]
+  meters?: MeterRecord[]
+  meterTemplate?: string[]
 }
 
 export interface OptionCount {
@@ -59,10 +74,43 @@ interface Driver {
   listDayMarks(): Promise<DayMark[]>
   setDayChecked(date: string, checked: boolean): Promise<void>
   setDayNote(date: string, note: string): Promise<void>
-  replaceAll(data: { options: CheckOption[]; records: RawRecord[]; days: DayMark[] }): Promise<void>
+  listMeterRecords(): Promise<MeterRecord[]>
+  addMeterRecord(date: string, items: MeterItem[]): Promise<MeterRecord>
+  deleteMeterRecord(id: number): Promise<void>
+  getMeterTemplate(): Promise<string[]>
+  saveMeterTemplate(rooms: string[]): Promise<void>
+  replaceAll(data: {
+    options: CheckOption[]
+    records: RawRecord[]
+    days: DayMark[]
+    meters?: MeterRecord[]
+    meterTemplate?: string[]
+  }): Promise<void>
 }
 
 const escapeSql = (value: string) => value.replace(/'/g, "''")
+
+const parseMeterItems = (raw: string): MeterItem[] => {
+  try {
+    const list = JSON.parse(raw)
+    if (!Array.isArray(list)) return []
+    return list
+      .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
+      .map((item: any) => ({ room: String(item.room), value: Number(item.value) }))
+  } catch (e) {
+    return []
+  }
+}
+
+const normalizeRooms = (raw: any): string[] => {
+  if (!Array.isArray(raw)) return []
+  const result: string[] = []
+  raw.forEach((room) => {
+    const value = String(room ?? '').trim()
+    if (value && !result.includes(value)) result.push(value)
+  })
+  return result
+}
 
 /* ---------------- App 端：plus.sqlite ---------------- */
 const DB_NAME = 'willpower'
@@ -130,6 +178,9 @@ const createSqliteDriver = (sqlite: any): Driver => {
         await exec('CREATE TABLE IF NOT EXISTS wp_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         await exec(
           "CREATE TABLE IF NOT EXISTS wp_days (date TEXT PRIMARY KEY, checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')",
+        )
+        await exec(
+          'CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL)',
         )
         const seeded = await select<{ value: string }>("SELECT value FROM wp_meta WHERE key = 'seeded'")
         if (!seeded.length) {
@@ -245,11 +296,67 @@ const createSqliteDriver = (sqlite: any): Driver => {
         await exec(`INSERT INTO wp_days (date, checked, note) VALUES ('${date}', 0, '${escapeSql(note)}')`)
       }
     },
+    async listMeterRecords() {
+      await ensure()
+      const rows = await select<{ id: number; date: string; items: string }>(
+        'SELECT id, date, items FROM wp_meter_records ORDER BY date DESC, id DESC',
+      )
+      return rows.map((row) => ({
+        id: Number(row.id),
+        date: row.date,
+        items: parseMeterItems(row.items),
+      }))
+    },
+    async addMeterRecord(date, items) {
+      await ensure()
+      await exec(
+        `INSERT INTO wp_meter_records (date, items) VALUES ('${escapeSql(date)}', '${escapeSql(JSON.stringify(items))}')`,
+      )
+      const rows = await select<{ id: number; date: string; items: string }>(
+        'SELECT id, date, items FROM wp_meter_records ORDER BY id DESC LIMIT 1',
+      )
+      const row = rows[0]
+      return { id: Number(row.id), date: row.date, items: parseMeterItems(row.items) }
+    },
+    async deleteMeterRecord(id) {
+      await ensure()
+      await exec(`DELETE FROM wp_meter_records WHERE id = ${Number(id)}`)
+    },
+    async getMeterTemplate() {
+      await ensure()
+      const rows = await select<{ value: string }>(
+        "SELECT value FROM wp_meta WHERE key = 'meter_template'",
+      )
+      if (rows.length) {
+        try {
+          const rooms = normalizeRooms(JSON.parse(rows[0].value))
+          if (rooms.length) return rooms
+        } catch (e) {
+          // ignore invalid template
+        }
+      }
+      const latest = await select<{ items: string }>(
+        'SELECT items FROM wp_meter_records ORDER BY date DESC, id DESC LIMIT 1',
+      )
+      if (latest.length) {
+        const rooms = normalizeRooms(parseMeterItems(latest[0].items).map((item) => item.room))
+        if (rooms.length) return rooms
+      }
+      return DEFAULT_METER_ROOMS.slice()
+    },
+    async saveMeterTemplate(rooms) {
+      await ensure()
+      const normalized = normalizeRooms(rooms)
+      await exec(
+        `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(normalized))}')`,
+      )
+    },
     async replaceAll(data) {
       await ensure()
       await exec('DELETE FROM wp_records')
       await exec('DELETE FROM wp_options')
       await exec('DELETE FROM wp_days')
+      await exec('DELETE FROM wp_meter_records')
       for (const option of data.options) {
         await exec(
           `INSERT INTO wp_options (id, name, color, icon) VALUES (${Number(option.id)}, '${escapeSql(option.name)}', '${option.color}', '${option.icon}')`,
@@ -265,6 +372,19 @@ const createSqliteDriver = (sqlite: any): Driver => {
           `INSERT OR REPLACE INTO wp_days (date, checked, note) VALUES ('${day.date}', ${day.checked ? 1 : 0}, '${escapeSql(day.note)}')`,
         )
       }
+      for (const meter of data.meters || []) {
+        if (!Number.isFinite(Number(meter.id))) continue
+        await exec(
+          `INSERT INTO wp_meter_records (id, date, items) VALUES (${Number(meter.id)}, '${escapeSql(meter.date)}', '${escapeSql(JSON.stringify(meter.items || []))}')`,
+        )
+      }
+      await exec("DELETE FROM wp_meta WHERE key = 'meter_template'")
+      const meterTemplate = normalizeRooms(data.meterTemplate)
+      if (meterTemplate.length) {
+        await exec(
+          `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(meterTemplate))}')`,
+        )
+      }
       await exec("INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('seeded', '1')")
       await exec("INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('defaults_v2', '1')")
     },
@@ -277,6 +397,8 @@ const RECORDS_KEY = 'willpower_records'
 const DAYS_KEY = 'willpower_days'
 const SEED_KEY = 'willpower_seeded'
 const MIGRATE_KEY = 'willpower_defaults_v2'
+const METER_KEY = 'willpower_meter_records'
+const METER_TEMPLATE_KEY = 'willpower_meter_template'
 
 const createStorageDriver = (): Driver => {
   let ensured: Promise<void> | null = null
@@ -401,6 +523,42 @@ const createStorageDriver = (): Driver => {
       marks[date] = { date, checked: !!marks[date]?.checked, note }
       write(DAYS_KEY, marks)
     },
+    async listMeterRecords() {
+      await ensure()
+      return read<MeterRecord[]>(METER_KEY, [])
+        .slice()
+        .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))
+    },
+    async addMeterRecord(date, items) {
+      await ensure()
+      const list = read<MeterRecord[]>(METER_KEY, [])
+      const id = list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
+      const record: MeterRecord = { id, date, items: items.map((item) => ({ ...item })) }
+      write(METER_KEY, [...list, record])
+      return record
+    },
+    async deleteMeterRecord(id) {
+      await ensure()
+      write(
+        METER_KEY,
+        read<MeterRecord[]>(METER_KEY, []).filter((item) => Number(item.id) !== Number(id)),
+      )
+    },
+    async getMeterTemplate() {
+      await ensure()
+      const stored = normalizeRooms(read<string[]>(METER_TEMPLATE_KEY, []))
+      if (stored.length) return stored
+      const latest = read<MeterRecord[]>(METER_KEY, [])
+        .slice()
+        .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))[0]
+      const rooms = normalizeRooms((latest?.items || []).map((item) => item.room))
+      if (rooms.length) return rooms
+      return DEFAULT_METER_ROOMS.slice()
+    },
+    async saveMeterTemplate(rooms) {
+      await ensure()
+      write(METER_TEMPLATE_KEY, normalizeRooms(rooms))
+    },
     async replaceAll(data) {
       await ensure()
       write(OPTIONS_KEY, data.options.map((item) => ({ ...item })))
@@ -410,6 +568,14 @@ const createStorageDriver = (): Driver => {
         marks[item.date] = { date: item.date, checked: !!item.checked, note: item.note || '' }
       })
       write(DAYS_KEY, marks)
+      write(
+        METER_KEY,
+        (data.meters || []).map((item) => ({
+          ...item,
+          items: (item.items || []).map((row) => ({ ...row })),
+        })),
+      )
+      write(METER_TEMPLATE_KEY, normalizeRooms(data.meterTemplate))
       write(SEED_KEY, 1)
       write(MIGRATE_KEY, 1)
     },
@@ -441,15 +607,24 @@ const getDriver = (): Promise<Driver> => {
           try {
             const storageDriver = createStorageDriver()
             await storageDriver.ensure()
-            const [sOptions, sRecords, sDays, r, d] = await Promise.all([
+            const [sOptions, sRecords, sDays, sMeters, sTemplate, r, d, m] = await Promise.all([
               storageDriver.listOptions(),
               storageDriver.listRecords(),
               storageDriver.listDayMarks(),
+              storageDriver.listMeterRecords(),
+              storageDriver.getMeterTemplate(),
               sqliteDriver.listRecords(),
               sqliteDriver.listDayMarks(),
+              sqliteDriver.listMeterRecords(),
             ])
-            if (!r.length && !d.length && (sRecords.length || sDays.length)) {
-              await sqliteDriver.replaceAll({ options: sOptions, records: sRecords, days: sDays })
+            if (!r.length && !d.length && !m.length && (sRecords.length || sDays.length || sMeters.length)) {
+              await sqliteDriver.replaceAll({
+                options: sOptions,
+                records: sRecords,
+                days: sDays,
+                meters: sMeters,
+                meterTemplate: sTemplate,
+              })
             }
           } catch (e) {
             console.warn('migrate local storage to sqlite failed', e)
@@ -484,6 +659,17 @@ export const setDayChecked = async (date: string, checked: boolean) =>
 
 export const setDayNote = async (date: string, note: string) =>
   (await getDriver()).setDayNote(date, note)
+
+export const getMeterRecords = async () => (await getDriver()).listMeterRecords()
+
+export const addMeterRecord = async (date: string, items: MeterItem[]) =>
+  (await getDriver()).addMeterRecord(date, items)
+
+export const deleteMeterRecord = async (id: number) => (await getDriver()).deleteMeterRecord(id)
+
+export const getMeterTemplate = async () => (await getDriver()).getMeterTemplate()
+
+export const saveMeterTemplate = async (rooms: string[]) => (await getDriver()).saveMeterTemplate(rooms)
 
 /** 某月的打卡状态与备注：date -> DayMark */
 export const getMonthDayMarks = async (month: string) => {
@@ -578,15 +764,38 @@ export const getDaysSinceOption = async (optionName: string): Promise<number | n
 /** 导出全部数据，用于换机备份 */
 export const exportBackup = async (): Promise<BackupData> => {
   const db = await getDriver()
-  const [options, records, days] = await Promise.all([
+  const [options, records, days, meters, meterTemplate] = await Promise.all([
     db.listOptions(),
     db.listRecords(),
     db.listDayMarks(),
+    db.listMeterRecords(),
+    db.getMeterTemplate(),
   ])
-  return { version: 1, exportedAt: new Date().toISOString(), options, records, days }
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    options,
+    records,
+    days,
+    meters,
+    meterTemplate,
+  }
 }
 
-/** 从备份文本恢复数据，会覆盖当前全部数据 */
+const parseMeterRecords = (raw: any): MeterRecord[] =>
+  (Array.isArray(raw) ? raw : [])
+    .filter((record: any) => record && typeof record.date === 'string' && Array.isArray(record.items))
+    .map((record: any, index: number) => ({
+      id:
+        Number.isFinite(Number(record.id)) && Number(record.id) > 0 ? Number(record.id) : index + 1,
+      date: String(record.date),
+      items: record.items
+        .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
+        .map((item: any) => ({ room: String(item.room), value: Number(item.value) })),
+    }))
+    .filter((record: MeterRecord) => record.items.length > 0)
+
+/** 从备份文本恢复数据，会覆盖当前全部数据；仅含抄表数据的备份则做合并导入 */
 export const importBackup = async (text: string) => {
   let data: any
   try {
@@ -594,9 +803,12 @@ export const importBackup = async (text: string) => {
   } catch (e) {
     throw new Error('INVALID_BACKUP')
   }
-  if (!data || !Array.isArray(data.options)) throw new Error('INVALID_BACKUP')
+  if (!data) throw new Error('INVALID_BACKUP')
 
-  const options: CheckOption[] = data.options
+  const meters = parseMeterRecords(data.meters)
+  const meterTemplate = normalizeRooms(data.meterTemplate)
+
+  const options: CheckOption[] = (Array.isArray(data.options) ? data.options : [])
     .filter((option: any) => option && Number.isFinite(Number(option.id)) && typeof option.name === 'string')
     .map((option: any) => ({
       id: Number(option.id),
@@ -604,7 +816,22 @@ export const importBackup = async (text: string) => {
       color: String(option.color || '#ff5c58'),
       icon: String(option.icon || 'icon-jilu'),
     }))
-  if (!options.length) throw new Error('INVALID_BACKUP')
+
+  if (!options.length) {
+    // 仅含抄表数据的备份：只合并抄表记录和模板，不影响打卡数据
+    if (!meters.length) throw new Error('INVALID_BACKUP')
+    const db = await getDriver()
+    const existing = await db.listMeterRecords()
+    const existingMonths = new Set(existing.map((record) => String(record.date).slice(0, 7)))
+    for (const record of meters) {
+      const month = record.date.slice(0, 7)
+      if (existingMonths.has(month)) continue
+      await db.addMeterRecord(record.date, record.items)
+      existingMonths.add(month)
+    }
+    if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)
+    return
+  }
 
   const ids = new Set(options.map((option) => option.id))
   const records: RawRecord[] = (Array.isArray(data.records) ? data.records : [])
@@ -614,5 +841,5 @@ export const importBackup = async (text: string) => {
     .filter((day: any) => day && typeof day.date === 'string')
     .map((day: any) => ({ date: String(day.date), checked: !!day.checked, note: String(day.note || '') }))
 
-  await (await getDriver()).replaceAll({ options, records, days })
+  await (await getDriver()).replaceAll({ options, records, days, meters, meterTemplate })
 }
