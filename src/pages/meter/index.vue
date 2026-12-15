@@ -59,7 +59,7 @@
     <common-popup
       ref="popupRef"
       :title="popupTitle"
-      height="70vh"
+      height="85vh"
       :show-bottom="!!activeRecord"
       @close="onPopupClose"
     >
