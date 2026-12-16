@@ -56,32 +56,11 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
+import { roomStyle } from '@/shared/utils/roomColors'
 import { getMeterRecords, type MeterRecord } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
-
-const ROOM_COLORS = [
-  { color: '#ff7a45', bg: '#fff2ea' },
-  { color: '#2f80ed', bg: '#eaf3ff' },
-  { color: '#27ae60', bg: '#e9f8ef' },
-  { color: '#d48806', bg: '#fff7e0' },
-  { color: '#8e5cf7', bg: '#f3edff' },
-  { color: '#13a8a8', bg: '#e6f7f7' },
-  { color: '#eb4f8a', bg: '#ffecf4' },
-  { color: '#5b6cff', bg: '#eef1ff' },
-  { color: '#d46b08', bg: '#fff4e6' },
-  { color: '#7cb305', bg: '#f4fbe6' },
-]
-
-const roomStyle = (room: string) => {
-  let hash = 0
-  for (let i = 0; i < room.length; i++) {
-    hash = (hash * 31 + room.charCodeAt(i)) >>> 0
-  }
-  const item = ROOM_COLORS[hash % ROOM_COLORS.length]
-  return { color: item.color, background: item.bg }
-}
 
 /** 按房间号自然排序：301 < 302 < 1001 < 1002 */
 const roomCompare = (a: string, b: string) => {
@@ -173,8 +152,9 @@ const goBack = () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -201,7 +181,7 @@ const goBack = () => {
     padding: 28rpx 0;
     background: #ffffff;
     border-radius: 20rpx;
-    box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+    box-shadow: $card-shadow;
   }
 
   &__value {
@@ -221,7 +201,7 @@ const goBack = () => {
   background: #ffffff;
   border-radius: 20rpx;
   padding: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 
   &__head {
     display: flex;

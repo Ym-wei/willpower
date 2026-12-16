@@ -65,8 +65,9 @@ const goBack = () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -89,7 +90,7 @@ const goBack = () => {
   margin-bottom: 16rpx;
   background: #ffffff;
   border-radius: 20rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 
   &__head {
     display: flex;
@@ -123,7 +124,7 @@ const goBack = () => {
     margin-top: 12rpx;
     font-size: 26rpx;
     line-height: 40rpx;
-    color: #555555;
+    color: $text-secondary;
     word-break: break-all;
   }
 }

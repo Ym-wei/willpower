@@ -426,15 +426,16 @@ const onDeleteOption = (option: CheckOption) => {
   }
 
   &__back {
-    width: 56rpx;
-    height: 56rpx;
+    width: 64rpx;
+    height: 64rpx;
     margin-right: 8rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 48rpx;
-    color: #1f2329;
-    line-height: 1;
+    line-height: 60rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: #ffffff;
+    color: $text-secondary;
+    font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -506,7 +507,7 @@ const onDeleteOption = (option: CheckOption) => {
   background: #ffffff;
   border-radius: 24rpx;
   padding: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 }
 
 .calendar {
@@ -534,7 +535,7 @@ const onDeleteOption = (option: CheckOption) => {
     text-align: center;
     border-radius: 50%;
     background: #f5f6f8;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
   }
 }
@@ -593,7 +594,7 @@ const onDeleteOption = (option: CheckOption) => {
     width: 12rpx;
     height: 12rpx;
     border-radius: 50%;
-    background: #ff9f43;
+    background: $accent-orange;
     border: 2rpx solid #ffffff;
     box-sizing: border-box;
   }
@@ -602,7 +603,7 @@ const onDeleteOption = (option: CheckOption) => {
     position: relative;
     z-index: 1;
     font-size: 28rpx;
-    color: #333333;
+    color: $text-body;
   }
 
   &__icons {
@@ -756,7 +757,7 @@ const onDeleteOption = (option: CheckOption) => {
   &__name {
     flex: 1;
     font-size: 26rpx;
-    color: #333333;
+    color: $text-body;
   }
 
   &__check {
@@ -786,7 +787,7 @@ const onDeleteOption = (option: CheckOption) => {
   line-height: 88rpx;
   text-align: center;
   border-radius: 44rpx;
-  background: $theme-color;
+  background: $theme-gradient;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
@@ -809,7 +810,7 @@ const onDeleteOption = (option: CheckOption) => {
     min-height: 64rpx;
     font-size: 26rpx;
     line-height: 40rpx;
-    color: #333333;
+    color: $text-body;
   }
 }
 
@@ -840,7 +841,7 @@ const onDeleteOption = (option: CheckOption) => {
   border-radius: 16rpx;
   border: 2rpx solid #eef1f5;
   background: #fafbfc;
-  color: #666666;
+  color: $text-secondary;
   font-size: 36rpx;
   box-sizing: border-box;
 

@@ -114,6 +114,7 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
+import { roomStyle } from '@/shared/utils/roomColors'
 import { deleteMeterRecord, getMeterRecords, type MeterItem, type MeterRecord } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
@@ -141,29 +142,6 @@ const totalReading = computed(() => {
   const sum = activeRecord.value.items.reduce((total, item) => total + Number(item.value || 0), 0)
   return Math.round(sum * 100) / 100
 })
-
-const ROOM_COLORS = [
-  { color: '#ff7a45', bg: '#fff2ea' },
-  { color: '#2f80ed', bg: '#eaf3ff' },
-  { color: '#27ae60', bg: '#e9f8ef' },
-  { color: '#d48806', bg: '#fff7e0' },
-  { color: '#8e5cf7', bg: '#f3edff' },
-  { color: '#13a8a8', bg: '#e6f7f7' },
-  { color: '#eb4f8a', bg: '#ffecf4' },
-  { color: '#5b6cff', bg: '#eef1ff' },
-  { color: '#d46b08', bg: '#fff4e6' },
-  { color: '#7cb305', bg: '#f4fbe6' },
-]
-
-/** 同一房间始终使用同一种颜色 */
-const roomStyle = (room: string) => {
-  let hash = 0
-  for (let i = 0; i < room.length; i++) {
-    hash = (hash * 31 + room.charCodeAt(i)) >>> 0
-  }
-  const item = ROOM_COLORS[hash % ROOM_COLORS.length]
-  return { color: item.color, background: item.bg }
-}
 
 const load = async () => {
   records.value = await getMeterRecords()
@@ -294,8 +272,9 @@ const onDeleteRecord = () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
     flex-shrink: 0;
   }
 
@@ -341,7 +320,7 @@ const onDeleteRecord = () => {
     width: 8rpx;
     height: 28rpx;
     border-radius: 4rpx;
-    background: linear-gradient(180deg, #5b6cff, #8e5cf7);
+    background: linear-gradient(180deg, #ff7a45, #ff5c58);
     margin-right: 12rpx;
   }
 
@@ -361,7 +340,7 @@ const onDeleteRecord = () => {
   background: #ffffff;
   border-radius: 24rpx;
   padding: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.05);
+  box-shadow: $card-shadow;
 }
 
 .record {
@@ -416,8 +395,8 @@ const onDeleteRecord = () => {
 
   &__count {
     font-size: 22rpx;
-    color: #5b6cff;
-    background: #eef1ff;
+    color: $text-secondary;
+    background: #f2f4f7;
     padding: 4rpx 16rpx;
     border-radius: 20rpx;
   }
@@ -600,7 +579,7 @@ const onDeleteRecord = () => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: linear-gradient(90deg, #ff7a45, #ff5c58);
+  background: $theme-gradient;
   color: #fff;
   font-size: 30rpx;
   font-weight: 500;

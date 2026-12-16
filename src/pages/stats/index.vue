@@ -152,14 +152,12 @@ import {
   parseDate,
 } from '@/shared'
 import {
-  exportBackup,
   getDailyTotals,
   getDayNotes,
   getMonthCounts,
   getMonthDayMarks,
   getMonthRecords,
   getStreaks,
-  importBackup,
   type DailyTotal,
   type DayMark,
   type OptionCount,
@@ -255,374 +253,6 @@ const goNotes = () => {
   uni.navigateTo({ url: '/pages/notes/index' })
 }
 
-const buildBackupFileName = () => {
-  const date = new Date()
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `willpower-backup-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
-    date.getHours(),
-  )}${pad(date.getMinutes())}${pad(date.getSeconds())}.json`
-}
-
-const copyToClipboard = (json: string) => {
-  uni.setClipboardData({
-    data: json,
-    success: () => {
-      uni.showModal({
-        title: '备份已复制',
-        content: '内容已复制到剪贴板，请发送到微信或文件传输助手保存。',
-        showCancel: false,
-      })
-    },
-    fail: () => {
-      uni.showToast({ title: '复制失败，请重试', icon: 'none' })
-    },
-  })
-}
-
-const onExport = async () => {
-  uni.showLoading({ title: '正在生成备份', mask: true })
-  try {
-    const data = await exportBackup()
-    const json = JSON.stringify(data)
-    const fileName = buildBackupFileName()
-
-    if (canUseFileBackup()) {
-      try {
-        const result = await saveBackupFile(json, fileName)
-        uni.hideLoading()
-        uni.showModal({
-          title: '备份已保存',
-          content: `文件位置：${result.path}\n把该文件传到新手机后，点“导入备份”选择它即可。`,
-          showCancel: false,
-        })
-        return
-      } catch (e) {
-        console.warn('save backup file failed, fallback to clipboard', e)
-      }
-    } else {
-      downloadBackupFile(json, fileName)
-      uni.hideLoading()
-      uni.showToast({ title: '备份文件已下载', icon: 'none' })
-      return
-    }
-
-    uni.hideLoading()
-    copyToClipboard(json)
-  } catch (e: any) {
-    uni.hideLoading()
-    console.error('export backup error:', e)
-    uni.showModal({
-          title: '备份已保存',
-          content: `位置：${result.path}\n物理路径：${result.physicalPath}\n\n可以点分享把文件发到微信或其他 App。`,
-          confirmText: '分享',
-          cancelText: '完成',
-          success: (res) => {
-            if (res.confirm) {
-              shareBackupFile(result.physicalPath)
-            }
-          },
-        })
-  }
-}
-
-const confirmImport = (text: string) => {
-  let data: any
-  try {
-    data = JSON.parse(text)
-  } catch (e) {
-    uni.showToast({ title: '备份内容无效', icon: 'none' })
-    return
-  }
-  const optionCount = Array.isArray(data?.options) ? data.options.length : 0
-  if (!optionCount) {
-    uni.showToast({ title: '备份内容无效', icon: 'none' })
-    return
-  }
-  const recordCount = Array.isArray(data?.records) ? data.records.length : 0
-  uni.showModal({
-    title: '导入备份',
-    content: `检测到 ${optionCount} 个选项、${recordCount} 条记录。导入会覆盖当前全部数据，确定继续吗？`,
-    success: async (result) => {
-      if (!result.confirm) return
-      try {
-        await importBackup(text)
-        await load()
-        uni.showToast({ title: '导入成功', icon: 'success' })
-      } catch (e) {
-        console.error('import backup error:', e)
-        uni.showToast({ title: '备份内容无效', icon: 'none' })
-      }
-    },
-  })
-}
-
-const importFromClipboard = () => {
-  uni.getClipboardData({
-    success: (res) => {
-      const text = String(res.data || '').trim()
-      if (!text) {
-        uni.showToast({ title: '剪贴板为空', icon: 'none' })
-        return
-      }
-      confirmImport(text)
-    },
-    fail: () => {
-      uni.showToast({ title: '读取剪贴板失败', icon: 'none' })
-    },
-  })
-}
-
-const onImport = async () => {
-  if (!canUseFileBackup()) {
-    importFromClipboard()
-    return
-  }
-
-  uni.showLoading({ title: '读取备份列表', mask: true })
-  try {
-    const files = await listBackupFiles()
-    uni.hideLoading()
-    if (!files.length) {
-      uni.showModal({
-        title: '没有找到备份文件',
-        content: '请把备份 JSON 放到手机的“文档/willpower”或“下载/willpower”目录后重试。也可以直接从剪贴板导入。',
-        confirmText: '剪贴板导入',
-        success: (res) => {
-          if (res.confirm) importFromClipboard()
-        },
-      })
-      return
-    }
-    const list = files.slice(0, 6)
-    const itemList = [...list.map((item) => item.name), '从剪贴板导入']
-    uni.showActionSheet({
-      itemList,
-      success: async (res) => {
-        if (res.tapIndex === itemList.length - 1) {
-          importFromClipboard()
-          return
-        }
-        const target = list[res.tapIndex]
-        uni.showLoading({ title: '正在读取', mask: true })
-        try {
-          const text = await readBackupFile(target.entry)
-          uni.hideLoading()
-          confirmImport(text)
-        } catch (e) {
-          uni.hideLoading()
-          console.error('read backup file error:', e)
-          uni.showToast({ title: '读取备份失败', icon: 'none' })
-        }
-      },
-    })
-  } catch (e) {
-    uni.hideLoading()
-    console.error('list backup files error:', e)
-    uni.showToast({ title: '读取备份失败', icon: 'none' })
-  }
-}
-
-// ========== Gitee 仓库云端备份 ==========
-
-const onBindRepo = () => {
-  // 第一步：输入 token
-  uni.showModal({
-    title: '绑定 Gitee 仓库（1/3）',
-    editable: true,
-    placeholderText: '粘贴你的 Gitee 私人令牌',
-    confirmText: '下一步',
-    success: async (res1: any) => {
-      if (!res1.confirm) return
-      const token = String(res1.content || '').trim()
-      if (!token) {
-        uni.showToast({ title: 'token 不能为空', icon: 'none' })
-        return
-      }
-      uni.showLoading({ title: '验证 token', mask: true })
-      try {
-        const login = await verifyRepoToken(token)
-        uni.hideLoading()
-        // 第二步：输入仓库名（owner 从 /user 接口自动拿到）
-        uni.showModal({
-          title: `绑定 Gitee 仓库（2/3）\n账号：${login}`,
-          editable: true,
-          placeholderText: '输入仓库名，例如 willpower-backup',
-          confirmText: '验证仓库',
-          success: async (res2: any) => {
-            if (!res2.confirm) return
-            const repo = String(res2.content || '').trim()
-            if (!repo) {
-              uni.showToast({ title: '仓库名不能为空', icon: 'none' })
-              return
-            }
-            uni.showLoading({ title: '验证仓库', mask: true })
-            try {
-              await verifyRepo(login, repo, token)
-              uni.hideLoading()
-              saveRepoConfig({ token, owner: login, repo })
-              repoOwner.value = login
-              repoName.value = repo
-              repoBound.value = true
-              uni.showToast({ title: `绑定成功（${login}/${repo}）`, icon: 'success' })
-            } catch (e: any) {
-              uni.hideLoading()
-              uni.showModal({
-                title: '仓库验证失败',
-                content: String(e?.message || e || '未知错误'),
-                showCancel: false,
-              })
-            }
-          },
-        })
-      } catch (e: any) {
-        uni.hideLoading()
-        uni.showModal({
-          title: 'token 验证失败',
-          content: String(e?.message || e || '未知错误'),
-          showCancel: false,
-        })
-      }
-    },
-  })
-}
-
-const onUnbindRepo = () => {
-  uni.showModal({
-    title: '解除绑定',
-    content: '解除后不会删除云端仓库里的备份，只是不再自动使用这个 token。',
-    success: (res) => {
-      if (!res.confirm) return
-      clearRepoConfig()
-      repoBound.value = false
-      repoOwner.value = ''
-      repoName.value = ''
-      uni.showToast({ title: '已解除绑定', icon: 'none' })
-    },
-  })
-}
-
-const onExportCloud = async () => {
-  uni.showLoading({ title: '生成备份中', mask: true })
-  try {
-    const data = await exportBackup()
-    const json = JSON.stringify(data)
-    uni.hideLoading()
-    uni.showLoading({ title: '上传到 Gitee', mask: true })
-    const result = await exportToRepo(json)
-    uni.hideLoading()
-    uni.showModal({
-      title: result.isUpdate ? '云端已更新' : '云端备份成功',
-      content: `时间：${result.updatedAt}\n\n链接：${result.htmlUrl}`,
-      showCancel: false,
-    })
-  } catch (e: any) {
-    uni.hideLoading()
-    console.error('export cloud error:', e)
-    uni.showModal({
-      title: '导出失败',
-      content: String(e?.message || e || '未知错误'),
-      showCancel: false,
-    })
-  }
-}
-
-const onImportCloud = async () => {
-  uni.showLoading({ title: '读取云端文件', mask: true })
-  let files: any[] = []
-  try {
-    files = await listRepoRoot()
-    uni.hideLoading()
-  } catch (e: any) {
-    uni.hideLoading()
-    uni.showModal({ title: '读取失败', content: String(e?.message || e), showCancel: false })
-    return
-  }
-
-  if (!files.length) {
-    uni.showToast({ title: '仓库里还没有 JSON 文件', icon: 'none' })
-    return
-  }
-
-  // 用户选文件（只有 1 个就直接用）
-  const pickFile = (): Promise<string> =>
-    new Promise((resolve) => {
-      if (files.length === 1) {
-        resolve(files[0].path)
-        return
-      }
-      const itemList = files.map((f: any) => `${f.name}  ·  ${f.updatedAt || '未知时间'}`)
-      uni.showActionSheet({
-        itemList,
-        success: (res) => resolve(files[res.tapIndex].path),
-        fail: () => resolve(''),
-      })
-    })
-
-  const filePath = await pickFile()
-  if (!filePath) return
-
-  // 查这个文件的 commit 历史
-  uni.showLoading({ title: '读取历史版本', mask: true })
-  let commits: any[] = []
-  try {
-    commits = await listRepoBackups(filePath)
-    uni.hideLoading()
-  } catch (e: any) {
-    uni.hideLoading()
-    uni.showModal({ title: '读取失败', content: String(e?.message || e), showCancel: false })
-    return
-  }
-
-  const doDownload = (commitSha?: string, label?: string) => {
-    uni.showLoading({ title: '下载备份', mask: true })
-    const p = commitSha
-      ? fetchRepoContentAtCommitForPath(commitSha, filePath)
-      : fetchRepoFile(filePath)
-    p.then((text) => {
-      uni.hideLoading()
-      confirmImport(text, label || '最新版')
-    }).catch((e: any) => {
-      uni.hideLoading()
-      uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
-    })
-  }
-
-  // 只有 1 条 commit 或没 commit 记录，直接读最新文件
-  if (commits.length <= 1) {
-    doDownload(undefined, commits[0]?.updatedAt)
-    return
-  }
-
-  // 多条 commit，让用户选历史版本
-  const list = commits.slice(0, 6)
-  const itemList = list.map((c) => c.updatedAt)
-  uni.showActionSheet({
-    itemList: ['最新版（当前文件）', ...itemList],
-    success: (res) => {
-      if (res.tapIndex === 0) {
-        doDownload(undefined, '最新版')
-      } else {
-        const target = list[res.tapIndex - 1]
-        doDownload(target.commitSha, target.updatedAt)
-      }
-    },
-  })
-}
-
-/** 从任意文件的历史 commit 读取内容 */
-const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: string): Promise<string> => {
-  const { token, owner, repo } = getRepoConfig()
-  const res = await new Promise<any>((resolve) => {
-    uni.request({
-      url: `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${commitSha}/${encodeURIComponent(filePath)}?access_token=${token}`,
-      method: 'GET',
-      success: (r) => resolve(r),
-      fail: (r) => resolve({ statusCode: 0, data: '', errMsg: r.errMsg }),
-    })
-  })
-  if (res.statusCode !== 200) throw new Error('读取历史版本失败')
-  return typeof res.data === 'string' ? res.data : String(res.data || '')
-}
 </script>
 
 <style lang="scss" scoped>
@@ -639,15 +269,16 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
   padding: 48rpx 8rpx 28rpx;
 
   &__back {
-    width: 56rpx;
-    height: 56rpx;
+    width: 64rpx;
+    height: 64rpx;
     margin-right: 8rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 48rpx;
-    color: #1f2329;
-    line-height: 1;
+    line-height: 60rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: #ffffff;
+    color: $text-secondary;
+    font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -680,7 +311,7 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
   padding: 28rpx 0;
   background: #ffffff;
   border-radius: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 
   &__value {
     font-size: 44rpx;
@@ -700,7 +331,7 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
   padding: 28rpx 24rpx;
   background: #ffffff;
   border-radius: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 
   &__head {
     display: flex;
@@ -732,14 +363,14 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
     text-align: center;
     border-radius: 50%;
     background: #f5f6f8;
-    color: #666666;
+    color: $text-secondary;
     font-size: 30rpx;
   }
 
   &__text {
     margin: 0 16rpx;
     font-size: 24rpx;
-    color: #666666;
+    color: $text-secondary;
   }
 }
 
@@ -764,7 +395,7 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
     display: flex;
     align-items: center;
     font-size: 26rpx;
-    color: #333333;
+    color: $text-body;
   }
 
   &__value {
@@ -800,7 +431,7 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
     display: flex;
     align-items: center;
     font-size: 26rpx;
-    color: #333333;
+    color: $text-body;
   }
 
   &__nums {
@@ -896,88 +527,6 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
   padding-bottom: 16rpx;
 }
 
-.backup {
-  &__section {
-    padding-top: 24rpx;
-
-    & + & {
-      margin-top: 24rpx;
-      padding-top: 28rpx;
-      border-top: 1rpx solid #f1f5f9;
-    }
-  }
-
-  &__section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12rpx;
-  }
-
-  &__section-title {
-    font-size: 24rpx;
-    font-weight: 600;
-    color: #333;
-  }
-
-  &__bind-tag {
-    font-size: 20rpx;
-    color: #f39c12;
-    background: #fef5e7;
-    padding: 4rpx 14rpx;
-    border-radius: 20rpx;
-
-    &--on {
-      color: #27ae60;
-      background: #eafaf1;
-    }
-  }
-
-  &__actions {
-    display: flex;
-    margin-top: 8rpx;
-  }
-
-  &__btn {
-    flex: 1;
-    height: 76rpx;
-    line-height: 76rpx;
-    text-align: center;
-    border-radius: 38rpx;
-    background: $theme-color;
-    color: #ffffff;
-    font-size: 26rpx;
-    font-weight: 600;
-
-    &--ghost {
-      margin-left: 16rpx;
-      background: #f2f3f7;
-      color: #555555;
-    }
-
-    &--full {
-      width: 100%;
-      flex: none;
-      background: #ff6633; // Gitee 橙
-      color: #ffffff;
-    }
-  }
-
-  &__hint {
-    margin-top: 16rpx;
-    font-size: 22rpx;
-    line-height: 34rpx;
-    color: #9aa0a6;
-  }
-
-  &__unbind {
-    margin-top: 16rpx;
-    font-size: 22rpx;
-    color: #e74c3c;
-    text-align: center;
-  }
-}
-
 .note-preview {
   &__item {
     padding: 18rpx 0;
@@ -1009,7 +558,7 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
     margin-top: 8rpx;
     font-size: 26rpx;
     line-height: 38rpx;
-    color: #333333;
+    color: $text-body;
   }
 }
 </style>

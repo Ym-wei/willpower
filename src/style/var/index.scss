@@ -3,6 +3,18 @@
 // 主题色
 //$theme-color: #007aff;
 $theme-color: #ff5c58;
+// 主题渐变（主按钮/点缀条统一使用）
+$theme-gradient: linear-gradient(135deg, #ff7a45 0%, #ff5c58 100%);
+// 点缀橙（角标、圆点等小元素）
+$accent-orange: #ff7a45;
+// 统一文字灰阶
+$text-title: #1f2329;     // 标题
+$text-body: #3a4150;      // 正文
+$text-secondary: #5f6672; // 次要
+$text-muted: #9aa0a6;     // 辅助说明
+$text-weak: #c0c4cc;      // 弱化
+// 统一卡片阴影
+$card-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.04);
 // 成功色
 $success-color: #40AE36;
 // 通用边距

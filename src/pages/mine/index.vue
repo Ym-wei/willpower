@@ -30,14 +30,14 @@
           v-for="(tile, tileIndex) in group.items"
           :key="tile.key"
           class="item"
-          :style="{ transitionDelay: (tileIndex * 0.08) + 's' }"
+          :style="{ animationDelay: (tileIndex * 0.09 + 0.12) + 's' }"
           @click="tile.action"
         >
           <view class="item__icon" :style="{ background: tile.iconBg }">
             <text
               class="iconfont"
               :class="tile.icon"
-              :style="{ color: tile.iconColor, animationDelay: (tileIndex * 0.45) + 's' }"
+              :style="{ color: tile.iconColor, animationDelay: (0.18 + tileIndex * 0.08) + 's' }"
             />
           </view>
           <view class="item__info">
@@ -164,6 +164,10 @@ const goStats = () => {
 
 const goMeter = () => {
   uni.navigateTo({ url: '/pages/meter/index' })
+}
+
+const goMeterStats = () => {
+  uni.navigateTo({ url: '/pages/meter/stats/index' })
 }
 
 const goBackup = () => {
@@ -311,6 +315,15 @@ const goMeterAdd = () => {
   uni.navigateTo({ url: '/pages/meter/add/index' })
 }
 
+// 笔记
+const goMemo = () => {
+  uni.navigateTo({ url: '/pages/memo/index' })
+}
+
+const goMemoAdd = () => {
+  uni.navigateTo({ url: '/pages/memo/edit/index' })
+}
+
 const groups = [
   {
     title: '常用功能',
@@ -337,6 +350,17 @@ const groups = [
         plusAction: goMeterAdd,
         showPlus: true,
       },
+      {
+        key: 'memo',
+        title: '笔记',
+        desc: '随手记录流水与备忘',
+        icon: 'icon-jilu',
+        iconBg: '#fff1f1',
+        iconColor: '#ff5c58',
+        action: goMemo,
+        plusAction: goMemoAdd,
+        showPlus: true,
+      },
     ],
   },
   {
@@ -351,6 +375,17 @@ const groups = [
         iconColor: '#2fb673',
         action: goStats,
         plusAction: goStats,
+        showPlus: false,
+      },
+      {
+        key: 'meterStats',
+        title: '抄电表统计',
+        desc: '房间用量与月度趋势',
+        icon: 'icon-riqi',
+        iconBg: '#e6f6f8',
+        iconColor: '#12a5b8',
+        action: goMeterStats,
+        plusAction: goMeterStats,
         showPlus: false,
       },
       {
@@ -390,32 +425,30 @@ const groups = [
   position: relative;
   min-height: 100vh;
   overflow: hidden;
-  background: linear-gradient(180deg, #e7f1ff 0%, #f1f6fd 42%, #f7f8fa 100%);
+  background: linear-gradient(180deg, #e9f2ff 0%, #f2f7ff 14%, #fafcff 30%, #ffffff 46%);
   padding-bottom: 64rpx;
   box-sizing: border-box;
 
-  // 流动极光背景层：多色柔和渐变缓慢漂移
+  // 极光背景层：静态多色柔光，onShow 时一次性扩散淡入
   &__bg {
     position: absolute;
     top: -35%;
     left: -35%;
     right: -35%;
-    bottom: -35%;
+    bottom: 0;
     z-index: 0;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.6s ease;
     background:
-      radial-gradient(circle at 22% 18%, rgba(146, 196, 255, 0.85) 0%, rgba(146, 196, 255, 0) 48%),
-      radial-gradient(circle at 80% 12%, rgba(191, 170, 255, 0.7) 0%, rgba(191, 170, 255, 0) 46%),
-      radial-gradient(circle at 68% 80%, rgba(140, 228, 220, 0.65) 0%, rgba(140, 228, 220, 0) 48%),
-      radial-gradient(circle at 12% 88%, rgba(255, 202, 222, 0.6) 0%, rgba(255, 202, 222, 0) 46%);
-    animation: aurora-flow 18s ease-in-out infinite;
+      radial-gradient(circle at 22% 14%, rgba(170, 210, 255, 0.55) 0%, rgba(170, 210, 255, 0) 46%),
+      radial-gradient(circle at 82% 10%, rgba(200, 185, 255, 0.45) 0%, rgba(200, 185, 255, 0) 44%),
+      radial-gradient(circle at 70% 42%, rgba(160, 230, 225, 0.4) 0%, rgba(160, 230, 225, 0) 38%),
+      radial-gradient(circle at 12% 50%, rgba(255, 210, 230, 0.35) 0%, rgba(255, 210, 230, 0) 36%);
     will-change: transform, opacity;
   }
 
   &--active &__bg {
-    opacity: 1;
+    animation: bg-bloom 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   &--active .section__head {
@@ -436,7 +469,7 @@ const groups = [
     width: 460rpx;
     height: 460rpx;
     background: radial-gradient(circle, rgba(120, 175, 255, 0.32) 0%, rgba(255, 255, 255, 0) 70%);
-    animation: glow-drift 10s ease-in-out infinite;
+    opacity: 0;
   }
 
   &__bubble {
@@ -444,7 +477,7 @@ const groups = [
     background: rgba(255, 255, 255, 0.85);
     box-shadow: 0 6rpx 20rpx rgba(90, 140, 220, 0.15);
     border-radius: 50%;
-    animation: bubble-float 6s ease-in-out infinite;
+    opacity: 0;
     will-change: transform;
   }
 
@@ -453,7 +486,6 @@ const groups = [
     height: 220rpx;
     top: -90rpx;
     right: -50rpx;
-    animation-duration: 6s;
   }
 
   &__bubble--2 {
@@ -461,9 +493,6 @@ const groups = [
     height: 100rpx;
     top: 70rpx;
     right: 190rpx;
-    opacity: 0.35;
-    animation-duration: 5s;
-    animation-delay: -1.8s;
   }
 
   &__bubble--3 {
@@ -471,9 +500,6 @@ const groups = [
     height: 50rpx;
     top: 30rpx;
     left: 240rpx;
-    opacity: 0.4;
-    animation-duration: 8s;
-    animation-delay: -3.5s;
   }
 
   &__inner {
@@ -552,8 +578,7 @@ const groups = [
   box-sizing: border-box;
   box-shadow: 0 10rpx 30rpx rgba(86, 126, 196, 0.12);
   opacity: 0;
-  transform: translateY(28rpx);
-  transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.22, 0.9, 0.3, 1);
+  transform: translateY(40rpx) scale(0.94);
 
   &:active {
     opacity: 0.9;
@@ -611,19 +636,34 @@ const groups = [
   }
 }
 
-// onShow 时逐项淡入上移
+// ===== onShow 一次性夸张入场（播完即停，不再循环） =====
+.page--active .hero__glow {
+  animation: glow-bloom 1.2s ease-out 0.05s both;
+}
+
+.page--active .hero__bubble--1 {
+  animation: bubble-pop 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 0.05s both;
+}
+
+.page--active .hero__bubble--2 {
+  animation: bubble-pop-soft 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 0.16s both;
+}
+
+.page--active .hero__bubble--3 {
+  animation: bubble-pop-soft 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s both;
+}
+
+.page--active .hero__inner {
+  animation: hero-drop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
+}
+
 .page--active .item {
-  opacity: 1;
-  transform: translateY(0);
+  animation: card-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.page--active .item:active {
-  transform: scale(0.985);
-}
-
-// 图标轻微呼吸 + 浮动
+// 图标入场后定格，不再呼吸
 .page--active .item__icon .iconfont {
-  animation: icon-breathe 3.6s ease-in-out infinite;
+  animation: icon-pop 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
 }
 
 .checkin-panel {
@@ -674,7 +714,7 @@ const groups = [
   &__name {
     flex: 1;
     font-size: 26rpx;
-    color: #333333;
+    color: $text-body;
   }
 
   &__check {
@@ -729,7 +769,7 @@ const groups = [
     border-radius: 14rpx;
     border: 2rpx solid #eef1f5;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 34rpx;
     box-sizing: border-box;
 
@@ -768,7 +808,7 @@ const groups = [
   line-height: 88rpx;
   text-align: center;
   border-radius: 44rpx;
-  background: $theme-color;
+  background: $theme-gradient;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
@@ -789,7 +829,7 @@ const groups = [
   background: #f7f8fa;
   font-size: 26rpx;
   line-height: 40rpx;
-  color: #333333;
+  color: $text-body;
   box-sizing: border-box;
 }
 
@@ -800,50 +840,87 @@ const groups = [
   margin-top: 40rpx;
 }
 
-@keyframes bubble-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(12rpx, -36rpx, 0) scale(1.12);
-  }
-}
+// ===== onShow 一次性入场动画（均不循环） =====
 
-@keyframes glow-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-    opacity: 0.6;
+// 背景扩散淡入
+@keyframes bg-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
   }
-  50% {
-    transform: translate3d(80rpx, 50rpx, 0);
+  100% {
     opacity: 1;
+    transform: scale(1);
   }
 }
 
-// 极光背景流动
-@keyframes aurora-flow {
-  0%,
+// 光斑放大淡入
+@keyframes glow-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-  }
-  33% {
-    transform: translate3d(60rpx, 40rpx, 0) rotate(2deg) scale(1.06);
-  }
-  66% {
-    transform: translate3d(-50rpx, 70rpx, 0) rotate(-2deg) scale(1.04);
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
-// 图标呼吸浮动
-@keyframes icon-breathe {
-  0%,
-  100% {
-    transform: translateY(0) scale(1) rotate(0deg);
+// 气泡弹出（过冲回弹后定格）
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(40rpx);
   }
-  50% {
-    transform: translateY(-6rpx) scale(1.09) rotate(-4deg);
+  100% {
+    opacity: 0.85;
+    transform: scale(1) translateY(0);
+  }
+}
+
+// 小气泡弹出（定格更淡）
+@keyframes bubble-pop-soft {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(30rpx);
+  }
+  100% {
+    opacity: 0.4;
+    transform: scale(1) translateY(0);
+  }
+}
+
+// 头图标题+头像整体落下
+@keyframes hero-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-40rpx);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// 卡片弹入（放大过冲回弹）
+@keyframes card-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(40rpx) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+// 图标旋转弹入
+@keyframes icon-pop {
+  0% {
+    transform: scale(0.2) rotate(-45deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
   }
 }
 

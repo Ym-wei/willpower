@@ -113,8 +113,9 @@ const onSave = async () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -138,7 +139,7 @@ const onSave = async () => {
   background: #ffffff;
   border-radius: 20rpx;
   padding: 8rpx 24rpx 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 }
 
 .room-list {
@@ -226,11 +227,11 @@ const onSave = async () => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: #ff5c58;
+  background: $theme-gradient;
   color: #fff;
   font-size: 30rpx;
   font-weight: 500;
   border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.25);
+  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.28);
 }
 </style>

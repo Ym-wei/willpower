@@ -72,19 +72,18 @@
                       <view class="chart__grid-line" />
                     </view>
 
-                    <svg class="chart__svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-                      <polygon v-if="chartPolygon" :points="chartPolygon" fill="rgba(255, 92, 88, 0.10)" />
-                      <polyline
-                        v-if="chartPolyline"
-                        :points="chartPolyline"
-                        fill="none"
-                        stroke="#ff5c58"
-                        stroke-width="2"
-                        vector-effect="non-scaling-stroke"
-                        stroke-linejoin="round"
-                        stroke-linecap="round"
-                      />
-                    </svg>
+                    <view class="chart__area" />
+                    <view
+                      v-for="seg in chartSegments"
+                      :key="seg.key"
+                      class="chart__line"
+                      :style="{
+                        left: seg.left + '%',
+                        top: seg.top + '%',
+                        width: seg.width + '%',
+                        transform: 'rotate(' + seg.angle + 'deg)',
+                      }"
+                    />
 
                     <view
                       v-for="point in chartPoints"
@@ -201,19 +200,18 @@
               <view class="chart__grid-line" />
             </view>
 
-            <svg class="chart__svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-              <polygon v-if="chartPolygon" :points="chartPolygon" fill="rgba(255, 92, 88, 0.10)" />
-              <polyline
-                v-if="chartPolyline"
-                :points="chartPolyline"
-                fill="none"
-                stroke="#ff5c58"
-                stroke-width="2"
-                vector-effect="non-scaling-stroke"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-              />
-            </svg>
+            <view class="chart__area" />
+            <view
+              v-for="seg in chartSegments"
+              :key="seg.key"
+              class="chart__line"
+              :style="{
+                left: seg.left + '%',
+                top: seg.top + '%',
+                width: seg.width + '%',
+                transform: 'rotate(' + seg.angle + 'deg)',
+              }"
+            />
 
             <view
               v-for="point in chartPoints"
@@ -401,10 +399,9 @@ const chartRange = computed(() => {
   const values = monthSeries.value.map((entry) => entry.usage)
   if (!values.length) return { min: 0, max: 1 }
   const rawMax = Math.max(...values)
-  const rawMin = Math.min(...values)
-  const max = rawMax === rawMin ? rawMax + 1 || 1 : rawMax
-  const pad = (max - Math.min(rawMin, 0)) * 0.12
-  return { min: Math.min(rawMin, 0) - pad > 0 ? 0 : Math.min(rawMin, 0) - pad, max: max + pad }
+  // 用量不会为负，Y 轴从 0 起，顶部留 15% 余量
+  const max = rawMax > 0 ? rawMax * 1.15 : 1
+  return { min: 0, max }
 })
 
 const chartY = (value: number) => {
@@ -430,15 +427,30 @@ const chartPoints = computed(() => {
   }))
 })
 
-const chartPolyline = computed(() =>
-  chartPoints.value.map((point) => `${point.left.toFixed(2)},${point.top.toFixed(2)}`).join(' '),
-)
+// 折线段：用 view 旋转画线段，规避 App 端内联 SVG polyline 不渲染的问题。
+// plot 实际尺寸（rpx）：宽 = 750 - 48(页面) - 48(卡片) - 8(chart) - 76(左轴) - 14(右) = 556，高 = 320
+const CHART_PLOT_W = 556
+const CHART_PLOT_H = 320
 
-const chartPolygon = computed(() => {
-  if (chartPoints.value.length < 2) return ''
-  const first = chartPoints.value[0]
-  const last = chartPoints.value[chartPoints.value.length - 1]
-  return `${first.left.toFixed(2)},100 ${chartPolyline.value} ${last.left.toFixed(2)},100`
+const chartSegments = computed(() => {
+  const pts = chartPoints.value
+  const segments: { key: string; left: number; top: number; width: number; angle: number }[] = []
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]
+    const b = pts[i]
+    const dxPx = ((b.left - a.left) / 100) * CHART_PLOT_W
+    const dyPx = ((b.top - a.top) / 100) * CHART_PLOT_H
+    const lengthPx = Math.sqrt(dxPx * dxPx + dyPx * dyPx)
+    const angle = (Math.atan2(dyPx, dxPx) * 180) / Math.PI
+    segments.push({
+      key: `${a.key}-${b.key}`,
+      left: a.left,
+      top: a.top,
+      width: (lengthPx / CHART_PLOT_W) * 100,
+      angle,
+    })
+  }
+  return segments
 })
 
 const chartGrid = computed(() => {
@@ -507,6 +519,8 @@ const goBack = () => {
 
 <style lang="scss" scoped>
 .page-root {
+  display: flex;
+  flex-direction: column;
   height: 100vh;
   overflow: hidden;
   background: #f5f6f8;
@@ -519,15 +533,18 @@ const goBack = () => {
   box-sizing: border-box;
 
   &--app {
+    flex-shrink: 0;
     min-height: 0;
+    height: auto;
     padding-bottom: 0;
   }
 }
 
 .app-body {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 0;
   box-sizing: border-box;
 
   .switcher {
@@ -569,8 +586,9 @@ const goBack = () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title-wrap {
@@ -633,7 +651,7 @@ const goBack = () => {
     padding: 28rpx 0;
     background: #ffffff;
     border-radius: 20rpx;
-    box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+    box-shadow: $card-shadow;
   }
 
   &__value {
@@ -653,7 +671,7 @@ const goBack = () => {
   background: #ffffff;
   border-radius: 20rpx;
   padding: 24rpx;
-  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  box-shadow: $card-shadow;
 }
 
 .chart-card {
@@ -711,12 +729,24 @@ const goBack = () => {
     background: #e9ecf2;
   }
 
-  &__svg {
+  // 折线下方渐变面积（跟随 Y=0 基线）
+  &__area {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, rgba(255, 92, 88, 0.12) 0%, rgba(255, 92, 88, 0) 100%);
+    border-radius: 8rpx;
+  }
+
+  // 折线段：绝对定位 + 旋转，transform-origin 在左端
+  &__line {
+    position: absolute;
+    height: 3rpx;
+    background: #ff5c58;
+    transform-origin: left center;
+    border-radius: 2rpx;
   }
 
   &__dot {

@@ -77,6 +77,20 @@
       }
     },
     {
+      "path": "pages/memo/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "笔记"
+      }
+    },
+    {
+      "path": "pages/memo/edit/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "编辑笔记"
+      }
+    },
+    {
       "path": "pages/webview/index",
       "style": {
         "navigationStyle": "custom",

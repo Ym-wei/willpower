@@ -20,7 +20,7 @@
           <view class="cell__btn" @click="onExportCloud">导出到云端</view>
           <view class="cell__btn cell__btn--ghost" @click="onImportCloud">从云端导入</view>
         </view>
-        <view class="hint">通过 Gitee 私有仓库备份，单文件 50MB，自带版本历史。</view>
+        <view class="hint">通过 Gitee 私有仓库备份，单文件 50MB。导入始终使用云端最新备份。</view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
       </template>
       <template v-else>
@@ -48,7 +48,6 @@ import {
   fetchRepoFile,
   getRepoConfig,
   hasRepoBound,
-  listRepoBackups,
   listRepoRoot,
   saveRepoConfig,
   verifyRepoToken,
@@ -81,17 +80,25 @@ const confirmImport = (text: string) => {
   }
   const optionCount = Array.isArray(data?.options) ? data.options.length : 0
   const meterCount = Array.isArray(data?.meters) ? data.meters.length : 0
-  if (!optionCount && !meterCount) {
+  const noteCount = Array.isArray(data?.notes) ? data.notes.length : 0
+  if (!optionCount && !meterCount && !noteCount) {
     uni.showToast({ title: '备份内容无效', icon: 'none' })
     return
   }
   const recordCount = Array.isArray(data?.records) ? data.records.length : 0
-  const meterOnly = !optionCount
+  const partialOnly = !optionCount
+  const parts: string[] = []
+  if (meterCount) parts.push(`${meterCount} 条抄表记录`)
+  if (noteCount) parts.push(`${noteCount} 篇笔记`)
+  let content: string
+  if (!partialOnly) {
+    content = `检测到 ${optionCount} 个选项、${recordCount} 条记录${noteCount ? `、${noteCount} 篇笔记` : ''}。导入会覆盖当前全部数据，确定继续吗？`
+  } else {
+    content = `检测到 ${parts.join('、')}。将合并导入，已有的数据不受影响。确定继续吗？`
+  }
   uni.showModal({
-    title: meterOnly ? '导入抄表备份' : '导入备份',
-    content: meterOnly
-      ? `检测到 ${meterCount} 条抄表记录。将合并导入抄表数据，已有记录的月份会跳过，不影响现有打卡数据。确定继续吗？`
-      : `检测到 ${optionCount} 个选项、${recordCount} 条记录。导入会覆盖当前全部数据，确定继续吗？`,
+    title: partialOnly ? '导入部分数据' : '导入备份',
+    content,
     success: async (result) => {
       if (!result.confirm) return
       try {
@@ -241,63 +248,16 @@ const onImportCloud = async () => {
   const filePath = await pickFile()
   if (!filePath) return
 
-  uni.showLoading({ title: '读取历史版本', mask: true })
-  let commits: any[] = []
+  // 只读取云端最新备份（contents API），不再拉取历史 commit raw 文件
+  uni.showLoading({ title: '下载最新备份', mask: true })
   try {
-    commits = await listRepoBackups(filePath)
+    const text = await fetchRepoFile(filePath)
     uni.hideLoading()
+    confirmImport(text)
   } catch (e: any) {
     uni.hideLoading()
-    uni.showModal({ title: '读取失败', content: String(e?.message || e), showCancel: false })
-    return
+    uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
   }
-
-  const fetchRepoContentAtCommitForPath = async (commitSha: string, fPath: string): Promise<string> => {
-    const { token, owner, repo } = getRepoConfig()
-    const res = await new Promise<any>((resolve) => {
-      uni.request({
-        url: `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${commitSha}/${encodeURIComponent(
-          fPath
-        )}?access_token=${token}`,
-        method: 'GET',
-        success: (r) => resolve(r),
-        fail: (r) => resolve({ statusCode: 0, data: '', errMsg: r.errMsg }),
-      })
-    })
-    if (res.statusCode !== 200) throw new Error('读取历史版本失败')
-    return typeof res.data === 'string' ? res.data : String(res.data || '')
-  }
-
-  const doDownload = (commitSha?: string, label?: string) => {
-    uni.showLoading({ title: '下载备份', mask: true })
-    const p = commitSha ? fetchRepoContentAtCommitForPath(commitSha, filePath) : fetchRepoFile(filePath)
-    p.then((text) => {
-      uni.hideLoading()
-      confirmImport(text)
-    }).catch((e: any) => {
-      uni.hideLoading()
-      uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
-    })
-  }
-
-  if (commits.length <= 1) {
-    doDownload(undefined, commits[0]?.updatedAt)
-    return
-  }
-
-  const list = commits.slice(0, 6)
-  const itemList = ['最新版（当前文件）', ...list.map((c) => c.updatedAt)]
-  uni.showActionSheet({
-    itemList,
-    success: (res) => {
-      if (res.tapIndex === 0) {
-        doDownload(undefined, '最新版')
-      } else {
-        const target = list[res.tapIndex - 1]
-        doDownload(target.commitSha, target.updatedAt)
-      }
-    },
-  })
 }
 </script>
 
@@ -322,8 +282,9 @@ const onImportCloud = async () => {
     text-align: center;
     border-radius: 50%;
     background: #ffffff;
-    color: #666666;
+    color: $text-secondary;
     font-size: 40rpx;
+    box-shadow: $card-shadow;
   }
 
   &__title {
@@ -342,7 +303,7 @@ const onImportCloud = async () => {
   margin: 0 0 24rpx;
   border-radius: 20rpx;
   padding: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.03);
+  box-shadow: $card-shadow;
 
   &__head {
     display: flex;
@@ -438,7 +399,7 @@ const onImportCloud = async () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #ff5c58;
+    background: $theme-gradient;
     color: #fff;
     font-size: 26rpx;
     font-weight: 500;
