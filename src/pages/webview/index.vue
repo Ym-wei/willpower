@@ -47,8 +47,8 @@ const onBack = () => {
   if (pages.length > 1) {
     uni.navigateBack()
   } else {
-    // 没有上一页就跳到首页
-    uni.switchTab({ url: '/pages/index/index' })
+    // 没有上一页就回到功能列表
+    uni.reLaunch({ url: '/pages/mine/index' })
   }
 }
 

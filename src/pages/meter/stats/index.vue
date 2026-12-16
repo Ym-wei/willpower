@@ -24,16 +24,24 @@
     <view v-if="roomStats.length" class="card">
       <view class="card__head">
         <text class="card__title">各房间用量</text>
-        <text class="card__hint">按最新读数排序</text>
+        <text class="card__hint">按房间号排序 · 点击查看记录</text>
       </view>
-      <view v-for="item in roomStats" :key="item.room" class="room">
+      <view
+        v-for="item in roomStats"
+        :key="item.room"
+        class="room"
+        @click="openRoom(item.room)"
+      >
         <view class="room__head">
-          <text class="room__name">{{ item.room }}</text>
+          <text class="room__name-badge" :style="roomStyle(item.room)">{{ item.room }}</text>
           <text class="room__latest">{{ item.latest }}</text>
         </view>
         <view class="room__meta">
           <text class="room__diff">{{ item.diffText }}</text>
-          <text class="room__total">累计 {{ item.usage }}</text>
+          <view class="room__right">
+            <text class="room__total">累计 {{ item.usage }}</text>
+            <text class="room__arrow">›</text>
+          </view>
         </view>
       </view>
     </view>
@@ -52,6 +60,39 @@ import { getMeterRecords, type MeterRecord } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
+
+const ROOM_COLORS = [
+  { color: '#ff7a45', bg: '#fff2ea' },
+  { color: '#2f80ed', bg: '#eaf3ff' },
+  { color: '#27ae60', bg: '#e9f8ef' },
+  { color: '#d48806', bg: '#fff7e0' },
+  { color: '#8e5cf7', bg: '#f3edff' },
+  { color: '#13a8a8', bg: '#e6f7f7' },
+  { color: '#eb4f8a', bg: '#ffecf4' },
+  { color: '#5b6cff', bg: '#eef1ff' },
+  { color: '#d46b08', bg: '#fff4e6' },
+  { color: '#7cb305', bg: '#f4fbe6' },
+]
+
+const roomStyle = (room: string) => {
+  let hash = 0
+  for (let i = 0; i < room.length; i++) {
+    hash = (hash * 31 + room.charCodeAt(i)) >>> 0
+  }
+  const item = ROOM_COLORS[hash % ROOM_COLORS.length]
+  return { color: item.color, background: item.bg }
+}
+
+/** 按房间号自然排序：301 < 302 < 1001 < 1002 */
+const roomCompare = (a: string, b: string) => {
+  const na = Number(a)
+  const nb = Number(b)
+  const aIsNum = a !== '' && Number.isFinite(na)
+  const bIsNum = b !== '' && Number.isFinite(nb)
+  if (aIsNum && bIsNum && na !== nb) return na - nb
+  if (aIsNum !== bIsNum) return aIsNum ? -1 : 1
+  return a.localeCompare(b, 'zh-CN', { numeric: true })
+}
 
 interface RoomStat {
   room: string
@@ -88,7 +129,7 @@ const roomStats = computed<RoomStat[]>(() => {
     }
   })
 
-  return stats.sort((a, b) => b.latest - a.latest)
+  return stats.sort((a, b) => roomCompare(a.room, b.room))
 })
 
 const totalUsage = computed(() => {
@@ -101,6 +142,10 @@ const load = async () => {
 }
 
 onShow(load)
+
+const openRoom = (room: string) => {
+  uni.navigateTo({ url: `/pages/meter/room/index?room=${encodeURIComponent(room)}` })
+}
 
 const goBack = () => {
   uni.navigateBack()
@@ -207,14 +252,15 @@ const goBack = () => {
 
   &__head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
   }
 
-  &__name {
-    font-size: 28rpx;
-    font-weight: 600;
-    color: #1f2329;
+  &__name-badge {
+    padding: 6rpx 18rpx;
+    border-radius: 12rpx;
+    font-size: 26rpx;
+    font-weight: 700;
   }
 
   &__latest {
@@ -235,9 +281,21 @@ const goBack = () => {
     color: #9aa0a6;
   }
 
+  &__right {
+    display: flex;
+    align-items: center;
+  }
+
   &__total {
     font-size: 22rpx;
     color: #ff5c58;
+  }
+
+  &__arrow {
+    margin-left: 10rpx;
+    font-size: 32rpx;
+    color: #c0c4cc;
+    line-height: 1;
   }
 }
 

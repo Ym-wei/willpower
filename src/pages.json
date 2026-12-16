@@ -7,6 +7,13 @@
   },
   "pages": [
     {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "功能"
+      }
+    },
+    {
       "path": "pages/index/index",
       "style": {
         "navigationStyle": "custom",
@@ -56,6 +63,13 @@
       }
     },
     {
+      "path": "pages/meter/room/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "房间记录"
+      }
+    },
+    {
       "path": "pages/backup/index",
       "style": {
         "navigationStyle": "custom",
@@ -68,35 +82,8 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "网页"
       }
-    },
-    {
-      "path": "pages/mine/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "我的"
-      }
     }
   ],
-  "tabBar": {
-    "color": "#9aa0a6",
-    "selectedColor": "#ff5c58",
-    "backgroundColor": "#ffffff",
-    "borderStyle": "white",
-    "list": [
-      {
-        "pagePath": "pages/index/index",
-        "text": "打卡"
-      },
-      {
-        "pagePath": "pages/stats/index",
-        "text": "统计"
-      },
-      {
-        "pagePath": "pages/mine/index",
-        "text": "我的"
-      }
-    ]
-  },
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "意志力打卡",

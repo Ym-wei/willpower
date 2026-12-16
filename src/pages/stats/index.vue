@@ -1,8 +1,11 @@
 ﻿<template>
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <view class="header">
-      <view class="header__title">统计报表</view>
-      <view class="header__sub">看见坚持的轨迹</view>
+      <view class="header__back" @click="goBack">‹</view>
+      <view class="header__titles">
+        <view class="header__title">统计报表</view>
+        <view class="header__sub">看见坚持的轨迹</view>
+      </view>
     </view>
 
     <view class="overview">
@@ -133,14 +136,12 @@
       <common-empty v-else title="还没有备注" small />
     </view>
 
-    <Tabbar />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import Tabbar from '@/components/tabbar/index.vue'
 import {
   addMonth,
   getDateTitle,
@@ -233,9 +234,17 @@ const load = async () => {
 }
 
 onShow(() => {
-  uni.hideTabBar({ animation: false })
   load()
 })
+
+const goBack = () => {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack()
+  } else {
+    uni.reLaunch({ url: '/pages/mine/index' })
+  }
+}
 
 const changeMonth = async (delta: number) => {
   month.value = addMonth(month.value, delta)
@@ -619,13 +628,27 @@ const fetchRepoContentAtCommitForPath = async (commitSha: string, filePath: stri
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 0 $commonPadding 180rpx;
+  padding: 0 $commonPadding 64rpx;
   background: #f5f6f8;
   box-sizing: border-box;
 }
 
 .header {
+  display: flex;
+  align-items: center;
   padding: 48rpx 8rpx 28rpx;
+
+  &__back {
+    width: 56rpx;
+    height: 56rpx;
+    margin-right: 8rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48rpx;
+    color: #1f2329;
+    line-height: 1;
+  }
 
   &__title {
     font-size: 48rpx;

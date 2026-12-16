@@ -1,0 +1,867 @@
+<template>
+  <view class="page-root">
+    <!-- #ifdef APP-PLUS -->
+    <view class="page page--app" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="nav">
+        <view class="nav__back" @click="goBack">‹</view>
+        <view class="nav__title-wrap">
+          <text class="nav__title">房间 {{ room }} 记录</text>
+          <text class="nav__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
+        </view>
+        <view class="nav__space" />
+      </view>
+    </view>
+
+    <view class="app-body">
+      <view v-if="rooms.length > 1" class="switcher">
+        <view
+          class="switcher__btn"
+          :class="{ 'switcher__btn--disabled': !prevRoom }"
+          @click="switchRoom(-1)"
+        >
+          ‹ {{ prevRoom ? `房间 ${prevRoom}` : '已是第一个' }}
+        </view>
+        <view
+          class="switcher__btn"
+          :class="{ 'switcher__btn--disabled': !nextRoom }"
+          @click="switchRoom(1)"
+        >
+          {{ nextRoom ? `房间 ${nextRoom}` : '已是最后一个' }} ›
+        </view>
+      </view>
+
+      <swiper
+        class="room-swiper"
+        :current="currentIndex"
+        :duration="260"
+        :skip-hidden-item-layout="true"
+        @change="onSwiperChange"
+      >
+        <swiper-item v-for="roomNo in rooms" :key="roomNo" class="room-swiper__item">
+          <scroll-view scroll-y class="room-swiper__scroll" :show-scrollbar="false">
+            <view class="room-swiper__inner">
+              <view v-if="entries.length" class="overview">
+                <view class="overview__item">
+                  <text class="overview__value">{{ entries.length }}</text>
+                  <text class="overview__label">记录次数</text>
+                </view>
+                <view class="overview__item">
+                  <text class="overview__value">{{ latest }}</text>
+                  <text class="overview__label">最新读数</text>
+                </view>
+                <view class="overview__item">
+                  <text class="overview__value">{{ usage }}</text>
+                  <text class="overview__label">累计用量</text>
+                </view>
+              </view>
+
+              <view v-if="entries.length" class="card chart-card">
+                <view class="chart-card__head">
+                  <text class="chart-card__title">每月用量趋势</text>
+                  <text class="chart-card__hint">单位：度 · 由旧到新</text>
+                </view>
+                <view v-if="monthSeries.length" class="chart">
+                  <view class="chart__plot">
+                    <view
+                      v-for="line in chartGrid"
+                      :key="line.key"
+                      class="chart__grid"
+                      :style="{ top: line.top + '%' }"
+                    >
+                      <text class="chart__axis">{{ line.label }}</text>
+                      <view class="chart__grid-line" />
+                    </view>
+
+                    <svg class="chart__svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <polygon v-if="chartPolygon" :points="chartPolygon" fill="rgba(255, 92, 88, 0.10)" />
+                      <polyline
+                        v-if="chartPolyline"
+                        :points="chartPolyline"
+                        fill="none"
+                        stroke="#ff5c58"
+                        stroke-width="2"
+                        vector-effect="non-scaling-stroke"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+
+                    <view
+                      v-for="point in chartPoints"
+                      :key="point.key"
+                      class="chart__dot"
+                      :style="{ left: point.left + '%', top: point.top + '%' }"
+                    >
+                      <text v-if="point.showValue" class="chart__value">{{ point.label }}</text>
+                    </view>
+                  </view>
+
+                  <view class="chart__labels">
+                    <view
+                      v-for="label in chartLabels"
+                      :key="label.key"
+                      class="chart__label"
+                      :style="{ left: label.left + '%' }"
+                    >
+                      <text class="chart__label-text">{{ label.text }}</text>
+                    </view>
+                  </view>
+                </view>
+                <view v-else class="chart__empty">
+                  <text>至少需要两条记录才能计算每月用量</text>
+                </view>
+              </view>
+
+              <view v-if="entries.length" class="card list-card">
+                <view class="list-card__head">
+                  <text class="list-card__title">全部记录</text>
+                  <text class="list-card__hint">按时间倒序</text>
+                </view>
+                <view v-for="entry in entries" :key="entry.id" class="entry">
+                  <view class="entry__left">
+                    <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+                  </view>
+                  <view class="entry__value-wrap">
+                    <text class="entry__value">{{ entry.value }}</text>
+                    <text class="entry__unit">度</text>
+                  </view>
+                  <text
+                    v-if="entry.diff !== null"
+                    class="entry__diff"
+                    :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
+                  >
+                    较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
+                  </text>
+                  <text v-else class="entry__diff entry__diff--none">—</text>
+                </view>
+              </view>
+
+              <view v-else class="empty-wrap">
+                <common-empty title="该房间还没有抄表记录" small />
+              </view>
+            </view>
+          </scroll-view>
+        </swiper-item>
+      </swiper>
+    </view>
+    <!-- #endif -->
+
+    <!-- #ifndef APP-PLUS -->
+    <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+      <view class="nav">
+        <view class="nav__back" @click="goBack">‹</view>
+        <view class="nav__title-wrap">
+          <text class="nav__title">房间 {{ room }} 记录</text>
+          <text class="nav__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
+        </view>
+        <view class="nav__space" />
+      </view>
+
+      <view v-if="rooms.length > 1" class="switcher">
+        <view
+          class="switcher__btn"
+          :class="{ 'switcher__btn--disabled': !prevRoom }"
+          @click="switchRoom(-1)"
+        >
+          ‹ {{ prevRoom ? `房间 ${prevRoom}` : '已是第一个' }}
+        </view>
+        <view
+          class="switcher__btn"
+          :class="{ 'switcher__btn--disabled': !nextRoom }"
+          @click="switchRoom(1)"
+        >
+          {{ nextRoom ? `房间 ${nextRoom}` : '已是最后一个' }} ›
+        </view>
+      </view>
+
+      <view v-if="entries.length" class="overview">
+        <view class="overview__item">
+          <text class="overview__value">{{ entries.length }}</text>
+          <text class="overview__label">记录次数</text>
+        </view>
+        <view class="overview__item">
+          <text class="overview__value">{{ latest }}</text>
+          <text class="overview__label">最新读数</text>
+        </view>
+        <view class="overview__item">
+          <text class="overview__value">{{ usage }}</text>
+          <text class="overview__label">累计用量</text>
+        </view>
+      </view>
+
+      <view v-if="entries.length" class="card chart-card">
+        <view class="chart-card__head">
+          <text class="chart-card__title">每月用量趋势</text>
+          <text class="chart-card__hint">单位：度 · 由旧到新</text>
+        </view>
+        <view v-if="monthSeries.length" class="chart">
+          <view class="chart__plot">
+            <view v-for="line in chartGrid" :key="line.key" class="chart__grid" :style="{ top: line.top + '%' }">
+              <text class="chart__axis">{{ line.label }}</text>
+              <view class="chart__grid-line" />
+            </view>
+
+            <svg class="chart__svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <polygon v-if="chartPolygon" :points="chartPolygon" fill="rgba(255, 92, 88, 0.10)" />
+              <polyline
+                v-if="chartPolyline"
+                :points="chartPolyline"
+                fill="none"
+                stroke="#ff5c58"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
+
+            <view
+              v-for="point in chartPoints"
+              :key="point.key"
+              class="chart__dot"
+              :style="{ left: point.left + '%', top: point.top + '%' }"
+            >
+              <text v-if="point.showValue" class="chart__value">{{ point.label }}</text>
+            </view>
+          </view>
+
+          <view class="chart__labels">
+            <view
+              v-for="label in chartLabels"
+              :key="label.key"
+              class="chart__label"
+              :style="{ left: label.left + '%' }"
+            >
+              <text class="chart__label-text">{{ label.text }}</text>
+            </view>
+          </view>
+        </view>
+        <view v-else class="chart__empty">
+          <text>至少需要两条记录才能计算每月用量</text>
+        </view>
+      </view>
+
+      <view v-if="entries.length" class="card list-card">
+        <view class="list-card__head">
+          <text class="list-card__title">全部记录</text>
+          <text class="list-card__hint">按时间倒序</text>
+        </view>
+        <view v-for="entry in entries" :key="entry.id" class="entry">
+          <view class="entry__left">
+            <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+          </view>
+          <view class="entry__value-wrap">
+            <text class="entry__value">{{ entry.value }}</text>
+            <text class="entry__unit">度</text>
+          </view>
+          <text
+            v-if="entry.diff !== null"
+            class="entry__diff"
+            :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
+          >
+            较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
+          </text>
+          <text v-else class="entry__diff entry__diff--none">—</text>
+        </view>
+      </view>
+
+      <view v-else class="empty-wrap">
+        <common-empty title="该房间还没有抄表记录" small />
+      </view>
+    </view>
+    <!-- #endif -->
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import { getStatusBarHeight } from '@/shared'
+import { getMeterRecords, type MeterRecord } from '@/shared/db'
+
+const statusBarHeight = getStatusBarHeight()
+const records = ref<MeterRecord[]>([])
+const room = ref('')
+
+/** 按房间号自然排序：301 < 302 < ... < 1001 */
+const roomCompare = (a: string, b: string) => {
+  const na = Number(a)
+  const nb = Number(b)
+  const aIsNum = a !== '' && Number.isFinite(na)
+  const bIsNum = b !== '' && Number.isFinite(nb)
+  if (aIsNum && bIsNum && na !== nb) return na - nb
+  if (aIsNum !== bIsNum) return aIsNum ? -1 : 1
+  return a.localeCompare(b, 'zh-CN', { numeric: true })
+}
+
+/** 所有有记录的房间，按房间号排序，用于左右滑动切换 */
+const rooms = computed<string[]>(() => {
+  const list: string[] = []
+  records.value.forEach((record) => {
+    record.items.forEach((item) => {
+      if (!list.includes(item.room)) list.push(item.room)
+    })
+  })
+  return list.sort(roomCompare)
+})
+
+const roomIndex = computed(() => rooms.value.indexOf(room.value))
+
+/** 上一间 / 下一间房间，用于顶部按钮切换 */
+const prevRoom = computed(() => (roomIndex.value > 0 ? rooms.value[roomIndex.value - 1] : ''))
+const nextRoom = computed(() =>
+  roomIndex.value >= 0 && roomIndex.value < rooms.value.length - 1
+    ? rooms.value[roomIndex.value + 1]
+    : '',
+)
+
+/* ---------- 主包小米/安卓端左右滑动切换房间 ---------- */
+const currentIndex = ref(0)
+
+const switchRoom = (step: number) => {
+  const list = rooms.value
+  const current = currentIndex.value
+  if (!list.length) return
+  const next = current + step
+  if (next < 0 || next >= list.length) {
+    uni.showToast({ title: step > 0 ? '已经是最后一个房间' : '已经是第一个房间', icon: 'none' })
+    return
+  }
+  currentIndex.value = next
+  room.value = list[next]
+  uni.setNavigationBarTitle({ title: `房间 ${room.value} 记录` })
+}
+
+const onSwiperChange = (event: any) => {
+  const index = Number(event?.detail?.current ?? 0)
+  const list = rooms.value
+  if (index < 0 || index >= list.length) return
+  currentIndex.value = index
+  room.value = list[index]
+  uni.setNavigationBarTitle({ title: `房间 ${room.value} 记录` })
+}
+
+interface RoomEntry {
+  id: number
+  date: string
+  value: number
+  diff: number | null
+}
+
+/** 当前房间的所有记录（按时间倒序），并计算较上一条的变化 */
+const entries = computed<RoomEntry[]>(() => {
+  const target = room.value
+  if (!target) return []
+  const list: { id: number; date: string; value: number }[] = []
+  records.value.forEach((record) => {
+    const item = record.items.find((entry) => entry.room === target)
+    if (item) list.push({ id: record.id, date: record.date, value: item.value })
+  })
+  return list.map((entry, index) => {
+    const prev = list[index + 1]
+    const diff =
+      prev && Number.isFinite(entry.value - prev.value)
+        ? Math.round((entry.value - prev.value) * 100) / 100
+        : null
+    return { ...entry, diff }
+  })
+})
+
+const latest = computed(() => entries.value[0]?.value ?? '—')
+
+const usage = computed(() => {
+  const list = entries.value
+  if (list.length < 2) return 0
+  const newest = list[0].value
+  const oldest = list[list.length - 1].value
+  return Math.round((newest - oldest) * 100) / 100
+})
+
+/* ---------- 折线图：每月用量（纯 SVG + CSS，三端通用） ---------- */
+interface MonthUsagePoint {
+  month: string
+  usage: number
+}
+
+/** 每月用量 = 该月本条读数 - 上一条读数（按时间由旧到新） */
+const monthSeries = computed<MonthUsagePoint[]>(() => {
+  const list = entries.value.slice().reverse() // 旧 -> 新
+  const points: MonthUsagePoint[] = []
+  for (let i = 1; i < list.length; i++) {
+    const prev = list[i - 1]
+    const cur = list[i]
+    const diff = Math.round((cur.value - prev.value) * 100) / 100
+    if (!Number.isFinite(diff)) continue
+    points.push({ month: monthKey(cur.date), usage: Math.max(diff, 0) })
+  }
+  return points
+})
+
+const chartRange = computed(() => {
+  const values = monthSeries.value.map((entry) => entry.usage)
+  if (!values.length) return { min: 0, max: 1 }
+  const rawMax = Math.max(...values)
+  const rawMin = Math.min(...values)
+  const max = rawMax === rawMin ? rawMax + 1 || 1 : rawMax
+  const pad = (max - Math.min(rawMin, 0)) * 0.12
+  return { min: Math.min(rawMin, 0) - pad > 0 ? 0 : Math.min(rawMin, 0) - pad, max: max + pad }
+})
+
+const chartY = (value: number) => {
+  const { min, max } = chartRange.value
+  if (max === min) return 100
+  return 100 - ((value - min) / (max - min)) * 100
+}
+
+const chartX = (index: number, total: number) => {
+  if (total <= 1) return 50
+  return (index / (total - 1)) * 100
+}
+
+const chartPoints = computed(() => {
+  const list = monthSeries.value
+  const total = list.length
+  return list.map((entry, index) => ({
+    key: entry.month,
+    left: chartX(index, total),
+    top: chartY(entry.usage),
+    label: `${Math.round(entry.usage * 100) / 100}`,
+    showValue: total <= 6,
+  }))
+})
+
+const chartPolyline = computed(() =>
+  chartPoints.value.map((point) => `${point.left.toFixed(2)},${point.top.toFixed(2)}`).join(' '),
+)
+
+const chartPolygon = computed(() => {
+  if (chartPoints.value.length < 2) return ''
+  const first = chartPoints.value[0]
+  const last = chartPoints.value[chartPoints.value.length - 1]
+  return `${first.left.toFixed(2)},100 ${chartPolyline.value} ${last.left.toFixed(2)},100`
+})
+
+const chartGrid = computed(() => {
+  const { min, max } = chartRange.value
+  const format = (value: number) => {
+    const span = max - min
+    if (span >= 100) return Math.round(value).toString()
+    if (span >= 10) return value.toFixed(1).replace(/\.0$/, '')
+    return value.toFixed(2).replace(/\.?0+$/, '')
+  }
+  return [
+    { key: 'top', top: 0, label: format(max) },
+    { key: 'mid', top: 50, label: format((max + min) / 2) },
+    { key: 'bottom', top: 100, label: format(min) },
+  ]
+})
+
+const chartLabels = computed(() => {
+  const list = monthSeries.value
+  if (!list.length) return []
+  const total = list.length
+  const step = total > 6 ? Math.ceil(total / 6) : 1
+  return list
+    .map((entry, index) => ({ index, entry }))
+    .filter(({ index }) => index % step === 0 || index === total - 1)
+    .map(({ index, entry }) => ({
+      key: entry.month,
+      text: formatMonthLabel(entry.month),
+      left: chartX(index, total),
+    }))
+})
+
+const monthKey = (value: string) => {
+  const datePart = String(value || '').split(' ')[0]
+  const [year, month] = datePart.split('-')
+  return year && month ? `${year}-${month}` : datePart
+}
+
+const formatMonthLabel = (month: string) => {
+  const [, m] = month.split('-')
+  return m ? `${Number(m)}月` : month
+}
+
+const formatEntryMonth = (value: string) => {
+  const datePart = String(value || '').split(' ')[0]
+  const [year, month] = datePart.split('-')
+  return year && month ? `${year}-${month}` : datePart
+}
+
+const load = async () => {
+  records.value = await getMeterRecords()
+  currentIndex.value = Math.max(0, rooms.value.indexOf(room.value))
+}
+
+onLoad((options) => {
+  room.value = decodeURIComponent(String(options?.room || ''))
+  uni.setNavigationBarTitle({ title: room.value ? `房间 ${room.value} 记录` : '房间记录' })
+})
+
+onShow(load)
+
+const goBack = () => {
+  uni.navigateBack()
+}
+</script>
+
+<style lang="scss" scoped>
+.page-root {
+  height: 100vh;
+  overflow: hidden;
+  background: #f5f6f8;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 0 $commonPadding 80rpx;
+  background: #f5f6f8;
+  box-sizing: border-box;
+
+  &--app {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+}
+
+.app-body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+
+  .switcher {
+    flex-shrink: 0;
+    padding: 0 $commonPadding;
+  }
+}
+
+.room-swiper {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+
+  &__item {
+    height: 100%;
+  }
+
+  &__scroll {
+    width: 100%;
+    height: 100%;
+  }
+
+  &__inner {
+    padding: 0 $commonPadding calc(60rpx + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32rpx 0 24rpx;
+
+  &__back {
+    width: 64rpx;
+    height: 64rpx;
+    line-height: 60rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #666666;
+    font-size: 40rpx;
+  }
+
+  &__title-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  &__title {
+    font-size: 34rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__sub {
+    margin-top: 4rpx;
+    font-size: 20rpx;
+    color: #9aa0a6;
+  }
+
+  &__space {
+    width: 64rpx;
+  }
+}
+
+.switcher {
+  display: flex;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+
+  &__btn {
+    flex: 1;
+    height: 64rpx;
+    line-height: 64rpx;
+    text-align: center;
+    font-size: 24rpx;
+    color: #5f6672;
+    background: #ffffff;
+    border-radius: 32rpx;
+    box-shadow: 0 4rpx 12rpx rgba(17, 24, 39, 0.04);
+
+    &--disabled {
+      color: #c0c4cc;
+      background: #f0f1f4;
+      box-shadow: none;
+    }
+  }
+}
+
+.overview {
+  display: flex;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+  &__item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28rpx 0;
+    background: #ffffff;
+    border-radius: 20rpx;
+    box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+  }
+
+  &__value {
+    font-size: 40rpx;
+    font-weight: 700;
+    color: #1f2329;
+  }
+
+  &__label {
+    margin-top: 8rpx;
+    font-size: 22rpx;
+    color: #9aa0a6;
+  }
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 20rpx;
+  padding: 24rpx;
+  box-shadow: 0 8rpx 24rpx rgba(17, 24, 39, 0.04);
+}
+
+.chart-card {
+  margin-bottom: 24rpx;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  &__title {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__hint {
+    font-size: 21rpx;
+    color: #9aa0a6;
+  }
+}
+
+.chart {
+  padding: 8rpx 4rpx 0;
+
+  &__plot {
+    position: relative;
+    height: 320rpx;
+    margin-left: 76rpx;
+    margin-right: 14rpx;
+  }
+
+  &__grid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+  }
+
+  &__axis {
+    position: absolute;
+    left: -76rpx;
+    top: 0;
+    width: 66rpx;
+    transform: translateY(-50%);
+    text-align: right;
+    font-size: 20rpx;
+    color: #9aa0a6;
+  }
+
+  &__grid-line {
+    height: 1rpx;
+    background: #e9ecf2;
+  }
+
+  &__svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  &__dot {
+    position: absolute;
+    width: 14rpx;
+    height: 14rpx;
+    margin-left: -7rpx;
+    margin-top: -7rpx;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3rpx solid #ff5c58;
+    box-sizing: border-box;
+  }
+
+  &__value {
+    position: absolute;
+    left: 50%;
+    bottom: 16rpx;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 18rpx;
+    font-weight: 600;
+    color: #ff5c58;
+  }
+
+  &__labels {
+    position: relative;
+    height: 44rpx;
+    margin-left: 76rpx;
+    margin-right: 14rpx;
+    margin-top: 14rpx;
+  }
+
+  &__label {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  &__label-text {
+    font-size: 20rpx;
+    color: #9aa0a6;
+  }
+
+  &__empty {
+    padding: 8rpx 0 4rpx;
+    font-size: 22rpx;
+    color: #c0c4cc;
+    text-align: center;
+  }
+}
+
+.list-card {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8rpx;
+  }
+
+  &__title {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__hint {
+    font-size: 21rpx;
+    color: #9aa0a6;
+  }
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #f2f4f7;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__left {
+    display: flex;
+    flex-direction: column;
+    min-width: 150rpx;
+  }
+
+  &__date {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  &__value-wrap {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    margin-left: 12rpx;
+  }
+
+  &__value {
+    font-size: 32rpx;
+    font-weight: 700;
+    color: #1f2329;
+  }
+
+  &__unit {
+    font-size: 20rpx;
+    color: #9aa0a6;
+    margin-left: 6rpx;
+  }
+
+  &__diff {
+    font-size: 22rpx;
+    padding: 4rpx 14rpx;
+    border-radius: 18rpx;
+    background: #f5f6f8;
+    color: #9aa0a6;
+
+    &--up {
+      color: #ff5c58;
+      background: #fff1f1;
+    }
+
+    &--down {
+      color: #27ae60;
+      background: #e9f8ef;
+    }
+
+    &--flat {
+      color: #9aa0a6;
+      background: #f5f6f8;
+    }
+
+    &--none {
+      color: #c0c4cc;
+      background: transparent;
+      padding-right: 0;
+    }
+  }
+}
+
+.empty-wrap {
+  padding-top: 60rpx;
+}
+</style>

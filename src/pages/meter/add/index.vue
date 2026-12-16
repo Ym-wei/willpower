@@ -178,7 +178,7 @@ const onSubmit = async () => {
   }
 
   &__room {
-    width: 140rpx;
+    width: 90rpx;
     font-size: 28rpx;
     font-weight: 600;
     color: #1f2329;

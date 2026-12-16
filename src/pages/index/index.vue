@@ -2,8 +2,11 @@
   <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
     <view class="header">
       <view class="header__left">
-        <view class="header__title">意志力打卡</view>
-        <view class="header__sub">记录每一次自律与坚持</view>
+        <view class="header__back" @click="goBack">‹</view>
+        <view class="header__titles">
+          <view class="header__title">意志力打卡</view>
+          <view class="header__sub">记录每一次自律与坚持</view>
+        </view>
       </view>
       <view class="header__right">
         <view class="header__entry" @click="goStats">
@@ -141,15 +144,12 @@
         </view>
       </view>
     </common-popup>
-
-    <Tabbar />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import Tabbar from '@/components/tabbar/index.vue'
 import {
   addMonth,
   buildMonthCells,
@@ -224,12 +224,20 @@ watch(selectedDate, (date) => {
 })
 
 onShow(async () => {
-  uni.hideTabBar({ animation: false })
   await Promise.all([loadOptions(), loadRecords(), loadMarks(), loadStreak()])
 })
 
 const goStats = () => {
-  uni.switchTab({ url: '/pages/stats/index' })
+  uni.navigateTo({ url: '/pages/stats/index' })
+}
+
+const goBack = () => {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack()
+  } else {
+    uni.reLaunch({ url: '/pages/mine/index' })
+  }
 }
 
 const changeMonth = async (delta: number) => {
@@ -401,7 +409,7 @@ const onDeleteOption = (option: CheckOption) => {
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 0 $commonPadding 180rpx;
+  padding: 0 $commonPadding 64rpx;
   background: #f5f6f8;
   box-sizing: border-box;
 }
@@ -411,6 +419,23 @@ const onDeleteOption = (option: CheckOption) => {
   align-items: flex-start;
   justify-content: space-between;
   padding: 48rpx 8rpx 28rpx;
+
+  &__left {
+    display: flex;
+    align-items: center;
+  }
+
+  &__back {
+    width: 56rpx;
+    height: 56rpx;
+    margin-right: 8rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48rpx;
+    color: #1f2329;
+    line-height: 1;
+  }
 
   &__title {
     font-size: 48rpx;
