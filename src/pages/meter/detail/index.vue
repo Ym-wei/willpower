@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">{{ record ? `${formatRecordMonth(record.date)} 抄表明细` : '抄表明细' }}</view>
@@ -63,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -218,7 +219,7 @@ const onDelete = () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 200rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -234,7 +235,7 @@ const onDelete = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -244,7 +245,7 @@ const onDelete = () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -253,7 +254,7 @@ const onDelete = () => {
 }
 
 .detail {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
   padding: 28rpx 24rpx;
   box-shadow: $card-shadow;
@@ -268,9 +269,9 @@ const onDelete = () => {
     width: 12rpx;
     height: 12rpx;
     border-radius: 50%;
-    background: #ff7a45;
+    background: $accent-orange;
     margin-right: 12rpx;
-    box-shadow: 0 0 0 6rpx rgba(255, 122, 69, 0.15);
+    box-shadow: 0 0 0 6rpx rgba(var(--theme-color-rgb), 0.15);
   }
 
   &__time {
@@ -291,27 +292,27 @@ const onDelete = () => {
     align-items: center;
     padding: 20rpx 0;
     border-radius: 20rpx;
-    background: #f7f8fb;
+    background: $color-surface-soft;
   }
 
   &__summary-value {
     font-size: 38rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
 
     &--none {
-      color: #c0c4cc;
+      color: $text-weak;
     }
   }
 
   &__summary-label {
     margin-top: 10rpx;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__table {
-    border: 1rpx solid #f0f2f5;
+    border: 1rpx solid $color-border;
     border-radius: 16rpx;
     overflow: hidden;
   }
@@ -324,19 +325,19 @@ const onDelete = () => {
     box-sizing: border-box;
 
     & + & {
-      border-top: 1rpx solid #f2f4f7;
+      border-top: 1rpx solid $color-border;
     }
 
     &:nth-child(even) {
-      background: #fafbfc;
+      background: $color-surface-soft;
     }
 
     &--head {
       min-height: 78rpx;
-      background: #f7f8fb;
+      background: $color-surface-soft;
 
       &:nth-child(even) {
-        background: #f7f8fb;
+        background: $color-surface-soft;
       }
     }
   }
@@ -344,7 +345,7 @@ const onDelete = () => {
   &__th {
     font-size: 24rpx;
     font-weight: 500;
-    color: #8a93a0;
+    color: $text-muted;
 
     &--room {
       width: 150rpx;
@@ -385,7 +386,7 @@ const onDelete = () => {
 
     &--strong {
       font-weight: 600;
-      color: #1f2329;
+      color: $text-title;
     }
 
     &--diff {
@@ -393,11 +394,11 @@ const onDelete = () => {
     }
 
     &--up {
-      color: #ff5c58;
+      color: $theme-color;
     }
 
     &--down {
-      color: #27ae60;
+      color: $success-color;
     }
 
     &--flat {
@@ -406,7 +407,7 @@ const onDelete = () => {
     }
 
     &--none {
-      color: #c0c4cc;
+      color: $text-weak;
       font-weight: 400;
     }
   }
@@ -423,7 +424,7 @@ const onDelete = () => {
   bottom: 0;
   z-index: 10;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(245, 246, 248, 0), #f5f6f8 30%);
+  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 
 .delete-btn {
@@ -432,9 +433,9 @@ const onDelete = () => {
   text-align: center;
   font-size: 28rpx;
   font-weight: 500;
-  color: #ff5c58;
-  background: #fff1f1;
-  border: 1rpx solid #ffd6d4;
+  color: $theme-color;
+  background: $theme-soft;
+  border: 1rpx solid $theme-line;
   border-radius: 42rpx;
 }
 </style>

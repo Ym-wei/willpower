@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">历史备注</view>
@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getDateTitle, getStatusBarHeight, getWeekdayText } from '@/shared'
@@ -48,7 +49,7 @@ const goBack = () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 40rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -64,7 +65,7 @@ const goBack = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -73,7 +74,7 @@ const goBack = () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -88,7 +89,7 @@ const goBack = () => {
 .note-item {
   padding: 24rpx;
   margin-bottom: 16rpx;
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 20rpx;
   box-shadow: $card-shadow;
 
@@ -101,14 +102,14 @@ const goBack = () => {
   &__date {
     font-size: 26rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__week {
     margin-left: 8rpx;
     font-size: 22rpx;
     font-weight: 400;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__checked {
@@ -116,7 +117,7 @@ const goBack = () => {
     border-radius: 999rpx;
     background: rgba(16, 172, 132, 0.1);
     font-size: 20rpx;
-    color: #10ac84;
+    color: $success-color;
   }
 
   &__text {

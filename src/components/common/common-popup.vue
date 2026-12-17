@@ -236,7 +236,7 @@ defineExpose({ open, close, getPopupStatus })
   width: 100%;
   left: 0;
   transition: transform 0.3s;
-  background: #fff;
+  background: $color-surface;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -301,7 +301,7 @@ defineExpose({ open, close, getPopupStatus })
 
 .btn-box {
   padding: 0 30rpx calc(20rpx + env(safe-area-inset-bottom));
-  background: #ffffff;
+  background: $color-surface;
 }
 
 .close {

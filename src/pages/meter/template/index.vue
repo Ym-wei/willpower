@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">修改模板</view>
@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -135,7 +136,7 @@ const onSave = async () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 180rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -151,7 +152,7 @@ const onSave = async () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -160,7 +161,7 @@ const onSave = async () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -171,11 +172,11 @@ const onSave = async () => {
 .tip {
   padding: 0 4rpx 20rpx;
   font-size: 22rpx;
-  color: #9aa0a6;
+  color: $text-muted;
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 20rpx;
   padding: 8rpx 24rpx 24rpx;
   box-shadow: $card-shadow;
@@ -189,13 +190,13 @@ const onSave = async () => {
   display: flex;
   align-items: center;
   padding: 22rpx 0;
-  border-bottom: 1rpx solid #f5f6f8;
+  border-bottom: 1rpx solid $color-border;
 
   &--head {
     padding: 18rpx 0;
     font-size: 22rpx;
-    color: #9aa0a6;
-    border-bottom: 1rpx solid #eef0f3;
+    color: $text-muted;
+    border-bottom: 1rpx solid $color-border;
   }
 
   &__col-index {
@@ -220,23 +221,23 @@ const onSave = async () => {
 
   &__index {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 
   &__name {
     font-size: 28rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__price-input {
     width: 100%;
     height: 60rpx;
     padding: 0 14rpx;
-    background: #f7f8fa;
+    background: $color-surface-soft;
     border-radius: 10rpx;
     font-size: 26rpx;
-    color: #1f2329;
+    color: $text-title;
     text-align: right;
     box-sizing: border-box;
   }
@@ -247,8 +248,8 @@ const onSave = async () => {
     line-height: 52rpx;
     text-align: center;
     font-size: 36rpx;
-    color: #c0c4cc;
-    background: #f7f8fa;
+    color: $text-weak;
+    background: $color-surface-soft;
     border-radius: 50%;
   }
 }
@@ -257,7 +258,7 @@ const onSave = async () => {
   padding: 48rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: #c0c4cc;
+  color: $text-weak;
 }
 
 .add-row {
@@ -270,10 +271,10 @@ const onSave = async () => {
     flex: 1;
     height: 72rpx;
     padding: 0 20rpx;
-    background: #f7f8fa;
+    background: $color-surface-soft;
     border-radius: 12rpx;
     font-size: 28rpx;
-    color: #1f2329;
+    color: $text-title;
     box-sizing: border-box;
   }
 
@@ -281,8 +282,8 @@ const onSave = async () => {
     height: 72rpx;
     line-height: 72rpx;
     padding: 0 36rpx;
-    background: #fff1f1;
-    color: #ff5c58;
+    background: $theme-soft;
+    color: $theme-color;
     font-size: 26rpx;
     font-weight: 500;
     border-radius: 12rpx;
@@ -296,7 +297,7 @@ const onSave = async () => {
   bottom: 0;
   z-index: 10;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(245, 246, 248, 0), #f5f6f8 30%);
+  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 
 .save-btn {
@@ -308,6 +309,6 @@ const onSave = async () => {
   font-size: 30rpx;
   font-weight: 500;
   border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.28);
+  box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
 }
 </style>

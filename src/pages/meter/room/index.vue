@@ -146,7 +146,7 @@
     <!-- #endif -->
 
     <!-- #ifndef APP-PLUS -->
-    <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+    <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
       <view class="nav">
         <view class="nav__back" @click="goBack">‹</view>
         <view class="nav__title-wrap">
@@ -272,6 +272,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -523,13 +524,13 @@ const goBack = () => {
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: #f5f6f8;
+  background: $color-bg;
 }
 
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 80rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 
   &--app {
@@ -585,7 +586,7 @@ const goBack = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -600,13 +601,13 @@ const goBack = () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__sub {
     margin-top: 4rpx;
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__space {
@@ -626,14 +627,14 @@ const goBack = () => {
     line-height: 64rpx;
     text-align: center;
     font-size: 24rpx;
-    color: #5f6672;
-    background: #ffffff;
+    color: $text-secondary;
+    background: $color-surface;
     border-radius: 32rpx;
     box-shadow: 0 4rpx 12rpx rgba(17, 24, 39, 0.04);
 
     &--disabled {
-      color: #c0c4cc;
-      background: #f0f1f4;
+      color: $text-weak;
+      background: $color-bg-muted;
       box-shadow: none;
     }
   }
@@ -649,7 +650,7 @@ const goBack = () => {
     flex-direction: column;
     align-items: center;
     padding: 28rpx 0;
-    background: #ffffff;
+    background: $color-surface;
     border-radius: 20rpx;
     box-shadow: $card-shadow;
   }
@@ -657,18 +658,18 @@ const goBack = () => {
   &__value {
     font-size: 40rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__label {
     margin-top: 8rpx;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 20rpx;
   padding: 24rpx;
   box-shadow: $card-shadow;
@@ -687,12 +688,12 @@ const goBack = () => {
   &__title {
     font-size: 28rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__hint {
     font-size: 21rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -721,12 +722,12 @@ const goBack = () => {
     transform: translateY(-50%);
     text-align: right;
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__grid-line {
     height: 1rpx;
-    background: #e9ecf2;
+    background: $color-bg-muted;
   }
 
   // 折线下方渐变面积（跟随 Y=0 基线）
@@ -736,7 +737,7 @@ const goBack = () => {
     right: 0;
     top: 0;
     bottom: 0;
-    background: linear-gradient(180deg, rgba(255, 92, 88, 0.12) 0%, rgba(255, 92, 88, 0) 100%);
+    background: linear-gradient(180deg, rgba(var(--theme-color-rgb), 0.12) 0%, rgba(var(--theme-color-rgb), 0) 100%);
     border-radius: 8rpx;
   }
 
@@ -744,7 +745,7 @@ const goBack = () => {
   &__line {
     position: absolute;
     height: 3rpx;
-    background: #ff5c58;
+    background: $theme-color;
     transform-origin: left center;
     border-radius: 2rpx;
   }
@@ -756,8 +757,8 @@ const goBack = () => {
     margin-left: -7rpx;
     margin-top: -7rpx;
     border-radius: 50%;
-    background: #ffffff;
-    border: 3rpx solid #ff5c58;
+    background: $color-surface;
+    border: 3rpx solid $theme-color;
     box-sizing: border-box;
   }
 
@@ -769,7 +770,7 @@ const goBack = () => {
     white-space: nowrap;
     font-size: 18rpx;
     font-weight: 600;
-    color: #ff5c58;
+    color: $theme-color;
   }
 
   &__labels {
@@ -789,13 +790,13 @@ const goBack = () => {
 
   &__label-text {
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__empty {
     padding: 8rpx 0 4rpx;
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
     text-align: center;
   }
 }
@@ -811,12 +812,12 @@ const goBack = () => {
   &__title {
     font-size: 28rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__hint {
     font-size: 21rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -824,7 +825,7 @@ const goBack = () => {
   display: flex;
   align-items: center;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid #f2f4f7;
+  border-bottom: 1rpx solid $color-border;
 
   &:last-child {
     border-bottom: none;
@@ -839,7 +840,7 @@ const goBack = () => {
   &__date {
     font-size: 26rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__value-wrap {
@@ -852,12 +853,12 @@ const goBack = () => {
   &__value {
     font-size: 32rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__unit {
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
     margin-left: 6rpx;
   }
 
@@ -865,26 +866,26 @@ const goBack = () => {
     font-size: 22rpx;
     padding: 4rpx 14rpx;
     border-radius: 18rpx;
-    background: #f5f6f8;
-    color: #9aa0a6;
+    background: $color-bg;
+    color: $text-muted;
 
     &--up {
-      color: #ff5c58;
-      background: #fff1f1;
+      color: $theme-color;
+      background: $theme-soft;
     }
 
     &--down {
-      color: #27ae60;
+      color: $success-color;
       background: #e9f8ef;
     }
 
     &--flat {
-      color: #9aa0a6;
-      background: #f5f6f8;
+      color: $text-muted;
+      background: $color-bg;
     }
 
     &--none {
-      color: #c0c4cc;
+      color: $text-weak;
       background: transparent;
       padding-right: 0;
     }

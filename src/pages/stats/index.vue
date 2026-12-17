@@ -1,5 +1,5 @@
 ﻿<template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="header">
       <view class="header__back" @click="goBack">‹</view>
       <view class="header__titles">
@@ -140,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
@@ -192,7 +193,7 @@ const barStyle = (count: number) => {
   const max = Math.max(...trend.value.map((item) => item.count), 1)
   return {
     height: `${Math.max(4, Math.round((count / max) * 160))}rpx`,
-    backgroundColor: count ? '#ff5c58' : '#eceff3',
+    backgroundColor: count ? 'var(--color-primary)' : 'var(--color-bg-muted)',
   }
 }
 
@@ -200,7 +201,7 @@ const weekdayBarStyle = (count: number) => {
   const max = Math.max(...weekdayCounts.value, 1)
   return {
     height: `${Math.max(4, Math.round((count / max) * 120))}rpx`,
-    backgroundColor: count ? '#5f27cd' : '#eceff3',
+    backgroundColor: count ? 'var(--color-secondary)' : 'var(--color-bg-muted)',
   }
 }
 
@@ -259,7 +260,7 @@ const goNotes = () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 64rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -275,7 +276,7 @@ const goNotes = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -284,14 +285,14 @@ const goNotes = () => {
   &__title {
     font-size: 48rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
     letter-spacing: 2rpx;
   }
 
   &__sub {
     margin-top: 10rpx;
     font-size: 24rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -309,7 +310,7 @@ const goNotes = () => {
   flex-direction: column;
   align-items: center;
   padding: 28rpx 0;
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
   box-shadow: $card-shadow;
 
@@ -322,14 +323,14 @@ const goNotes = () => {
   &__label {
     margin-top: 8rpx;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
 .card {
   margin-bottom: 24rpx;
   padding: 28rpx 24rpx;
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
   box-shadow: $card-shadow;
 
@@ -343,12 +344,12 @@ const goNotes = () => {
   &__title {
     font-size: 30rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__tip {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
@@ -362,7 +363,7 @@ const goNotes = () => {
     line-height: 44rpx;
     text-align: center;
     border-radius: 50%;
-    background: #f5f6f8;
+    background: $color-bg;
     color: $text-secondary;
     font-size: 30rpx;
   }
@@ -400,13 +401,13 @@ const goNotes = () => {
 
   &__value {
     font-size: 24rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__track {
     height: 16rpx;
     border-radius: 999rpx;
-    background: #f1f3f6;
+    background: $color-bg-muted;
     overflow: hidden;
   }
 
@@ -424,7 +425,7 @@ const goNotes = () => {
   padding: 22rpx 0;
 
   & + & {
-    border-top: 1rpx solid #f1f5f9;
+    border-top: 1rpx solid $color-border;
   }
 
   &__name {
@@ -447,13 +448,13 @@ const goNotes = () => {
   &__value {
     font-size: 32rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__unit {
     margin-left: 6rpx;
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -473,7 +474,7 @@ const goNotes = () => {
   &__value {
     height: 28rpx;
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__bar-wrap {
@@ -491,7 +492,7 @@ const goNotes = () => {
   &__label {
     margin-top: 8rpx;
     font-size: 20rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -519,7 +520,7 @@ const goNotes = () => {
     justify-content: space-between;
     margin-top: 12rpx;
     font-size: 20rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
@@ -532,7 +533,7 @@ const goNotes = () => {
     padding: 18rpx 0;
 
     & + & {
-      border-top: 1rpx solid #f1f5f9;
+      border-top: 1rpx solid $color-border;
     }
   }
 
@@ -544,13 +545,13 @@ const goNotes = () => {
 
   &__date {
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__checked {
     font-size: 22rpx;
     font-weight: 700;
-    color: #10ac84;
+    color: $success-color;
   }
 
   &__text {

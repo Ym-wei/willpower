@@ -39,7 +39,7 @@ const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAVQAAAD0CAMAAADzJy7dA
 
   .void-title {
     font-size: $fontSize-default;
-    color: #999;
+    color: $text-muted;
     margin-top: 30rpx;
     letter-spacing: 2rpx;
   }

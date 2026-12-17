@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">抄电表</view>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -140,7 +141,7 @@ const openDetail = (record: MeterRecord) => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 200rpx;
-  background: linear-gradient(180deg, #eef3ff 0, #f5f6f8 220rpx);
+  background: linear-gradient(180deg, $theme-soft 0, $color-bg 220rpx);
   box-sizing: border-box;
 }
 
@@ -156,7 +157,7 @@ const openDetail = (record: MeterRecord) => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -166,7 +167,7 @@ const openDetail = (record: MeterRecord) => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__actions {
@@ -178,9 +179,9 @@ const openDetail = (record: MeterRecord) => {
 
   &__action {
     font-size: 24rpx;
-    color: #5f6672;
+    color: $text-secondary;
     padding: 10rpx 20rpx;
-    background: #ffffff;
+    background: $color-surface;
     border-radius: 28rpx;
     box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.04);
   }
@@ -205,24 +206,24 @@ const openDetail = (record: MeterRecord) => {
     width: 8rpx;
     height: 28rpx;
     border-radius: 4rpx;
-    background: linear-gradient(180deg, #ff7a45, #ff5c58);
+    background: $theme-gradient;
     margin-right: 12rpx;
   }
 
   &__title {
     font-size: 26rpx;
     font-weight: 600;
-    color: #3a4150;
+    color: $text-body;
   }
 
   &__hint {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
   padding: 24rpx;
   box-shadow: $card-shadow;
@@ -236,7 +237,7 @@ const openDetail = (record: MeterRecord) => {
     align-items: center;
     justify-content: space-between;
     padding-bottom: 20rpx;
-    border-bottom: 1rpx solid #f2f4f7;
+    border-bottom: 1rpx solid $color-border;
   }
 
   &__date-wrap {
@@ -248,9 +249,9 @@ const openDetail = (record: MeterRecord) => {
     width: 12rpx;
     height: 12rpx;
     border-radius: 50%;
-    background: #ff7a45;
+    background: $accent-orange;
     margin-right: 16rpx;
-    box-shadow: 0 0 0 6rpx rgba(255, 122, 69, 0.15);
+    box-shadow: 0 0 0 6rpx rgba(var(--theme-color-rgb), 0.15);
   }
 
   &__title-wrap {
@@ -261,14 +262,14 @@ const openDetail = (record: MeterRecord) => {
   &__month {
     font-size: 34rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
     letter-spacing: 1rpx;
   }
 
   &__time {
     margin-top: 4rpx;
     font-size: 21rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__meta {
@@ -281,7 +282,7 @@ const openDetail = (record: MeterRecord) => {
   &__count {
     font-size: 22rpx;
     color: $text-secondary;
-    background: #f2f4f7;
+    background: $color-bg-muted;
     padding: 4rpx 16rpx;
     border-radius: 20rpx;
   }
@@ -289,15 +290,15 @@ const openDetail = (record: MeterRecord) => {
   &__usage {
     font-size: 22rpx;
     font-weight: 600;
-    color: #ff5c58;
-    background: #fff1f1;
+    color: $theme-color;
+    background: $theme-soft;
     padding: 4rpx 16rpx;
     border-radius: 20rpx;
 
     &--none {
       font-weight: 400;
-      color: #9aa0a6;
-      background: #f5f6f8;
+      color: $text-muted;
+      background: $color-bg;
     }
   }
 
@@ -311,7 +312,7 @@ const openDetail = (record: MeterRecord) => {
   &__preview {
     flex: 1;
     font-size: 23rpx;
-    color: #8a93a0;
+    color: $text-muted;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -320,7 +321,7 @@ const openDetail = (record: MeterRecord) => {
   &__arrow {
     margin-left: 12rpx;
     font-size: 32rpx;
-    color: #c0c4cc;
+    color: $text-weak;
     line-height: 1;
   }
 }
@@ -336,7 +337,7 @@ const openDetail = (record: MeterRecord) => {
   bottom: 0;
   z-index: 10;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(245, 246, 248, 0), #f5f6f8 30%);
+  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 
 .add-btn {
@@ -348,6 +349,6 @@ const openDetail = (record: MeterRecord) => {
   font-size: 30rpx;
   font-weight: 500;
   border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.28);
+  box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
 }
 </style>

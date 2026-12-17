@@ -9,7 +9,7 @@
 .goods-page {
   min-height: 100vh;
   padding-bottom: 40rpx;
-  background-color: #f5f6f8;
+  background-color: $color-bg;
 }
 
 /* 列表容器：顶部不留白，避免与吸顶筛选重复 */
@@ -23,7 +23,7 @@
 .record-card {
   margin-bottom: 20rpx;
   padding: $commonPadding;
-  background-color: #fff;
+  background-color: $color-surface;
   border-radius: $borderRadius;
 
   &__head {

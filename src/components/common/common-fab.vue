@@ -1,5 +1,17 @@
 <template>
-  <movable-area class="fab-wrap" :style="movableAreaStyle">
+  <!-- 固定模式：钉在右下角，不拖拽 -->
+  <view
+    v-if="fixed"
+    class="fixed-fab"
+    :style="fixedStyle"
+    @click="click"
+  >
+    <slot>
+      <text class="iconfont" :class="[iconCls]" />
+    </slot>
+  </view>
+  <!-- 拖拽模式（原行为） -->
+  <movable-area v-else class="fab-wrap" :style="movableAreaStyle">
     <template v-if="direction === 'horizontal'">
       <movable-view
         :class="{ movableView: !hasSlot, transparent: transparent }"
@@ -89,6 +101,23 @@ const props = defineProps({
     type: Number,
     default: 0,
   },
+  // 固定模式：钉在右下角，不拖拽
+  fixed: {
+    type: Boolean,
+    default: false,
+  },
+  fixedBottom: {
+    type: String,
+    default: '220rpx',
+  },
+  fixedRight: {
+    type: String,
+    default: '40rpx',
+  },
+  size: {
+    type: String,
+    default: '108rpx',
+  },
 })
 
 // 水平位移只允许靠左, 垂直位移可配置top left right bottom
@@ -127,6 +156,14 @@ const movableViewStyle = computed(() => {
     height: props.height,
   }
 })
+const fixedStyle = computed(() => {
+  return {
+    width: props.size,
+    height: props.size,
+    bottom: props.fixedBottom,
+    right: props.fixedRight,
+  }
+})
 const emit = defineEmits(['click'])
 
 const click = () => {
@@ -147,7 +184,7 @@ const click = () => {
   align-items: center;
   color: #fff;
   border-radius: 50%;
-  box-shadow: 0 0 4px 2px #aaa;
+  box-shadow: 0 0 4px 2px rgba(17, 24, 39, 0.18);
   pointer-events: auto; //可以点击
 
   &.transparent {
@@ -161,6 +198,26 @@ const click = () => {
   z-index: 100;
   .iconfont {
     font-size: 50rpx;
+  }
+}
+
+.fixed-fab {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: $theme-gradient;
+  color: #ffffff;
+  box-shadow: 0 10rpx 24rpx rgba(var(--theme-color-rgb), 0.35);
+
+  &:active {
+    opacity: 0.88;
+  }
+
+  .iconfont {
+    font-size: 52rpx;
   }
 }
 </style>

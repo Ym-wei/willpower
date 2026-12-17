@@ -9,6 +9,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { themeColor } from '@/shared/theme'
 
 const emits = defineEmits(['update:modelValue', 'change'])
 const props = defineProps({
@@ -22,7 +23,7 @@ const props = defineProps({
   },
   color: {
     type: String,
-    default: '#f66f39',
+    default: themeColor,
   },
   trueValue: {
     type: [Boolean, String, Number],

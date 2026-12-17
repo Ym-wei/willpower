@@ -113,9 +113,9 @@ const btnClick = debounce(() => {
   }
 
   &-default {
-    background: #f2f3f5;
+    background: $color-bg-muted;
     color: $text-color;
-    border: 1px solid #e7e9e8;
+    border: 1px solid $color-border;
   }
 
   &-danger {
@@ -129,7 +129,7 @@ const btnClick = debounce(() => {
 
 .plain {
   background-image: none;
-  background-color: #fff;
+  background-color: $color-surface;
   &-primary {
     color: $theme-color;
     border-color: $theme-color;
@@ -141,13 +141,13 @@ const btnClick = debounce(() => {
   }
 
   &-default {
-    color: #bdbdbd;
-    border-color: #bdbdbd;
+    color: $color-text-disabled;
+    border-color: $color-border;
   }
 
   &-danger {
-    color: #ff664e;
-    border-color: #ff664e;
+    color: $theme-gradient-from;
+    border-color: $theme-gradient-from;
   }
 
   &-success {

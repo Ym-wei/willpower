@@ -1,5 +1,9 @@
 <template>
-  <view class="page" :class="{ 'page--active': pageActive }" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view
+    class="page"
+    :class="{ 'page--active': pageActive }"
+    :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]"
+  >
     <!-- 流动渐变背景 -->
     <view class="page__bg" />
 
@@ -20,24 +24,26 @@
       </view>
     </view>
 
-    <!-- 功能列表：分组 + 左图标/中标题描述/右快捷新增 -->
+    <!-- 功能列表：常用功能用列表，非主要功能用九宫格 -->
     <view v-for="group in groups" :key="group.title" class="section">
       <view class="section__head">
         <text class="section__title">{{ group.title }}</text>
       </view>
-      <view class="items">
+
+      <!-- 列表布局：常用功能，左图标/中标题描述/右快捷新增 -->
+      <view v-if="group.layout !== 'grid'" class="items">
         <view
           v-for="(tile, tileIndex) in group.items"
           :key="tile.key"
           class="item"
-          :style="{ animationDelay: (tileIndex * 0.09 + 0.12) + 's' }"
+          :style="{ animationDelay: tileIndex * 0.09 + 0.12 + 's' }"
           @click="tile.action"
         >
           <view class="item__icon" :style="{ background: tile.iconBg }">
             <text
               class="iconfont"
               :class="tile.icon"
-              :style="{ color: tile.iconColor, animationDelay: (0.18 + tileIndex * 0.08) + 's' }"
+              :style="{ color: tile.iconColor, animationDelay: 0.18 + tileIndex * 0.08 + 's' }"
             />
           </view>
           <view class="item__info">
@@ -48,6 +54,27 @@
             <view class="item__divider" />
             <text class="item__plus" @click.stop="tile.plusAction">+</text>
           </block>
+        </view>
+      </view>
+
+      <!-- 九宫格布局：非主要功能，上图标/下标题描述 -->
+      <view v-else class="grid">
+        <view
+          v-for="(tile, tileIndex) in group.items"
+          :key="tile.key"
+          class="grid__item"
+          :style="{ animationDelay: tileIndex * 0.07 + 0.12 + 's' }"
+          @click="tile.action"
+        >
+          <view class="grid__icon" :style="{ background: tile.iconBg }">
+            <text
+              class="iconfont"
+              :class="tile.icon"
+              :style="{ color: tile.iconColor, animationDelay: 0.18 + tileIndex * 0.08 + 's' }"
+            />
+          </view>
+          <text class="grid__title">{{ tile.title }}</text>
+          <text class="grid__desc">{{ tile.desc }}</text>
         </view>
       </view>
     </view>
@@ -79,12 +106,7 @@
 
         <!-- 面板内新增选项 -->
         <view v-if="showAddOptionForm" class="inline-add">
-          <input
-            v-model="newOptionName"
-            class="inline-add__input"
-            placeholder="例如：熬夜、刷短视频"
-            maxlength="12"
-          />
+          <input v-model="newOptionName" class="inline-add__input" placeholder="例如：熬夜、刷短视频" maxlength="12" />
           <view class="inline-add__icons">
             <view
               v-for="icon in iconOptions"
@@ -102,11 +124,7 @@
           </view>
         </view>
 
-        <view
-          class="checkin-btn"
-          :class="{ 'checkin-btn--done': dayChecked }"
-          @click="toggleDayCheckin"
-        >
+        <view class="checkin-btn" :class="{ 'checkin-btn--done': dayChecked }" @click="toggleDayCheckin">
           {{ dayChecked ? '已打卡 · 点击取消' : '打卡' }}
         </view>
 
@@ -126,9 +144,17 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getDateTitle, getMonthKey, getStatusBarHeight, getToday, getWeekdayText } from '@/shared'
+import {
+  getDateTitle,
+  getMonthKey,
+  getStatusBarHeight,
+  getThemeConfig,
+  getToday,
+  getWeekdayText,
+} from '@/shared'
 import {
   addOption,
   getMonthDayMarks,
@@ -174,8 +200,8 @@ const goBackup = () => {
   uni.navigateTo({ url: '/pages/backup/index' })
 }
 
-const goSettings = () => {
-  uni.showToast({ title: '设置页开发中', icon: 'none' })
+const goTheme = () => {
+  uni.navigateTo({ url: '/pages/theme/index' })
 }
 
 // ===== 打卡快捷面板 =====
@@ -192,11 +218,7 @@ const noteDraft = ref('')
 
 const loadCheckin = async () => {
   try {
-    const [opts, recs, mks] = await Promise.all([
-      getOptions(),
-      getMonthRecords(month),
-      getMonthDayMarks(month),
-    ])
+    const [opts, recs, mks] = await Promise.all([getOptions(), getMonthRecords(month), getMonthDayMarks(month)])
     options.value = opts
     dayRecords.value = recs[today] || []
     marks.value = mks
@@ -270,7 +292,8 @@ const showAddOptionForm = ref(false)
 const newOptionName = ref('')
 const newOptionIcon = ref('icon-keaide')
 const iconOptions = ['icon-keaide', 'icon-wo', 'icon-jilu', 'icon-yundong-', 'icon-zhijin']
-const palette = ['#ff5c58', '#ff9f43', '#f368e0', '#5f27cd', '#0abde3', '#10ac84', '#576574']
+const theme = getThemeConfig()
+const palette = [theme.primary, theme.secondary, theme.accent, theme.gradientStart, theme.gradientEnd]
 
 const submitNewOption = async () => {
   const name = newOptionName.value.trim()
@@ -327,14 +350,15 @@ const goMemoAdd = () => {
 const groups = [
   {
     title: '常用功能',
+    layout: 'list',
     items: [
       {
         key: 'checkin',
         title: '意志力打卡',
         desc: '记录每一次自律与坚持',
         icon: 'icon-jilu',
-        iconBg: '#eaf3ff',
-        iconColor: '#4a90ff',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
         action: goCheckin,
         plusAction: quickAddCheckin,
         showPlus: true,
@@ -344,8 +368,8 @@ const groups = [
         title: '抄电表',
         desc: '房间读数与月度用量',
         icon: 'icon-iconfontchangemeter-copy',
-        iconBg: '#fff5e8',
-        iconColor: '#f59a23',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
         action: goMeter,
         plusAction: goMeterAdd,
         showPlus: true,
@@ -355,8 +379,8 @@ const groups = [
         title: '笔记',
         desc: '随手记录流水与备忘',
         icon: 'icon-jilu',
-        iconBg: '#fff1f1',
-        iconColor: '#ff5c58',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
         action: goMemo,
         plusAction: goMemoAdd,
         showPlus: true,
@@ -365,14 +389,15 @@ const groups = [
   },
   {
     title: '数据管理',
+    layout: 'grid',
     items: [
       {
         key: 'stats',
         title: '统计报表',
         desc: '看见坚持的轨迹',
         icon: 'icon-tongji',
-        iconBg: '#eafaf1',
-        iconColor: '#2fb673',
+        iconBg: 'var(--color-secondary-soft)',
+        iconColor: 'var(--color-secondary)',
         action: goStats,
         plusAction: goStats,
         showPlus: false,
@@ -382,41 +407,42 @@ const groups = [
         title: '抄电表统计',
         desc: '房间用量与月度趋势',
         icon: 'icon-riqi',
-        iconBg: '#e6f6f8',
-        iconColor: '#12a5b8',
+        iconBg: 'var(--color-secondary-soft)',
+        iconColor: 'var(--color-secondary)',
         action: goMeterStats,
         plusAction: goMeterStats,
         showPlus: false,
       },
+    ],
+  },
+  {
+    title: '系统设置',
+    layout: 'grid',
+    items: [
       {
         key: 'backup',
         title: '数据备份',
         desc: '云端同步与恢复',
         icon: 'icon-beifenjiezhijieyongshenqing',
-        iconBg: '#f2edff',
-        iconColor: '#7c6cf0',
+        iconBg: 'var(--theme-accent-soft)',
+        iconColor: 'var(--color-accent)',
         action: goBackup,
         plusAction: goBackup,
         showPlus: false,
       },
+      {
+        key: 'theme',
+        title: '主题配色',
+        desc: '自定义主题色与渐变风格',
+        icon: 'icon-shezhi',
+        iconBg: 'var(--theme-accent-soft)',
+        iconColor: 'var(--color-accent)',
+        action: goTheme,
+        plusAction: goTheme,
+        showPlus: false,
+      },
     ],
   },
-  // {
-  //   title: '系统设置',
-  //   items: [
-  //     {
-  //       key: 'settings',
-  //       title: '设置',
-  //       desc: '偏好与选项管理',
-  //       icon: 'icon-shezhi',
-  //       iconBg: '#eef1f5',
-  //       iconColor: '#7a8799',
-  //       action: goSettings,
-  //       plusAction: goSettings,
-  //       showPlus: false,
-  //     },
-  //   ],
-  // },
 ]
 </script>
 
@@ -425,7 +451,7 @@ const groups = [
   position: relative;
   min-height: 100vh;
   overflow: hidden;
-  background: linear-gradient(180deg, #e9f2ff 0%, #f2f7ff 14%, #fafcff 30%, #ffffff 46%);
+  background: linear-gradient(180deg, $theme-soft 0%, $color-surface-soft 16%, $color-bg 34%, $color-surface 50%);
   padding-bottom: 64rpx;
   box-sizing: border-box;
 
@@ -439,11 +465,10 @@ const groups = [
     z-index: 0;
     pointer-events: none;
     opacity: 0;
-    background:
-      radial-gradient(circle at 22% 14%, rgba(170, 210, 255, 0.55) 0%, rgba(170, 210, 255, 0) 46%),
-      radial-gradient(circle at 82% 10%, rgba(200, 185, 255, 0.45) 0%, rgba(200, 185, 255, 0) 44%),
-      radial-gradient(circle at 70% 42%, rgba(160, 230, 225, 0.4) 0%, rgba(160, 230, 225, 0) 38%),
-      radial-gradient(circle at 12% 50%, rgba(255, 210, 230, 0.35) 0%, rgba(255, 210, 230, 0) 36%);
+    background: radial-gradient(circle at 22% 14%, rgba(var(--color-primary-rgb, 47, 142, 242), 0.3) 0%, rgba(var(--color-primary-rgb, 47, 142, 242), 0) 46%),
+      radial-gradient(circle at 82% 10%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0.26) 0%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 44%),
+      radial-gradient(circle at 70% 42%, rgba(var(--color-accent-rgb, 255, 159, 67), 0.16) 0%, rgba(var(--color-accent-rgb, 255, 159, 67), 0) 38%),
+      radial-gradient(circle at 12% 50%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0.16) 0%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 36%);
     will-change: transform, opacity;
   }
 
@@ -468,14 +493,14 @@ const groups = [
     left: -100rpx;
     width: 460rpx;
     height: 460rpx;
-    background: radial-gradient(circle, rgba(120, 175, 255, 0.32) 0%, rgba(255, 255, 255, 0) 70%);
+    background: radial-gradient(circle, rgba(var(--color-primary-rgb, 47, 142, 242), 0.28) 0%, rgba(var(--color-surface-rgb, 255, 255, 255), 0) 70%);
     opacity: 0;
   }
 
   &__bubble {
     position: absolute;
-    background: rgba(255, 255, 255, 0.85);
-    box-shadow: 0 6rpx 20rpx rgba(90, 140, 220, 0.15);
+    background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.85);
+    box-shadow: 0 6rpx 20rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.12);
     border-radius: 50%;
     opacity: 0;
     will-change: transform;
@@ -515,29 +540,29 @@ const groups = [
     display: block;
     font-size: 40rpx;
     font-weight: 500;
-    color: #2b3038;
+    color: $text-title;
   }
 
   &__sub {
     display: block;
     margin-top: 8rpx;
     font-size: 22rpx;
-    color: #8a95a5;
+    color: $text-muted;
   }
 
   &__avatar {
     width: 100rpx;
     height: 100rpx;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.7);
-    border: 4rpx solid #ffffff;
+    background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.7);
+    border: 4rpx solid $color-surface;
     display: flex;
     align-items: center;
     justify-content: center;
 
     .iconfont {
       font-size: 56rpx;
-      color: #8cc4ff;
+      color: $theme-color;
     }
   }
 }
@@ -554,7 +579,7 @@ const groups = [
   &__title {
     font-size: 28rpx;
     font-weight: 500;
-    color: #5a6472;
+    color: $text-secondary;
   }
 }
 
@@ -570,13 +595,13 @@ const groups = [
   min-height: 148rpx;
   padding: 28rpx;
   // 毛玻璃卡片：半透明 + 背景模糊（App 端自动降级为半透明白）
-  background: rgba(255, 255, 255, 0.72);
-  border: 1rpx solid rgba(255, 255, 255, 0.78);
+  background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.72);
+  border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
   backdrop-filter: blur(20rpx);
   -webkit-backdrop-filter: blur(20rpx);
   border-radius: 20rpx;
   box-sizing: border-box;
-  box-shadow: 0 10rpx 30rpx rgba(86, 126, 196, 0.12);
+  box-shadow: 0 10rpx 30rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
   opacity: 0;
   transform: translateY(40rpx) scale(0.94);
 
@@ -610,20 +635,20 @@ const groups = [
   &__title {
     font-size: 32rpx;
     font-weight: 500;
-    color: #2b3038;
+    color: $text-title;
   }
 
   &__desc {
     margin-top: 8rpx;
     font-size: 24rpx;
-    color: #98a2b1;
+    color: $text-muted;
   }
 
   &__divider {
     width: 1rpx;
     height: 44rpx;
     margin-left: 16rpx;
-    background: rgba(150, 170, 200, 0.28);
+    background: $color-border;
   }
 
   &__plus {
@@ -632,7 +657,65 @@ const groups = [
     font-size: 52rpx;
     font-weight: 300;
     line-height: 1;
-    color: #ff8a8a;
+    color: $color-accent;
+  }
+}
+
+// ===== 九宫格：非主要功能，3 列卡片 =====
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+
+  &__item {
+    width: calc((100% - 32rpx) / 3);
+    min-height: 138rpx;
+    padding: 16rpx 8rpx 14rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.72);
+    border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
+    border-radius: 18rpx;
+    box-sizing: border-box;
+    box-shadow: 0 8rpx 24rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
+    opacity: 0;
+    transform: translateY(40rpx) scale(0.94);
+
+    &:active {
+      opacity: 0.9;
+    }
+  }
+
+  &__icon {
+    width: 52rpx;
+    height: 52rpx;
+    border-radius: 16rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    .iconfont {
+      font-size: 30rpx;
+      line-height: 1;
+    }
+  }
+
+  &__title {
+    margin-top: 10rpx;
+    font-size: 22rpx;
+    font-weight: 500;
+    color: $text-title;
+    text-align: center;
+  }
+
+  &__desc {
+    margin-top: 4rpx;
+    font-size: 17rpx;
+    color: $text-muted;
+    text-align: center;
+    line-height: 1.3;
   }
 }
 
@@ -657,12 +740,14 @@ const groups = [
   animation: hero-drop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
 }
 
-.page--active .item {
+.page--active .item,
+.page--active .grid__item {
   animation: card-pop 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 // 图标入场后定格，不再呼吸
-.page--active .item__icon .iconfont {
+.page--active .item__icon .iconfont,
+.page--active .grid__icon .iconfont {
   animation: icon-pop 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
 }
 
@@ -677,12 +762,12 @@ const groups = [
   &__date {
     font-size: 30rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__hint {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
@@ -698,8 +783,8 @@ const groups = [
   align-items: center;
   padding: 22rpx 20rpx;
   border-radius: 16rpx;
-  border: 2rpx solid #eef1f5;
-  background: #fafbfc;
+  border: 2rpx solid $color-border;
+  background: $color-surface-soft;
   box-sizing: border-box;
 
   &:nth-child(odd) {
@@ -732,8 +817,8 @@ const groups = [
   &--add {
     justify-content: center;
     border-style: dashed;
-    background: #ffffff;
-    color: #9aa0a6;
+    background: $color-surface;
+    color: $text-muted;
     font-size: 26rpx;
   }
 }
@@ -742,15 +827,15 @@ const groups = [
   padding: 20rpx;
   margin-bottom: 16rpx;
   border-radius: 16rpx;
-  background: #f5f6f8;
+  background: $color-bg;
 
   &__input {
     height: 76rpx;
     padding: 0 20rpx;
     border-radius: 12rpx;
-    background: #ffffff;
+    background: $color-surface;
     font-size: 28rpx;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__icons {
@@ -767,8 +852,8 @@ const groups = [
     align-items: center;
     justify-content: center;
     border-radius: 14rpx;
-    border: 2rpx solid #eef1f5;
-    background: #ffffff;
+    border: 2rpx solid $color-border;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 34rpx;
     box-sizing: border-box;
@@ -776,7 +861,7 @@ const groups = [
     &--active {
       border-color: $theme-color;
       color: $theme-color;
-      background: rgba(255, 92, 88, 0.08);
+      background: rgba(var(--theme-color-rgb), 0.08);
     }
   }
 
@@ -789,7 +874,7 @@ const groups = [
   &__cancel {
     padding: 12rpx 32rpx;
     font-size: 26rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__confirm {
@@ -812,10 +897,10 @@ const groups = [
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  box-shadow: 0 10rpx 20rpx rgba(255, 92, 88, 0.2);
+  box-shadow: 0 10rpx 20rpx rgba(var(--theme-color-rgb), 0.2);
 
   &--done {
-    background: #10ac84;
+    background: $success-color;
     box-shadow: 0 10rpx 20rpx rgba(16, 172, 132, 0.2);
   }
 }
@@ -826,7 +911,7 @@ const groups = [
   margin-top: 20rpx;
   padding: 20rpx 24rpx;
   border-radius: 16rpx;
-  background: #f7f8fa;
+  background: $color-surface-soft;
   font-size: 26rpx;
   line-height: 40rpx;
   color: $text-body;
@@ -836,7 +921,7 @@ const groups = [
 .footer {
   text-align: center;
   font-size: 22rpx;
-  color: #c0c4cc;
+  color: $text-weak;
   margin-top: 40rpx;
 }
 

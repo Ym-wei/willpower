@@ -1,5 +1,9 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view
+    class="page"
+    :class="{ 'page--landscape': isLandscape }"
+    :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]"
+  >
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">{{ pageTitle }}</view>
@@ -28,48 +32,95 @@
       </template>
     </view>
 
-    <!-- 项目笔记：记录列表 -->
+    <!-- 项目笔记：表格 -->
     <view v-if="isProject" class="records">
       <view class="section-head">
         <view class="section-head__title">
           <view class="section-head__bar" />
-          <text class="section-head__text">记录列表</text>
+          <text class="section-head__text">数据表</text>
+          <text class="section-head__meta">{{ columns.length }} 字段 · {{ rows.length }} 条</text>
         </view>
         <view class="records__edit" @click="editFields">编辑字段</view>
       </view>
 
-      <view v-if="rows.length" class="records__list">
-        <view
-          v-for="(row, ri) in rows"
-          :key="ri"
-          class="record-item"
-          @click="openEditRecord(ri)"
-        >
-          <view class="record-item__index">{{ ri + 1 }}</view>
-          <view class="record-item__body">
-            <view v-for="(col, ci) in columns" :key="ci" class="record-item__field">
-              <text class="record-item__name">{{ col.name }}</text>
-              <text
-                class="record-item__value"
-                :class="{ 'record-item__value--empty': !row[ci] }"
+      <view v-if="rows.length" class="table-wrap">
+        <scroll-view class="table-scroll" scroll-x enable-flex>
+          <view class="table">
+            <!-- 表头：序号列固定 -->
+            <view class="table__row table__row--head">
+              <view class="table__cell table__cell--index table__cell--head">#</view>
+              <view
+                v-for="item in visibleColumns"
+                :key="item.ci"
+                class="table__cell table__cell--head"
+                :style="{ width: colWidth(item.col) }"
               >
-                {{ row[ci] || '未填写' }}
-              </text>
+                {{ item.col.name }}
+                <text v-if="item.col.secondary" class="table__sec-tag">次</text>
+              </view>
+              <view class="table__cell table__cell--op table__cell--head"></view>
+            </view>
+            <!-- 数据行：倒序展示（最新在前），保留原始索引供编辑/删除 -->
+            <view
+              v-for="entry in displayRows"
+              :key="entry.ri"
+              class="table__row"
+              @click="openEditRecord(entry.ri)"
+            >
+              <view class="table__cell table__cell--index">{{ entry.ri + 1 }}</view>
+              <view
+                v-for="item in visibleColumns"
+                :key="item.ci"
+                class="table__cell"
+                :style="{ width: colWidth(item.col) }"
+              >
+                <text
+                  class="table__value"
+                  :class="{
+                    'table__value--empty': !entry.row[item.ci],
+                    'table__value--wrap': shouldWrap(entry.row[item.ci]),
+                  }"
+                >
+                  {{ entry.row[item.ci] || '—' }}
+                </text>
+              </view>
+              <view class="table__cell table__cell--op">
+                <text class="table__del" @click.stop="removeRow(entry.ri)">×</text>
+              </view>
             </view>
           </view>
-          <view class="record-item__del" @click.stop="removeRow(ri)">×</view>
-        </view>
+        </scroll-view>
+        <view class="table-fade" />
       </view>
-      <view v-else class="records__empty">还没有记录，点下方添加记录</view>
+      <view v-else class="records__empty">还没有记录，点右下角 ＋ 添加</view>
 
-      <view class="add-dash" @click="openAddRecord">＋ 添加记录</view>
-      <view class="records__hint">点击记录可修改，右侧 × 删除。</view>
+      <view v-if="hasSecondary" class="secondary-toggle" @click="showSecondary = !showSecondary">
+        {{ showSecondary ? '收起次要字段' : `展开其余 ${secondaryCount} 个字段 ▾` }}
+      </view>
+
+      <view class="records__hint">左右滑动查看全部列 · 点整行修改 · × 删除</view>
     </view>
 
-    <view class="footer-bar">
-      <view v-if="isEdit" class="delete-btn" @click="onDelete">删除笔记</view>
-      <view class="save-btn" @click="onSave">保存</view>
+    <view v-if="isEdit" class="footer-bar">
+      <common-btn
+        type="danger"
+        plain
+        full
+        :height="isLandscape ? '72rpx' : '88rpx'"
+        @click="onDelete"
+      >
+        删除笔记
+      </common-btn>
     </view>
+
+    <!-- 添加记录悬浮按钮 -->
+    <common-fab
+      v-if="isProject"
+      fixed
+      :fixed-bottom="isLandscape ? '130rpx' : '220rpx'"
+      fixed-right="40rpx"
+      @click="openAddRecord"
+    />
 
     <!-- 编辑字段弹窗 -->
     <common-popup
@@ -105,6 +156,16 @@
             >
               {{ opt.label }}
             </view>
+          </view>
+
+          <view class="field-card__secondary" @click="toggleFieldSecondary(ci)">
+            <view
+              class="field-card__switch"
+              :class="{ 'field-card__switch--on': col.secondary }"
+            >
+              <view class="field-card__switch-dot" />
+            </view>
+            <text class="field-card__secondary-text">次要字段（表格默认收起）</text>
           </view>
 
           <view v-if="col.type === 'radio'" class="field-card__options">
@@ -198,8 +259,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { themeVarsRef } from '@/shared'
+import { computed, ref, watch } from 'vue'
+import { onLoad, onHide, onUnload, onResize, onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
 import {
   addNote,
@@ -216,6 +278,8 @@ interface FieldDraft {
   name: string
   type: NoteFieldType
   options: string[]
+  /** 次要字段：表格默认收起 */
+  secondary: boolean
   origin?: number
 }
 
@@ -227,8 +291,8 @@ const FIELD_TYPES: { value: NoteFieldType; label: string }[] = [
 
 /** 项目笔记默认预设的字段 */
 const DEFAULT_PROJECT_FIELDS: FieldDraft[] = [
-  { name: '时间', type: 'date', options: [] },
-  { name: '内容', type: 'text', options: [] },
+  { name: '时间', type: 'date', options: [], secondary: false },
+  { name: '内容', type: 'text', options: [], secondary: false },
 ]
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -238,6 +302,21 @@ const today = (() => {
 })()
 
 const statusBarHeight = getStatusBarHeight()
+
+/** 横竖屏：宽 > 高 视为横屏，表格切换为铺满布局 */
+const isLandscape = ref(false)
+const syncOrientation = (width?: number, height?: number) => {
+  let w = width
+  let h = height
+  if (w === undefined || h === undefined) {
+    const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
+    w = info.windowWidth
+    h = info.windowHeight
+  }
+  isLandscape.value = w > h
+}
+syncOrientation()
+
 const noteId = ref(0)
 const type = ref<NoteType>('text')
 const title = ref('')
@@ -261,6 +340,31 @@ const pageTitle = computed(() => {
   if (isEdit.value) return '编辑笔记'
   return isProject.value ? '新建项目' : '新建文本'
 })
+
+/** 次要字段折叠：默认收起，点「展开」显示所有列 */
+const showSecondary = ref(false)
+const hasSecondary = computed(() => columns.value.some((col) => col.secondary))
+const secondaryCount = computed(() => columns.value.filter((col) => col.secondary).length)
+/** 当前显示的列（携带原始列位，便于取 row[ci]） */
+const visibleColumns = computed(() =>
+  columns.value
+    .map((col, ci) => ({ col, ci }))
+    .filter((item) => !item.col.secondary || showSecondary.value),
+)
+/** 展示用倒序行：最新添加的记录排最前；保留原始索引 ri 供编辑/删除，不改底层 rows 顺序 */
+const displayRows = computed(() =>
+  rows.value.map((row, ri) => ({ row, ri })).reverse(),
+)
+/** 列宽按字段类型分配：日期/单选窄，文本宽 */
+const colWidth = (col: FieldDraft) => {
+  // 横屏：不设固定宽度，交给 CSS flex 均分铺满整屏
+  if (isLandscape.value) return ''
+  if (col.type === 'date') return '190rpx'
+  if (col.type === 'radio') return '150rpx'
+  return '220rpx'
+}
+/** 内容超过 20 字符才换行完整显示，否则保持单行不省略 */
+const shouldWrap = (value: unknown) => String(value ?? '').length > 20
 const popupHeight = computed(() => {
   const count = Math.max(1, columns.value.length)
   return `${Math.min(74, 26 + count * 15)}vh`
@@ -276,6 +380,7 @@ const cloneFields = (list: FieldDraft[]): FieldDraft[] =>
     name: col.name,
     type: col.type,
     options: col.options.slice(),
+    secondary: col.secondary === true,
     origin: col.origin !== undefined ? col.origin : index,
   }))
 
@@ -298,6 +403,7 @@ onLoad(async (query: any) => {
     const typeParam = String(query?.type || '')
     type.value = typeParam === 'project' ? 'project' : 'text'
     if (isProject.value) initProject()
+    markReady()
     return
   }
   const notes = await getNotes()
@@ -314,11 +420,22 @@ onLoad(async (query: any) => {
             name: col.name,
             type: col.type || 'text',
             options: (col.options || []).slice(),
+            secondary: col.secondary === true,
           })),
         )
       : cloneFields(DEFAULT_PROJECT_FIELDS)
     rows.value = note.rows.map((row) => syncRowWidth(row.map((cell) => String(cell ?? ''))))
   }
+  markReady()
+})
+
+// 窗口尺寸变化（App/小程序/H5 旋转）时同步横竖屏
+onResize((res: any) => {
+  syncOrientation(res?.size?.windowWidth, res?.size?.windowHeight)
+})
+// 从后台切回时设备方向可能已改变，重新同步一次
+onShow(() => {
+  syncOrientation()
 })
 
 const goBack = () => {
@@ -333,7 +450,7 @@ const editFields = () => {
 }
 
 const addField = () => {
-  fieldDraft.value.push({ name: '', type: 'text', options: [] })
+  fieldDraft.value.push({ name: '', type: 'text', options: [], secondary: false })
 }
 
 const removeField = (ci: number) => {
@@ -350,6 +467,10 @@ const setFieldType = (ci: number, next: NoteFieldType) => {
   const col = fieldDraft.value[ci]
   col.type = next
   if (next === 'radio' && !col.options.length) col.options.push('')
+}
+
+const toggleFieldSecondary = (ci: number) => {
+  fieldDraft.value[ci].secondary = !fieldDraft.value[ci].secondary
 }
 
 const addOption = (ci: number) => {
@@ -404,9 +525,9 @@ const validateFields = (drafts: FieldDraft[]): NoteColumn[] | null => {
         uni.showToast({ title: `「${name}」选项不能重复`, icon: 'none' })
         return null
       }
-      result.push({ name, type: 'radio', options })
+      result.push({ name, type: 'radio', options, secondary: col.secondary === true })
     } else {
-      result.push({ name, type: col.type, options: [] })
+      result.push({ name, type: col.type, options: [], secondary: col.secondary === true })
     }
   }
   return result
@@ -481,46 +602,84 @@ const removeRow = (ri: number) => {
   rows.value.splice(ri, 1)
 }
 
-const persist = async (input: {
-  type: NoteType
-  title: string
-  content: string
-  columns: NoteColumn[]
-  rows: string[][]
-}) => {
-  try {
-    if (isEdit.value) {
-      await updateNote(noteId.value, input)
-    } else {
-      await addNote(input)
-    }
-    uni.showToast({ title: '已保存', icon: 'success' })
-    setTimeout(() => {
-      uni.navigateBack()
-    }, 400)
-  } catch (e) {
-    console.error('save note error:', e)
-    uni.showToast({ title: '保存失败，请重试', icon: 'none' })
-  }
+/* ---------- 自动保存 ---------- */
+// ready 用普通变量：onLoad 初始化数据时不能触发保存
+let ready = false
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+let saving = false
+let pendingSave = false
+
+/** 延迟到初始化 watch 跑完后才开放自动保存 */
+const markReady = () => {
+  setTimeout(() => {
+    ready = true
+  }, 50)
 }
 
-const onSave = async () => {
-  const t = title.value.trim()
-
-  if (!isProject.value) {
-    const c = content.value.trim()
-    if (!t && !c) {
-      uni.showToast({ title: '先写点内容吧', icon: 'none' })
-      return
-    }
-    await persist({ type: type.value, title: t, content: content.value, columns: [], rows: [] })
+const doSave = async () => {
+  if (saving) {
+    pendingSave = true
     return
   }
-
-  const cols = validateFields(columns.value)
-  if (!cols) return
-  await persist({ type: type.value, title: t, content: '', columns: cols, rows: rows.value })
+  const t = title.value.trim()
+  // 文本笔记标题、正文都为空：不创建/不更新空笔记
+  if (!isProject.value && !t && !content.value.trim()) return
+  let cols: NoteColumn[] = []
+  if (isProject.value) {
+    const validated = validateFields(columns.value)
+    if (!validated) return
+    cols = validated
+  }
+  const payload = {
+    type: type.value,
+    title: t,
+    content: isProject.value ? '' : content.value,
+    columns: cols,
+    rows: isProject.value ? rows.value : [],
+  }
+  saving = true
+  try {
+    if (isEdit.value) {
+      await updateNote(noteId.value, payload)
+    } else {
+      const created = await addNote(payload)
+      noteId.value = created.id
+    }
+  } catch (e) {
+    console.error('auto save error:', e)
+    uni.showToast({ title: '保存失败', icon: 'none' })
+  } finally {
+    saving = false
+  }
+  if (pendingSave) {
+    pendingSave = false
+    void doSave()
+  }
 }
+
+/** 防抖：输入停止 500ms 后保存 */
+const scheduleSave = () => {
+  if (!ready) return
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    saveTimer = null
+    void doSave()
+  }, 500)
+}
+
+// 监听所有会落库的数据变化：标题、正文、数据行、字段
+watch([title, content, rows, columns], () => scheduleSave(), { deep: true })
+
+/** 离开页面时把未完成的防抖保存立即执行 */
+const flushSave = () => {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+    if (ready) void doSave()
+  }
+}
+onHide(() => flushSave())
+onUnload(() => flushSave())
 
 const onDelete = () => {
   if (!isEdit.value) return
@@ -529,6 +688,12 @@ const onDelete = () => {
     content: title.value ? `确定删除「${title.value}」吗？` : '确定删除这篇笔记吗？',
     success: async (res) => {
       if (!res.confirm) return
+      // 删除后取消待执行的自动保存，避免删除后又把数据写回
+      ready = false
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+        saveTimer = null
+      }
       await deleteNote(noteId.value)
       uni.showToast({ title: '已删除', icon: 'none' })
       setTimeout(() => {
@@ -543,7 +708,7 @@ const onDelete = () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 220rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -559,7 +724,7 @@ const onDelete = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -583,16 +748,16 @@ const onDelete = () => {
 
 /* ---------- 标题 / 正文卡片 ---------- */
 .editor {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
-  padding: 20rpx 28rpx;
+  padding: 10rpx 20rpx;
   box-shadow: $card-shadow;
 
   &__title {
     width: 100%;
-    height: 80rpx;
-    font-size: 32rpx;
-    font-weight: 600;
+    height: 64rpx;
+    font-size: 26rpx;
+    font-weight: 500;
     color: $text-title;
     box-sizing: border-box;
   }
@@ -602,7 +767,7 @@ const onDelete = () => {
     min-height: 380rpx;
     margin-top: 12rpx;
     padding-top: 24rpx;
-    border-top: 1rpx solid #f2f4f7;
+    border-top: 1rpx solid $color-border;
     font-size: 28rpx;
     line-height: 1.75;
     color: $text-body;
@@ -642,6 +807,12 @@ const onDelete = () => {
     font-weight: 600;
     color: $text-title;
   }
+
+  &__meta {
+    font-size: 20rpx;
+    font-weight: 400;
+    color: $text-weak;
+  }
 }
 
 /* ---------- 记录列表 ---------- */
@@ -651,14 +822,8 @@ const onDelete = () => {
     font-size: 22rpx;
     font-weight: 500;
     color: $theme-color;
-    background: #fff1f1;
+    background: $theme-soft;
     border-radius: 26rpx;
-  }
-
-  &__list {
-    display: flex;
-    flex-direction: column;
-    gap: 18rpx;
   }
 
   &__empty {
@@ -666,8 +831,8 @@ const onDelete = () => {
     text-align: center;
     font-size: 24rpx;
     color: $text-muted;
-    background: #ffffff;
-    border: 1rpx dashed #e3e6ec;
+    background: $color-surface;
+    border: 1rpx dashed $color-border;
     border-radius: 20rpx;
   }
 
@@ -679,61 +844,117 @@ const onDelete = () => {
   }
 }
 
-.record-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 16rpx;
-  padding: 22rpx 18rpx 22rpx 20rpx;
-  background: #ffffff;
-  border-radius: 20rpx;
+/* ---------- 数据表：横向滚动 + 首列固定 ---------- */
+.table-wrap {
+  position: relative;
+  border-radius: 16rpx;
+  overflow: hidden;
   box-shadow: $card-shadow;
+}
 
-  &__index {
-    width: 44rpx;
-    height: 44rpx;
-    line-height: 44rpx;
-    text-align: center;
+.table-scroll {
+  width: 100%;
+  background: $color-surface;
+}
+
+.table {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 100%;
+
+  &__row {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    border-bottom: 1rpx solid $color-border;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    &:not(&--head):active {
+      background: rgba(var(--theme-color-rgb), 0.05);
+    }
+
+    &--head {
+      background: $color-bg-muted;
+    }
+  }
+
+  &__cell {
     flex-shrink: 0;
-    border-radius: 50%;
-    background: $theme-gradient;
-    color: #ffffff;
-    font-size: 22rpx;
-    font-weight: 600;
-  }
-
-  &__body {
-    flex: 1;
-    min-width: 0;
+    min-height: 76rpx;
+    padding: 0 18rpx;
     display: flex;
-    flex-direction: column;
-    gap: 10rpx;
-    padding-top: 2rpx;
-  }
-
-  &__field {
-    display: flex;
-    align-items: flex-start;
-    gap: 14rpx;
+    align-items: center;
     font-size: 26rpx;
-    line-height: 1.5;
-  }
+    color: $text-title;
+    box-sizing: border-box;
+    border-right: 1rpx solid $color-border;
 
-  &__name {
-    flex-shrink: 0;
-    max-width: 40%;
-    color: $text-secondary;
-    word-break: break-all;
+    &--head {
+      min-height: 68rpx;
+      font-size: 24rpx;
+      font-weight: 500;
+      color: $text-secondary;
+    }
+
+    // 序号列固定：位置钉在最左，滚动时盖住后面单元格
+    &--index {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      width: 72rpx;
+      justify-content: center;
+      background: $color-surface;
+      color: $text-muted;
+      font-weight: 500;
+      box-shadow: 2rpx 0 6rpx rgba(17, 24, 39, 0.05);
+    }
+
+    &--head.table__cell--index {
+      z-index: 3;
+      background: $color-bg-muted;
+      color: $text-secondary;
+    }
+
+    // 删除列
+    &--op {
+      width: 72rpx;
+      justify-content: center;
+      padding: 0;
+      border-right: none;
+    }
   }
 
   &__value {
-    flex: 1;
-    min-width: 0;
-    color: $text-title;
-    word-break: break-all;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.35;
+    padding: 12rpx 0;
 
     &--empty {
       color: $text-weak;
     }
+
+    // 超过 20 字符：换行完整显示，不用省略号
+    &--wrap {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+      word-break: break-all;
+    }
+  }
+
+  &__sec-tag {
+    margin-left: 6rpx;
+    padding: 0 6rpx;
+    font-size: 18rpx;
+    color: $text-muted;
+    background: $color-surface;
+    border-radius: 6rpx;
   }
 
   &__del {
@@ -741,12 +962,33 @@ const onDelete = () => {
     height: 48rpx;
     line-height: 44rpx;
     text-align: center;
-    flex-shrink: 0;
     border-radius: 50%;
-    background: #f5f6f8;
+    background: $color-bg;
     font-size: 32rpx;
     color: $text-muted;
   }
+}
+
+// 右侧渐隐，提示可横向滑动
+.table-fade {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 40rpx;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--color-surface-rgb, 255, 255, 255), 0), rgba(var(--color-surface-rgb, 255, 255, 255), 0.95));
+}
+
+.secondary-toggle {
+  margin-top: 16rpx;
+  padding: 14rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: $theme-color;
+  background: $theme-soft;
+  border-radius: 16rpx;
 }
 
 /* ---------- 编辑字段弹窗 ---------- */
@@ -763,8 +1005,8 @@ const onDelete = () => {
 .field-card {
   margin-bottom: 20rpx;
   padding: 20rpx 22rpx 24rpx;
-  background: #fafbfc;
-  border: 1rpx solid #eef0f3;
+  background: $color-surface-soft;
+  border: 1rpx solid $color-border;
   border-radius: 20rpx;
 
   &__top {
@@ -780,7 +1022,7 @@ const onDelete = () => {
     text-align: center;
     flex-shrink: 0;
     border-radius: 50%;
-    background: #fff1f1;
+    background: $theme-soft;
     color: $theme-color;
     font-size: 22rpx;
     font-weight: 600;
@@ -802,7 +1044,7 @@ const onDelete = () => {
     text-align: center;
     flex-shrink: 0;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     font-size: 34rpx;
     color: $text-muted;
   }
@@ -812,7 +1054,7 @@ const onDelete = () => {
     gap: 8rpx;
     margin-top: 16rpx;
     padding: 6rpx;
-    background: #eef0f3;
+    background: $color-bg-muted;
     border-radius: 14rpx;
   }
 
@@ -829,14 +1071,55 @@ const onDelete = () => {
       background: $theme-gradient;
       color: #ffffff;
       font-weight: 500;
-      box-shadow: 0 4rpx 12rpx rgba(255, 92, 88, 0.22);
+      box-shadow: 0 4rpx 12rpx rgba(var(--theme-color-rgb), 0.22);
     }
+  }
+
+  &__secondary {
+    display: flex;
+    align-items: center;
+    gap: 14rpx;
+    margin-top: 16rpx;
+    padding: 4rpx 6rpx;
+  }
+
+  &__switch {
+    width: 68rpx;
+    height: 38rpx;
+    padding: 3rpx;
+    flex-shrink: 0;
+    border-radius: 999rpx;
+    background: $color-border;
+    box-sizing: border-box;
+    transition: background 0.2s;
+
+    &--on {
+      background: $theme-color;
+    }
+  }
+
+  &__switch-dot {
+    width: 32rpx;
+    height: 32rpx;
+    border-radius: 50%;
+    background: $color-surface;
+    box-shadow: 0 2rpx 6rpx rgba(17, 24, 39, 0.15);
+    transition: transform 0.2s;
+  }
+
+  &__switch--on &__switch-dot {
+    transform: translateX(30rpx);
+  }
+
+  &__secondary-text {
+    font-size: 23rpx;
+    color: $text-secondary;
   }
 
   &__options {
     margin-top: 16rpx;
     padding: 16rpx 16rpx 8rpx;
-    background: #ffffff;
+    background: $color-surface;
     border-radius: 14rpx;
     display: flex;
     flex-direction: column;
@@ -854,8 +1137,8 @@ const onDelete = () => {
     min-width: 0;
     height: 64rpx;
     padding: 0 20rpx;
-    background: #f7f8fa;
-    border: 1rpx solid #e8ebf0;
+    background: $color-surface-soft;
+    border: 1rpx solid $color-border;
     border-radius: 12rpx;
     font-size: 25rpx;
     color: $text-body;
@@ -870,13 +1153,13 @@ const onDelete = () => {
     flex-shrink: 0;
     font-size: 34rpx;
     color: $text-secondary;
-    background: #f7f8fa;
+    background: $color-surface-soft;
     border-radius: 50%;
     box-sizing: border-box;
 
     &--disabled {
       color: $text-weak;
-      background: #f0f2f5;
+      background: $color-bg-muted;
     }
   }
 
@@ -897,8 +1180,8 @@ const onDelete = () => {
   font-size: 26rpx;
   font-weight: 500;
   color: $theme-color;
-  background: #ffffff;
-  border: 1rpx dashed rgba(255, 92, 88, 0.45);
+  background: $color-surface;
+  border: 1rpx dashed rgba(var(--theme-color-rgb), 0.45);
   border-radius: 20rpx;
   box-sizing: border-box;
 }
@@ -913,7 +1196,7 @@ const onDelete = () => {
     gap: 20rpx;
     min-height: 104rpx;
     padding: 14rpx 0;
-    border-bottom: 1rpx solid #f2f4f7;
+    border-bottom: 1rpx solid $color-border;
     box-sizing: border-box;
 
     &:last-child {
@@ -935,7 +1218,7 @@ const onDelete = () => {
     min-width: 0;
     height: 76rpx;
     padding: 0 22rpx;
-    background: #f5f6f8;
+    background: $color-bg;
     border-radius: 14rpx;
     font-size: 28rpx;
     color: $text-title;
@@ -959,7 +1242,7 @@ const onDelete = () => {
     height: 76rpx;
     line-height: 76rpx;
     padding: 0 22rpx;
-    background: #f5f6f8;
+    background: $color-bg;
     border-radius: 14rpx;
     font-size: 28rpx;
     color: $text-title;
@@ -977,7 +1260,7 @@ const onDelete = () => {
     text-align: center;
     flex-shrink: 0;
     border-radius: 50%;
-    background: #f5f6f8;
+    background: $color-bg;
     font-size: 30rpx;
     color: $text-muted;
   }
@@ -995,14 +1278,14 @@ const onDelete = () => {
     padding: 12rpx 28rpx;
     font-size: 25rpx;
     color: $text-body;
-    background: #f5f6f8;
+    background: $color-bg;
     border-radius: 32rpx;
 
     &--active {
       background: $theme-gradient;
       color: #ffffff;
       font-weight: 500;
-      box-shadow: 0 4rpx 12rpx rgba(255, 92, 88, 0.22);
+      box-shadow: 0 4rpx 12rpx rgba(var(--theme-color-rgb), 0.22);
     }
   }
 }
@@ -1016,33 +1299,87 @@ const onDelete = () => {
   display: flex;
   gap: 20rpx;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(245, 246, 248, 0), #f5f6f8 30%);
+  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 
-.delete-btn {
-  flex: 1;
-  height: 88rpx;
-  line-height: 86rpx;
-  text-align: center;
-  font-size: 28rpx;
-  font-weight: 500;
-  color: $theme-color;
-  background: #fff1f1;
-  border: 1rpx solid #ffd6d4;
-  border-radius: 44rpx;
-  box-sizing: border-box;
-}
+/* ===== 横屏：表格铺满整屏，一屏看全所有列 ===== */
+.page--landscape {
+  padding-bottom: 130rpx;
 
-.save-btn {
-  flex: 2;
-  height: 88rpx;
-  line-height: 88rpx;
-  text-align: center;
-  background: $theme-gradient;
-  color: #fff;
-  font-size: 30rpx;
-  font-weight: 500;
-  border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.28);
+  .nav {
+    padding: 12rpx 0;
+
+    &__back,
+    &__space {
+      width: 52rpx;
+      height: 52rpx;
+      line-height: 48rpx;
+    }
+
+    &__title {
+      font-size: 28rpx;
+    }
+  }
+
+  .editor {
+    &__content {
+      min-height: 160rpx;
+    }
+  }
+
+  // 表格铺满可用宽度，列均分
+  .table-wrap {
+    width: 100%;
+  }
+
+  .table-scroll {
+    width: 100%;
+  }
+
+  .table {
+    display: flex;
+    width: 100%;
+    min-width: 100%;
+  }
+
+  .table__row {
+    width: 100%;
+  }
+
+  // 各列平分剩余宽度；序号列/操作列固定
+  .table__cell {
+    flex: 1 1 0;
+    min-width: 96rpx;
+
+    &--index,
+    &--op {
+      flex: 0 0 72rpx;
+    }
+
+    // 横屏一屏看全，序号列无需 sticky 悬浮
+    &--index {
+      position: static;
+      box-shadow: none;
+    }
+  }
+
+  // 横屏无横向滚动，去掉右侧渐隐提示
+  .table-fade {
+    display: none;
+  }
+
+  .records__hint {
+    display: none;
+  }
+
+  .footer-bar {
+    padding-top: 12rpx;
+    padding-bottom: 12rpx;
+  }
+
+  .delete-btn {
+    height: 72rpx;
+    line-height: 70rpx;
+  }
 }
 </style>

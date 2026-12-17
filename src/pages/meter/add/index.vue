@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">新增抄表</view>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -115,7 +116,7 @@ const onSubmit = async () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 180rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -131,7 +132,7 @@ const onSubmit = async () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -140,7 +141,7 @@ const onSubmit = async () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -154,17 +155,17 @@ const onSubmit = async () => {
   justify-content: space-between;
   padding: 0 4rpx 20rpx;
   font-size: 22rpx;
-  color: #9aa0a6;
+  color: $text-muted;
 
   &__link {
-    color: #ff5c58;
+    color: $theme-color;
     flex-shrink: 0;
     margin-left: 16rpx;
   }
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 20rpx;
   padding: 8rpx 24rpx;
   box-shadow: $card-shadow;
@@ -175,7 +176,7 @@ const onSubmit = async () => {
     display: flex;
     align-items: center;
     padding: 22rpx 0;
-    border-bottom: 1rpx solid #f5f6f8;
+    border-bottom: 1rpx solid $color-border;
 
     &:last-child {
       border-bottom: none;
@@ -186,17 +187,17 @@ const onSubmit = async () => {
     width: 90rpx;
     font-size: 28rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__input {
     flex: 1;
     height: 72rpx;
     padding: 0 20rpx;
-    background: #f7f8fa;
+    background: $color-surface-soft;
     border-radius: 12rpx;
     font-size: 28rpx;
-    color: #1f2329;
+    color: $text-title;
     box-sizing: border-box;
   }
 }
@@ -208,7 +209,7 @@ const onSubmit = async () => {
   bottom: 0;
   z-index: 10;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(245, 246, 248, 0), #f5f6f8 30%);
+  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 
 .save-btn {
@@ -220,6 +221,6 @@ const onSubmit = async () => {
   font-size: 30rpx;
   font-weight: 500;
   border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(255, 92, 88, 0.28);
+  box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
 }
 </style>

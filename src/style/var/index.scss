@@ -1,18 +1,66 @@
 @import './function';
 
-// 主题色
-//$theme-color: #007aff;
-$theme-color: #cfe2fd;
-// 主题渐变（主按钮/点缀条统一使用）
-$theme-gradient: linear-gradient(135deg, #ff7a45 0%, #cfe2fd 100%);
-// 点缀橙（角标、圆点等小元素）
-$accent-orange: #cfe2fd;
-// 统一文字灰阶
-$text-title: #1f2329;     // 标题
-$text-body: #3a4150;      // 正文
-$text-secondary: #5f6672; // 次要
-$text-muted: #9aa0a6;     // 辅助说明
-$text-weak: #c0c4cc;      // 弱化
+// ==================== 基础颜色体系（运行时主题） ====================
+// 颜色按「基础颜色体系」分类定义，均通过 CSS 变量驱动，可在「主题配色」
+// 页面动态修改并持久化（见 src/shared/theme.ts）。这里只是兜底默认值，
+// 须与 DEFAULT_THEME 保持一致。
+// 品牌主色 Primary：核心品牌色、主要按钮
+$theme-color: var(--color-primary, #2f8ef2);
+// 主色 RGB 通道（供 rgba() 使用）
+$theme-color-rgb: var(--color-primary-rgb, 47, 142, 242);
+// 品牌辅助色 Secondary：辅助品牌表达、次级操作
+$theme-secondary: var(--color-secondary, #5b7cf5);
+// 强调色 Accent：特殊功能、重点信息
+$accent-orange: var(--color-accent, #ff9f43);
+// 语义别名（与 CSS 变量名保持一致）
+$color-primary: $theme-color;
+$color-secondary: $theme-secondary;
+$color-accent: $accent-orange;
+// 页面背景色 Background：整体页面背景
+$color-bg: var(--color-bg, #f5f6f8);
+// 卡片背景色 Surface：卡片、弹窗、模块背景
+$color-surface: var(--color-surface, #ffffff);
+// 主要文字色 Text Primary：标题、正文
+$color-text-primary: var(--color-text-primary, #1f2329);
+// 次要文字色 Text Secondary：描述、辅助信息
+$color-text-secondary: var(--color-text-secondary, #6b7280);
+// 禁用文字色 Text Disabled：不可操作的文字
+$color-text-disabled: var(--color-text-disabled, #c0c4cc);
+// 分割线颜色 Border / Divider：边框、分割线
+$color-border: var(--color-border, #e8edf3);
+$border-color: $color-border;
+
+// 渐变色：主按钮 / Tab / 悬浮按钮统一使用
+$theme-gradient-from: var(--color-gradient-start, #4aa3ff);
+$theme-gradient-to: var(--color-gradient-end, #2f7ae5);
+$theme-gradient: var(--theme-gradient, linear-gradient(135deg, #4aa3ff 0%, #2f7ae5 100%));
+
+// 颜色 RGB 通道（供 rgba() 使用）
+$color-primary-rgb: var(--color-primary-rgb, 47, 142, 242);
+$color-secondary-rgb: var(--color-secondary-rgb, 91, 124, 245);
+$color-accent-rgb: var(--color-accent-rgb, 255, 159, 67);
+$color-bg-rgb: var(--color-bg-rgb, 245, 246, 248);
+$color-surface-rgb: var(--color-surface-rgb, 255, 255, 255);
+$color-border-rgb: var(--color-border-rgb, 232, 237, 243);
+// 派生浅底：卡片内极浅底 / 比页面背景略深的填充（输入框、表头、轨道等）
+$color-surface-soft: var(--color-surface-soft, #f9f9fa);
+$color-bg-muted: var(--color-bg-muted, #eef1f5);
+$theme-secondary-soft: var(--color-secondary-soft, #eef0fe);
+$theme-accent-soft: var(--color-accent-soft, #fff3e8);
+
+// ---------- 由主题色派生 ----------
+// 文字/图标强调色：主色加深，保证浅色主题下依然清晰可读
+$theme-text: var(--theme-text, #0b3d73);
+// 主题浅背景：浅底按钮、角标底、选中底
+$theme-soft: var(--theme-soft, #eef6ff);
+// 主题浅边框
+$theme-line: var(--theme-line, #d6e8ff);
+// 统一文字灰阶（映射基础颜色体系）
+$text-title: $color-text-primary;     // 标题
+$text-body: $color-text-primary;      // 正文
+$text-secondary: $color-text-secondary; // 次要
+$text-muted: $color-text-secondary;   // 辅助说明
+$text-weak: $color-text-disabled;     // 禁用 / 弱化
 // 统一卡片阴影
 $card-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.04);
 // 成功色
@@ -22,16 +70,14 @@ $commonPadding: 24rpx;
 $smallPadding: 16rpx;
 // 边框弧度
 $borderRadius: 20rpx;
-// 边框颜色
-$border-color: #F1F5F9;
 // 浅背景色
-$bg-gray: #F8F8F8;
+$bg-gray: var(--color-bg, #f8f8f8);
 
 // tabBar高度
 $tabBarHeight: 110rpx;
 
-$text-color: #333;
-$text-gray: #999;
+$text-color: $color-text-primary;
+$text-gray: $color-text-secondary;
 $price-color: #FF3E04;
 
 $fontSize-mini: 24rpx;
@@ -43,14 +89,14 @@ $fontSize-large: 40rpx;
 
 $font-colors: (
         gray: #999,
-        lightBalck: #333,
+        lightBalck: $color-text-primary,
         theme: $theme-color,
         success: $success-color,
         error: #F66F39
 );
 
 // 渐变
-$linear-primary: linear-gradient(90deg, #FFA18C, #f66f39);
+$linear-primary: $theme-gradient;
 $linear-default: linear-gradient(to right, #DEDEDE, #BDBDBD);
 $linear-warning: linear-gradient(to right, #FFD673, #FAB662);
 $linear-danger: linear-gradient(to right, #FFA18C, #FF664E);

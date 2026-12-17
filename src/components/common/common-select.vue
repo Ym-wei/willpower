@@ -206,7 +206,7 @@ const filterName = () => {
     color: $theme-color;
   }
   &.disabled {
-    color: #999999;
+    color: $text-muted;
   }
 }
 
@@ -214,7 +214,7 @@ const filterName = () => {
 .select-head {
   position: relative;
   padding: $commonPadding $commonPadding 20rpx;
-  background-color: #fff;
+  background-color: $color-surface;
   border-bottom: 1rpx solid $border-color;
 
   &__title {

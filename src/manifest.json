@@ -4,7 +4,7 @@
   "description": "",
   "versionName": "1.0.0",
   "versionCode": 100,
-  "wgtVersion": 117,
+  "wgtVersion": 118,
   "transformPx": false,
   "mp-weixin": {
     "appid": "wx4a16d4c51cae38e7",

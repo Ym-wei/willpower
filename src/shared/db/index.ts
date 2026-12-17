@@ -1,4 +1,5 @@
 import { diffDays, getRecentDates, getToday } from '@/shared/utils/calendar'
+import { themeColor } from '@/shared/theme'
 
 export interface CheckOption {
   id: number
@@ -46,6 +47,8 @@ export interface NoteColumn {
   type: NoteFieldType
   /** 单选字段的可选项（非单选类型为空数组） */
   options: string[]
+  /** 次要字段：表格默认收起，点「展开」后显示（旧数据缺省当作 false） */
+  secondary?: boolean
 }
 
 export interface NoteItem {
@@ -225,9 +228,10 @@ const normalizeNoteColumns = (raw: any): NoteColumn[] =>
         name: String(entry.name ?? '').trim(),
         type,
         options: type === 'radio' ? normalizeColumnOptions(entry.options) : [],
+        secondary: entry.secondary === true,
       }
     }
-    return { name: String(entry ?? '').trim(), type: 'text' as NoteFieldType, options: [] }
+    return { name: String(entry ?? '').trim(), type: 'text' as NoteFieldType, options: [], secondary: false }
   })
 
 const normalizeNoteRows = (raw: any, width: number): string[][] =>
@@ -246,6 +250,7 @@ const fieldsToTable = (raw: any): { columns: NoteColumn[]; rows: string[][] } | 
       name: String(entry.name).trim(),
       type: 'text' as NoteFieldType,
       options: [],
+      secondary: false,
     })),
     rows: [valid.map((entry: any) => String(entry.value ?? ''))],
   }
@@ -662,7 +667,7 @@ const createStorageDriver = (): Driver => {
   const normalize = (option: any): CheckOption => ({
     id: Number(option.id),
     name: option.name,
-    color: option.color || '#ff5c58',
+    color: option.color || themeColor,
     icon: option.icon || 'icon-jilu',
   })
   const ensure = () => {
@@ -1139,7 +1144,7 @@ export const importBackup = async (text: string) => {
     .map((option: any) => ({
       id: Number(option.id),
       name: String(option.name),
-      color: String(option.color || '#ff5c58'),
+      color: String(option.color || themeColor),
       icon: String(option.icon || 'icon-jilu'),
     }))
 

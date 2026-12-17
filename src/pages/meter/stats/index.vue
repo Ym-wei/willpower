@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">抄表统计</view>
@@ -53,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -135,7 +136,7 @@ const goBack = () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 80rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -151,7 +152,7 @@ const goBack = () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -160,7 +161,7 @@ const goBack = () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -179,7 +180,7 @@ const goBack = () => {
     flex-direction: column;
     align-items: center;
     padding: 28rpx 0;
-    background: #ffffff;
+    background: $color-surface;
     border-radius: 20rpx;
     box-shadow: $card-shadow;
   }
@@ -187,18 +188,18 @@ const goBack = () => {
   &__value {
     font-size: 40rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__label {
     margin-top: 8rpx;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 20rpx;
   padding: 24rpx;
   box-shadow: $card-shadow;
@@ -213,18 +214,18 @@ const goBack = () => {
   &__title {
     font-size: 26rpx;
     font-weight: 500;
-    color: #5f6672;
+    color: $text-secondary;
   }
 
   &__hint {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
 .room {
   padding: 22rpx 0;
-  border-bottom: 1rpx solid #f5f6f8;
+  border-bottom: 1rpx solid $color-border;
 
   &:last-child {
     border-bottom: none;
@@ -246,7 +247,7 @@ const goBack = () => {
   &__latest {
     font-size: 32rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__meta {
@@ -258,7 +259,7 @@ const goBack = () => {
 
   &__diff {
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__right {
@@ -268,13 +269,13 @@ const goBack = () => {
 
   &__total {
     font-size: 22rpx;
-    color: #ff5c58;
+    color: $theme-color;
   }
 
   &__arrow {
     margin-left: 10rpx;
     font-size: 32rpx;
-    color: #c0c4cc;
+    color: $text-weak;
     line-height: 1;
   }
 }

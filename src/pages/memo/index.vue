@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title-wrap">
@@ -41,28 +41,25 @@
             v-for="note in column"
             :key="note.id"
             class="card"
+            :class="{ 'card--project': note.type === 'project' }"
             @click="openNote(note)"
             @longpress="onDeleteNote(note)"
           >
             <view class="card__head">
-              <text class="card__type" :class="{ 'card__type--project': note.type === 'project' }">
-                {{ note.type === 'project' ? '项目' : '文本' }}
-              </text>
+              <text class="card__title">{{ note.title || '未命名' }}</text>
               <text class="card__date">{{ formatDate(note.updatedAt) }}</text>
             </view>
-            <view v-if="note.title" class="card__title">{{ note.title }}</view>
             <template v-if="note.type === 'project'">
               <view v-if="note.columns.length && note.rows.length" class="mini">
                 <view v-for="(row, ri) in note.rows.slice(0, 2)" :key="ri" class="mini__record">
-                  <view
+                  <text
                     v-for="(col, ci) in note.columns.slice(0, 3)"
                     :key="ci"
-                    class="mini__row"
+                    class="mini__value"
                   >
-                    <text class="mini__name">{{ col }}</text>
-                    <text class="mini__value">{{ row[ci] || '—' }}</text>
-                  </view>
-                  <view v-if="note.columns.length > 3" class="mini__more">…</view>
+                    {{ row[ci] || '—' }}
+                  </text>
+                  <text v-if="note.columns.length > 3" class="mini__more">…</text>
                 </view>
                 <view v-if="note.rows.length > 2" class="mini__footer">
                   共 {{ note.rows.length }} 条记录
@@ -84,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -195,7 +193,7 @@ const onDeleteNote = (note: NoteItem) => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 160rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -211,7 +209,7 @@ const onDeleteNote = (note: NoteItem) => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -247,7 +245,7 @@ const onDeleteNote = (note: NoteItem) => {
   margin-bottom: 24rpx;
   padding: 0 24rpx;
   height: 72rpx;
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 36rpx;
   box-shadow: $card-shadow;
 
@@ -286,7 +284,7 @@ const onDeleteNote = (note: NoteItem) => {
     gap: 8rpx;
     height: 64rpx;
     padding: 0 28rpx;
-    background: #ffffff;
+    background: $color-surface;
     border-radius: 32rpx;
     font-size: 26rpx;
     font-weight: 500;
@@ -320,46 +318,53 @@ const onDeleteNote = (note: NoteItem) => {
 }
 
 .card {
-  background: #ffffff;
+  position: relative;
+  background: $color-surface;
   border-radius: 20rpx;
   padding: 24rpx;
   box-shadow: $card-shadow;
   overflow: hidden;
 
+  // 顶部彩条：文本用主题色，项目用点缀色
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6rpx;
+    background: $theme-color;
+  }
+
+  &--project::before {
+    background: $accent-orange;
+  }
+
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12rpx;
     margin-bottom: 12rpx;
-  }
-
-  &__type {
-    display: inline-block;
-    padding: 2rpx 14rpx;
-    font-size: 20rpx;
-    font-weight: 500;
-    color: $text-secondary;
-    background: #f2f4f7;
-    border-radius: 8rpx;
-
-    &--project {
-      color: $accent-orange;
-      background: #fff2ea;
-    }
   }
 
   &__date {
     font-size: 20rpx;
     color: $text-weak;
+    flex-shrink: 0;
   }
 
   &__title {
+    flex: 1;
+    min-width: 0;
     font-size: 28rpx;
     font-weight: 600;
     color: $text-title;
     line-height: 1.4;
-    margin-bottom: 10rpx;
     word-break: break-all;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__content {
@@ -380,40 +385,58 @@ const onDeleteNote = (note: NoteItem) => {
   }
 }
 
+.add-card {
+  min-height: 180rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  border: 2rpx dashed $theme-line;
+  border-radius: 20rpx;
+  background: rgba(var(--theme-color-rgb), 0.03);
+
+  &:active {
+    opacity: 0.7;
+  }
+
+  &__plus {
+    font-size: 56rpx;
+    font-weight: 300;
+    line-height: 1;
+    color: $theme-color;
+  }
+
+  &__text {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+}
+
 .mini {
   margin-top: 12rpx;
   padding: 4rpx 16rpx;
-  background: #fafbfc;
-  border: 1rpx solid #f0f2f5;
+  background: $color-surface-soft;
+  border: 1rpx solid $color-border;
   border-radius: 14rpx;
 
   &__record {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8rpx 16rpx;
     padding: 12rpx 0;
-    border-bottom: 1rpx dashed #e7eaf0;
+    border-bottom: 1rpx dashed $color-border;
 
     &:last-of-type {
       border-bottom: none;
     }
   }
 
-  &__row {
-    display: flex;
-    align-items: flex-start;
-    gap: 10rpx;
+  &__value {
+    max-width: 100%;
     font-size: 22rpx;
     line-height: 1.55;
-  }
-
-  &__name {
-    flex-shrink: 0;
-    max-width: 40%;
-    color: $text-secondary;
-    word-break: break-all;
-  }
-
-  &__value {
-    flex: 1;
-    min-width: 0;
     color: $text-title;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -429,7 +452,7 @@ const onDeleteNote = (note: NoteItem) => {
 
   &__footer {
     padding: 10rpx 0 12rpx;
-    border-top: 1rpx dashed #e7eaf0;
+    border-top: 1rpx dashed $color-border;
     font-size: 20rpx;
     color: $text-weak;
   }
@@ -453,6 +476,6 @@ const onDeleteNote = (note: NoteItem) => {
   color: #ffffff;
   font-size: 64rpx;
   font-weight: 300;
-  box-shadow: 0 12rpx 28rpx rgba(255, 92, 88, 0.35);
+  box-shadow: 0 12rpx 28rpx rgba(var(--theme-color-rgb), 0.35);
 }
 </style>

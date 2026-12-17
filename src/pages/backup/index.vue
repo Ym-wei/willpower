@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">备份</view>
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
@@ -265,7 +266,7 @@ const onImportCloud = async () => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 80rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -281,7 +282,7 @@ const onImportCloud = async () => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -290,7 +291,7 @@ const onImportCloud = async () => {
   &__title {
     font-size: 34rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__space {
@@ -299,7 +300,7 @@ const onImportCloud = async () => {
 }
 
 .group {
-  background: #fff;
+  background: $color-surface;
   margin: 0 0 24rpx;
   border-radius: 20rpx;
   padding: 24rpx;
@@ -315,20 +316,20 @@ const onImportCloud = async () => {
   &__title {
     font-size: 24rpx;
     font-weight: 500;
-    color: #9aa0a6;
+    color: $text-muted;
     display: block;
   }
 
   &__tag {
     font-size: 20rpx;
-    color: #c0c4cc;
-    background: #f0f2f5;
+    color: $text-weak;
+    background: $color-bg-muted;
     padding: 4rpx 14rpx;
     border-radius: 20rpx;
 
     &--on {
-      color: #ff5c58;
-      background: #fff1f1;
+      color: $theme-color;
+      background: $theme-soft;
     }
   }
 }
@@ -337,7 +338,7 @@ const onImportCloud = async () => {
   display: flex;
   align-items: center;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid #f5f6f8;
+  border-bottom: 1rpx solid $color-border;
 
   &:last-child {
     border-bottom: none;
@@ -378,18 +379,18 @@ const onImportCloud = async () => {
   &__title {
     font-size: 28rpx;
     font-weight: 500;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__desc {
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
     margin-top: 4rpx;
   }
 
   &__arrow {
     font-size: 32rpx;
-    color: #c0c4cc;
+    color: $text-weak;
     margin-left: 8rpx;
   }
 
@@ -406,23 +407,23 @@ const onImportCloud = async () => {
     border-radius: 12rpx;
 
     &--ghost {
-      background: #fff;
-      color: #ff5c58;
-      border: 1rpx solid #ff5c58;
+      background: $color-surface;
+      color: $theme-color;
+      border: 1rpx solid $theme-color;
     }
   }
 }
 
 .hint {
   font-size: 22rpx;
-  color: #9aa0a6;
+  color: $text-muted;
   padding: 8rpx 0 0;
   line-height: 1.6;
 }
 
 .link {
   font-size: 24rpx;
-  color: #ff5c58;
+  color: $theme-color;
   padding: 16rpx 0 4rpx;
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :style="{ paddingTop: statusBarHeight + 'px' }">
+  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
     <view class="header">
       <view class="header__left">
         <view class="header__back" @click="goBack">‹</view>
@@ -148,6 +148,7 @@
 </template>
 
 <script setup lang="ts">
+import { themeVarsRef } from '@/shared'
 import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
@@ -157,6 +158,7 @@ import {
   getMonthKey,
   getMonthTitle,
   getStatusBarHeight,
+  getThemeConfig,
   getToday,
   getWeekdayText,
 } from '@/shared'
@@ -175,7 +177,8 @@ import {
 } from '@/shared/db'
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
-const palette = ['#ff5c58', '#ff9f43', '#f368e0', '#5f27cd', '#0abde3', '#10ac84', '#576574']
+const theme = getThemeConfig()
+const palette = [theme.primary, theme.secondary, theme.accent, theme.gradientStart, theme.gradientEnd]
 const iconOptions = ['icon-keaide', 'icon-wo', 'icon-jilu', 'icon-yundong-', 'icon-zhijin']
 
 const today = getToday()
@@ -410,7 +413,7 @@ const onDeleteOption = (option: CheckOption) => {
 .page {
   min-height: 100vh;
   padding: 0 $commonPadding 64rpx;
-  background: #f5f6f8;
+  background: $color-bg;
   box-sizing: border-box;
 }
 
@@ -432,7 +435,7 @@ const onDeleteOption = (option: CheckOption) => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #ffffff;
+    background: $color-surface;
     color: $text-secondary;
     font-size: 40rpx;
     box-shadow: $card-shadow;
@@ -441,14 +444,14 @@ const onDeleteOption = (option: CheckOption) => {
   &__title {
     font-size: 48rpx;
     font-weight: 700;
-    color: #1f2329;
+    color: $text-title;
     letter-spacing: 2rpx;
   }
 
   &__sub {
     margin-top: 10rpx;
     font-size: 24rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__right {
@@ -461,19 +464,19 @@ const onDeleteOption = (option: CheckOption) => {
     display: flex;
     align-items: center;
     padding: 10rpx 20rpx;
-    background: #fff1f1;
+    background: $theme-soft;
     border-radius: 28rpx;
   }
 
   &__entry-text {
     font-size: 24rpx;
-    color: #ff5c58;
+    color: $theme-color;
     font-weight: 500;
   }
 
   &__entry-arrow {
     font-size: 24rpx;
-    color: #ff5c58;
+    color: $theme-color;
     margin-left: 2rpx;
   }
 }
@@ -485,7 +488,7 @@ const onDeleteOption = (option: CheckOption) => {
 
   &__label {
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
     margin-right: 8rpx;
   }
 
@@ -499,12 +502,12 @@ const onDeleteOption = (option: CheckOption) => {
   &__unit {
     margin-left: 6rpx;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
 .card {
-  background: #ffffff;
+  background: $color-surface;
   border-radius: 24rpx;
   padding: 24rpx;
   box-shadow: $card-shadow;
@@ -525,7 +528,7 @@ const onDeleteOption = (option: CheckOption) => {
   &__title {
     font-size: 32rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__btn {
@@ -534,7 +537,7 @@ const onDeleteOption = (option: CheckOption) => {
     line-height: 60rpx;
     text-align: center;
     border-radius: 50%;
-    background: #f5f6f8;
+    background: $color-bg;
     color: $text-secondary;
     font-size: 40rpx;
   }
@@ -547,7 +550,7 @@ const onDeleteOption = (option: CheckOption) => {
     flex: 1;
     text-align: center;
     font-size: 22rpx;
-    color: #9aa0a6;
+    color: $text-muted;
     padding: 8rpx 0 16rpx;
   }
 }
@@ -583,7 +586,7 @@ const onDeleteOption = (option: CheckOption) => {
     font-size: 68rpx;
     font-weight: 700;
     line-height: 1;
-    color: rgba(255, 92, 88, 0.18);
+    color: rgba(var(--theme-color-rgb), 0.18);
   }
 
   &__note-dot {
@@ -595,7 +598,7 @@ const onDeleteOption = (option: CheckOption) => {
     height: 12rpx;
     border-radius: 50%;
     background: $accent-orange;
-    border: 2rpx solid #ffffff;
+    border: 2rpx solid $color-surface;
     box-sizing: border-box;
   }
 
@@ -622,7 +625,7 @@ const onDeleteOption = (option: CheckOption) => {
   }
 
   &--today:not(.day--active) {
-    background: rgba(255, 92, 88, 0.08);
+    background: rgba(var(--theme-color-rgb), 0.08);
 
     .day__num {
       color: $theme-color;
@@ -631,12 +634,12 @@ const onDeleteOption = (option: CheckOption) => {
   }
 
   &--future .day__num {
-    color: #c8ccd4;
+    color: $text-weak;
   }
 
   &--active {
     background: $theme-color;
-    box-shadow: 0 8rpx 16rpx rgba(255, 92, 88, 0.28);
+    box-shadow: 0 8rpx 16rpx rgba(var(--theme-color-rgb), 0.28);
 
     .day__num {
       color: #ffffff;
@@ -648,7 +651,7 @@ const onDeleteOption = (option: CheckOption) => {
     }
 
     .day__stamp {
-      color: rgba(255, 255, 255, 0.35);
+      color: rgba(var(--color-surface-rgb, 255, 255, 255), 0.35);
     }
   }
 }
@@ -656,10 +659,10 @@ const onDeleteOption = (option: CheckOption) => {
 .calendar__summary {
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f1f5f9;
+  border-top: 1rpx solid $color-border;
   text-align: center;
   font-size: 24rpx;
-  color: #9aa0a6;
+  color: $text-muted;
 }
 
 .panel {
@@ -675,14 +678,14 @@ const onDeleteOption = (option: CheckOption) => {
   &__date {
     font-size: 30rpx;
     font-weight: 600;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__today {
     margin-left: 12rpx;
     padding: 2rpx 12rpx;
     border-radius: 999rpx;
-    background: rgba(255, 92, 88, 0.1);
+    background: rgba(var(--theme-color-rgb), 0.1);
     color: $theme-color;
     font-size: 20rpx;
     font-weight: 400;
@@ -690,7 +693,7 @@ const onDeleteOption = (option: CheckOption) => {
 
   &__hint {
     font-size: 22rpx;
-    color: #c0c4cc;
+    color: $text-weak;
   }
 }
 
@@ -716,16 +719,16 @@ const onDeleteOption = (option: CheckOption) => {
 
   &__icon {
     font-size: 80rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 
   &__text {
     margin-top: 16rpx;
     padding: 6rpx 20rpx;
     border-radius: 999rpx;
-    background: rgba(255, 255, 255, 0.9);
+    background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.9);
     font-size: 24rpx;
-    color: #9aa0a6;
+    color: $text-muted;
   }
 }
 
@@ -741,8 +744,8 @@ const onDeleteOption = (option: CheckOption) => {
   align-items: center;
   padding: 22rpx 20rpx;
   border-radius: 16rpx;
-  border: 2rpx solid #eef1f5;
-  background: #fafbfc;
+  border: 2rpx solid $color-border;
+  background: $color-surface-soft;
   box-sizing: border-box;
 
   &:nth-child(odd) {
@@ -775,8 +778,8 @@ const onDeleteOption = (option: CheckOption) => {
   &--add {
     justify-content: center;
     border-style: dashed;
-    background: #ffffff;
-    color: #9aa0a6;
+    background: $color-surface;
+    color: $text-muted;
     font-size: 26rpx;
   }
 }
@@ -791,10 +794,10 @@ const onDeleteOption = (option: CheckOption) => {
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  box-shadow: 0 10rpx 20rpx rgba(255, 92, 88, 0.2);
+  box-shadow: 0 10rpx 20rpx rgba(var(--theme-color-rgb), 0.2);
 
   &--done {
-    background: #10ac84;
+    background: $success-color;
     box-shadow: 0 10rpx 20rpx rgba(16, 172, 132, 0.2);
   }
 }
@@ -802,7 +805,7 @@ const onDeleteOption = (option: CheckOption) => {
 .note {
   margin-top: 20rpx;
   padding: 20rpx 24rpx;
-  background: #f7f8fa;
+  background: $color-surface-soft;
   border-radius: 16rpx;
 
   &__input {
@@ -819,9 +822,9 @@ const onDeleteOption = (option: CheckOption) => {
     height: 84rpx;
     padding: 0 24rpx;
     border-radius: 14rpx;
-    background: #f5f6f8;
+    background: $color-bg;
     font-size: 28rpx;
-    color: #1f2329;
+    color: $text-title;
   }
 
   &__icons {
@@ -839,8 +842,8 @@ const onDeleteOption = (option: CheckOption) => {
   align-items: center;
   justify-content: center;
   border-radius: 16rpx;
-  border: 2rpx solid #eef1f5;
-  background: #fafbfc;
+  border: 2rpx solid $color-border;
+  background: $color-surface-soft;
   color: $text-secondary;
   font-size: 36rpx;
   box-sizing: border-box;
@@ -848,7 +851,7 @@ const onDeleteOption = (option: CheckOption) => {
   &--active {
     border-color: $theme-color;
     color: $theme-color;
-    background: rgba(255, 92, 88, 0.08);
+    background: rgba(var(--theme-color-rgb), 0.08);
   }
 }
 </style>

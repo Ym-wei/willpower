@@ -63,16 +63,16 @@ const onMessage = (e: any) => {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: $color-surface;
 }
 .nav {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  background: #fff;
+  background: $color-surface;
   z-index: 99;
-  border-bottom: 1px solid #eceff3;
+  border-bottom: 1px solid $color-border;
 }
 .nav__bar {
   height: 44px;
@@ -90,13 +90,13 @@ const onMessage = (e: any) => {
 }
 .nav__icon {
   font-size: 28px;
-  color: #333;
+  color: $text-body;
   font-weight: 300;
 }
 .nav__title {
   font-size: 16px;
   font-weight: 600;
-  color: #1a1a1a;
+  color: $text-title;
   flex: 1;
   text-align: center;
 }
@@ -111,7 +111,7 @@ const onMessage = (e: any) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #999;
+  color: $text-muted;
   font-size: 14px;
 }
 </style>

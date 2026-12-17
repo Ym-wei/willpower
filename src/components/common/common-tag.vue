@@ -70,10 +70,10 @@ const props = defineProps({
     height: 60rpx;
     padding: 13rpx 18rpx;
     font-size: $fontSize-default;
-    background-color: #f7f8f9;
+    background-color: $color-surface-soft;
     border-radius: 30rpx;
-    color: #333;
-    border: 1px solid #c3c3c3;
+    color: $text-body;
+    border: 1px solid $color-border;
   }
 }
 

@@ -207,7 +207,7 @@ const change = debounce((veiryPrev) => {
   position: relative;
   height: 60rpx;
   display: inline-flex;
-  border: 1px solid #e4e6eb;
+  border: 1px solid $color-border;
   border-radius: 4rpx;
   align-items: center;
 
@@ -218,7 +218,7 @@ const change = debounce((veiryPrev) => {
 
 .click-btn {
   font-size: 30rpx;
-  background: #f5f7fa;
+  background: $color-bg-muted;
   width: 70rpx;
   height: 100%;
   display: flex;
@@ -226,14 +226,14 @@ const change = debounce((veiryPrev) => {
   justify-content: center;
 
   &.left {
-    border-right: 1px solid #e4e6eb;
+    border-right: 1px solid $color-border;
   }
   &.right {
-    border-left: 1px solid #e4e6eb;
+    border-left: 1px solid $color-border;
   }
 
   &.disabled {
-    color: #e3e3e3;
+    color: $text-weak;
     opacity: 0.8;
   }
 }

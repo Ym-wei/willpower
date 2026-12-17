@@ -86,8 +86,8 @@ const tabBarChange = (path: string, index: number) => {
   align-items: center;
   width: 100%;
   height: $tabBarHeight;
-  background-color: #ffffff;
-  border-top: 1px solid #f1f5f9;
+  background-color: $color-surface;
+  border-top: 1px solid $color-border;
   box-shadow: 0 -6rpx 24rpx rgba(17, 24, 39, 0.04);
 
   .tabbar-item {
@@ -99,7 +99,7 @@ const tabBarChange = (path: string, index: number) => {
     justify-content: center;
     height: $tabBarHeight;
     flex: 1;
-    color: #9aa0a6;
+    color: $text-muted;
 
     &--active {
       color: $theme-color;

@@ -62,12 +62,12 @@ const props = defineProps({
   // 文本颜色
   textColor: {
     type: String,
-    default: '#333',
+    default: 'var(--color-text-primary, #1f2329)',
   },
   // 背景色
   background: {
     type: String,
-    default: '#f2f3f7',
+    default: 'var(--color-bg, #f5f6f8)',
   },
   // 是否有返回按钮
   hasBack: {
