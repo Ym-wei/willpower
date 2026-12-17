@@ -22,7 +22,7 @@
         v-for="(record, index) in records"
         :key="record.id"
         class="card record"
-        @click="openDetail(index)"
+        @click="openDetail(record)"
       >
         <view class="record__head">
           <view class="record__date-wrap">
@@ -55,93 +55,18 @@
     <view class="footer-bar">
       <view class="add-btn" @click="goAdd">＋ 新增抄表</view>
     </view>
-
-    <common-popup
-      ref="popupRef"
-      :title="popupTitle"
-      height="85vh"
-      :show-bottom="!!activeRecord"
-      @close="onPopupClose"
-    >
-      <view v-if="activeRecord" class="detail">
-        <view class="detail__summary">
-          <view class="detail__summary-item">
-            <text class="detail__summary-value">{{ activeRecord.items.length }}</text>
-            <text class="detail__summary-label">房间数</text>
-          </view>
-          <view class="detail__summary-item">
-            <text
-              class="detail__summary-value"
-              :class="{ 'detail__summary-value--none': activeUsage === null }"
-            >
-              {{ activeUsage === null ? '—' : activeUsage }}
-            </text>
-            <text class="detail__summary-label">当月用量(度)</text>
-          </view>
-          <view class="detail__summary-item">
-            <text class="detail__summary-value">{{ activeRecord.items.length ? totalReading : 0 }}</text>
-            <text class="detail__summary-label">读数合计(度)</text>
-          </view>
-        </view>
-
-        <view class="detail__rows">
-          <view v-for="item in activeRecord.items" :key="item.room" class="detail__row">
-            <text class="detail__room" :style="roomStyle(item.room)">{{ item.room }}</text>
-            <view class="detail__value-wrap">
-              <text class="detail__value">{{ item.value }}</text>
-              <text class="detail__unit">度</text>
-            </view>
-            <text
-              v-if="rowDiff(item).text"
-              class="detail__diff"
-              :class="rowDiff(item).className"
-            >
-              {{ rowDiff(item).text }}
-            </text>
-            <text v-else class="detail__diff detail__diff--none">—</text>
-          </view>
-        </view>
-      </view>
-
-      <template #bottom>
-        <view class="delete-btn" @click="onDeleteRecord">删除该记录</view>
-      </template>
-    </common-popup>
   </view>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
-import { roomStyle } from '@/shared/utils/roomColors'
-import { deleteMeterRecord, getMeterRecords, type MeterItem, type MeterRecord } from '@/shared/db'
+import { getMeterRecords, type MeterRecord } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
 
 const records = ref<MeterRecord[]>([])
-const popupRef = ref<any>(null)
-const activeIndex = ref(-1)
-
-const activeRecord = computed<MeterRecord | null>(() => {
-  if (activeIndex.value < 0) return null
-  return records.value[activeIndex.value] || null
-})
-
-const popupTitle = computed(() =>
-  activeRecord.value ? `${formatRecordMonth(activeRecord.value.date)} 抄表明细` : '抄表明细',
-)
-
-const activeUsage = computed<number | null>(() => {
-  if (activeIndex.value < 0) return null
-  return monthUsage(activeIndex.value)
-})
-
-const totalReading = computed(() => {
-  if (!activeRecord.value) return 0
-  const sum = activeRecord.value.items.reduce((total, item) => total + Number(item.value || 0), 0)
-  return Math.round(sum * 100) / 100
-})
 
 const load = async () => {
   records.value = await getMeterRecords()
@@ -205,49 +130,9 @@ const previewText = (record: MeterRecord) => {
   return record.items.length > 3 ? `${text}  …` : text
 }
 
-/** 明细中与上一条记录对比的用量变化 */
-const rowDiff = (item: MeterItem): { text: string; className: string } => {
-  const recordIndex = activeIndex.value
-  const prev = recordIndex >= 0 ? records.value[recordIndex + 1] : null
-  if (!prev) return { text: '', className: '' }
-  const prevItem = prev.items.find((entry) => entry.room === item.room)
-  if (!prevItem) return { text: '', className: '' }
-  const diff = Math.round((item.value - prevItem.value) * 100) / 100
-  if (!Number.isFinite(diff)) return { text: '', className: '' }
-  return {
-    text: `较上次 ${diff > 0 ? '+' : ''}${diff}`,
-    className:
-      diff > 0 ? 'detail__diff--up' : diff < 0 ? 'detail__diff--down' : 'detail__diff--flat',
-  }
-}
-
-const openDetail = (index: number) => {
-  activeIndex.value = index
-  popupRef.value?.open()
-}
-
-const onPopupClose = () => {
-  activeIndex.value = -1
-}
-
-const onDeleteRecord = () => {
-  const record = activeRecord.value
-  if (!record) return
-  uni.showModal({
-    title: '删除记录',
-    content: `确定删除 ${formatRecordTime(record.date)} 的抄表记录吗？`,
-    success: async (res) => {
-      if (!res.confirm) return
-      try {
-        await deleteMeterRecord(record.id)
-        popupRef.value?.close()
-        await load()
-      } catch (e) {
-        console.error('delete meter record error:', e)
-        uni.showToast({ title: '删除失败，请重试', icon: 'none' })
-      }
-    },
-  })
+/** 跳转抄表明细页 */
+const openDetail = (record: MeterRecord) => {
+  uni.navigateTo({ url: `/pages/meter/detail/index?id=${record.id}` })
 }
 </script>
 
@@ -438,127 +323,6 @@ const onDeleteRecord = () => {
     color: #c0c4cc;
     line-height: 1;
   }
-}
-
-.detail {
-  &__summary {
-    display: flex;
-    gap: 16rpx;
-    margin-bottom: 20rpx;
-  }
-
-  &__summary-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 20rpx 0;
-    border-radius: 20rpx;
-    background: #f7f8fb;
-  }
-
-  &__summary-value {
-    font-size: 34rpx;
-    font-weight: 700;
-    color: #1f2329;
-
-    &--none {
-      color: #c0c4cc;
-    }
-  }
-
-  &__summary-label {
-    margin-top: 6rpx;
-    font-size: 20rpx;
-    color: #9aa0a6;
-  }
-
-  &__rows {
-    display: flex;
-    flex-direction: column;
-  }
-
-  &__row {
-    display: flex;
-    align-items: center;
-    padding: 16rpx 0;
-    border-bottom: 1rpx solid #f2f4f7;
-
-    &:last-child {
-      border-bottom: none;
-    }
-  }
-
-  &__room {
-    width: 96rpx;
-    height: 48rpx;
-    line-height: 48rpx;
-    text-align: center;
-    border-radius: 12rpx;
-    font-size: 26rpx;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-
-  &__value-wrap {
-    flex: 1;
-    display: flex;
-    align-items: baseline;
-    margin-left: 20rpx;
-  }
-
-  &__value {
-    font-size: 32rpx;
-    font-weight: 700;
-    color: #1f2329;
-  }
-
-  &__unit {
-    font-size: 20rpx;
-    color: #9aa0a6;
-    margin-left: 6rpx;
-  }
-
-  &__diff {
-    font-size: 22rpx;
-    padding: 4rpx 14rpx;
-    border-radius: 18rpx;
-    background: #f5f6f8;
-    color: #9aa0a6;
-
-    &--up {
-      color: #ff5c58;
-      background: #fff1f1;
-    }
-
-    &--down {
-      color: #27ae60;
-      background: #e9f8ef;
-    }
-
-    &--flat {
-      color: #9aa0a6;
-      background: #f5f6f8;
-    }
-
-    &--none {
-      color: #c0c4cc;
-      background: transparent;
-      padding-right: 0;
-    }
-  }
-}
-
-.delete-btn {
-  height: 84rpx;
-  line-height: 84rpx;
-  text-align: center;
-  font-size: 28rpx;
-  font-weight: 500;
-  color: #ff5c58;
-  background: #fff1f1;
-  border: 1rpx solid #ffd6d4;
-  border-radius: 42rpx;
 }
 
 .empty-wrap {

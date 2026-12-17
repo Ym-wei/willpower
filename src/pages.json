@@ -70,6 +70,13 @@
       }
     },
     {
+      "path": "pages/meter/detail/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "抄表明细"
+      }
+    },
+    {
       "path": "pages/backup/index",
       "style": {
         "navigationStyle": "custom",

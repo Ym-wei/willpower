@@ -1,8 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { getStore } from '@/shared'
-import { managerUserInfo } from '@/shared/api/manager'
-import { sellerUserInfo } from '@/shared/api/seller'
 
 // 默认头像（与 zp-miniapp 保持一致）
 const DEFAULT_AVATAR =

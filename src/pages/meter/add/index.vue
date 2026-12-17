@@ -47,6 +47,7 @@ const statusBarHeight = getStatusBarHeight()
 interface DraftRow {
   room: string
   value: string
+  price: number
 }
 
 const rows = ref<DraftRow[]>([])
@@ -56,9 +57,12 @@ const load = async () => {
   const [records, template] = await Promise.all([getMeterRecords(), getMeterTemplate()])
   latest.value = records[0] || null
   const filled = new Set(rows.value.filter((row) => row.value !== '').map((row) => row.room))
-  rows.value = template.map((room) => ({
-    room,
-    value: filled.has(room) ? rows.value.find((row) => row.room === room)?.value || '' : '',
+  rows.value = template.map((item) => ({
+    room: item.room,
+    value: filled.has(item.room)
+      ? rows.value.find((row) => row.room === item.room)?.value || ''
+      : '',
+    price: item.price || 0,
   }))
 }
 

@@ -14,8 +14,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, effect, onBeforeMount, ref } from 'vue'
-import { getStore, routeReLaunch, S_LOGIN_BASE_INFO, TAB_BAR_ACTIVE_INDEX } from '@/shared'
+import { computed, effect, ref } from 'vue'
+import { getStore, TAB_BAR_ACTIVE_INDEX } from '@/shared'
 
 // 按登录端切换底部菜单
 const tabBarList = ref([
@@ -68,16 +68,6 @@ effect(() => {
       })
     },
   })
-})
-
-onBeforeMount(() => {
-  const len = tabBarList.value.length
-  if (len !== 1) return
-  const loginBaseInfo = getStore(S_LOGIN_BASE_INFO)
-
-  if (loginBaseInfo) {
-    pageStore.setLoginParams(loginBaseInfo)
-  }
 })
 
 const tabBarChange = (path: string, index: number) => {

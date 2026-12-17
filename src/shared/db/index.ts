@@ -18,6 +18,12 @@ export interface DayMark {
   note: string
 }
 
+/** 抄表模板项：房间号 + 该房间电费单价（元/度），单价不填为 0 */
+export interface MeterTemplateItem {
+  room: string
+  price: number
+}
+
 export interface MeterItem {
   room: string
   value: number
@@ -29,14 +35,39 @@ export interface MeterRecord {
   items: MeterItem[]
 }
 
+export type NoteType = 'text' | 'project'
+
+/** 项目笔记字段类型：text 文本 / date 日期 / radio 单选 */
+export type NoteFieldType = 'text' | 'date' | 'radio'
+
+/** 项目笔记的字段定义 */
+export interface NoteColumn {
+  name: string
+  type: NoteFieldType
+  /** 单选字段的可选项（非单选类型为空数组） */
+  options: string[]
+}
+
 export interface NoteItem {
   id: number
+  /** 笔记类型：text 文本 / project 项目 */
+  type: NoteType
   title: string
+  /** 文本笔记的正文 */
   content: string
+  /** 项目笔记的表格列（预设字段：名称 + 类型 + 单选项） */
+  columns: NoteColumn[]
+  /** 项目笔记的表格数据行，每行与 columns 等长 */
+  rows: string[][]
   updatedAt: string
 }
 
 export const DEFAULT_METER_ROOMS = ['301', '302', '303', '401', '402', '403', '501', '502', '601', '602']
+
+export const DEFAULT_METER_TEMPLATE: MeterTemplateItem[] = DEFAULT_METER_ROOMS.map((room) => ({
+  room,
+  price: 0,
+}))
 
 export interface BackupData {
   version: number
@@ -45,7 +76,7 @@ export interface BackupData {
   records: RawRecord[]
   days: DayMark[]
   meters?: MeterRecord[]
-  meterTemplate?: string[]
+  meterTemplate?: MeterTemplateItem[]
   notes?: NoteItem[]
 }
 
@@ -85,18 +116,18 @@ interface Driver {
   listMeterRecords(): Promise<MeterRecord[]>
   addMeterRecord(date: string, items: MeterItem[]): Promise<MeterRecord>
   deleteMeterRecord(id: number): Promise<void>
-  getMeterTemplate(): Promise<string[]>
-  saveMeterTemplate(rooms: string[]): Promise<void>
+  getMeterTemplate(): Promise<MeterTemplateItem[]>
+  saveMeterTemplate(items: MeterTemplateItem[]): Promise<void>
   listNotes(): Promise<NoteItem[]>
-  addNote(title: string, content: string, updatedAt?: string): Promise<NoteItem>
-  updateNote(id: number, title: string, content: string): Promise<void>
+  addNote(input: NoteInput, updatedAt?: string): Promise<NoteItem>
+  updateNote(id: number, input: NoteInput): Promise<void>
   deleteNote(id: number): Promise<void>
   replaceAll(data: {
     options: CheckOption[]
     records: RawRecord[]
     days: DayMark[]
     meters?: MeterRecord[]
-    meterTemplate?: string[]
+    meterTemplate?: MeterTemplateItem[]
     notes?: NoteItem[]
   }): Promise<void>
 }
@@ -125,9 +156,122 @@ const normalizeRooms = (raw: any): string[] => {
   return result
 }
 
+const normalizePrice = (raw: any) => {
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/**
+ * 模板归一化：兼容旧版（仅房间号字符串数组）与新版（{ room, price } 数组）。
+ */
+const normalizeMeterTemplate = (raw: any): MeterTemplateItem[] => {
+  if (!Array.isArray(raw)) return []
+  const result: MeterTemplateItem[] = []
+  raw.forEach((entry) => {
+    if (entry && typeof entry === 'object') {
+      const room = String(entry.room ?? '').trim()
+      if (!room || result.some((item) => item.room === room)) return
+      result.push({ room, price: normalizePrice(entry.price) })
+      return
+    }
+    const room = String(entry ?? '').trim()
+    if (!room || result.some((item) => item.room === room)) return
+    result.push({ room, price: 0 })
+  })
+  return result
+}
+
 /* ---------------- App 端：plus.sqlite ---------------- */
 const DB_NAME = 'willpower'
 const DB_PATH = '_doc/willpower.db'
+
+export interface NoteInput {
+  type: NoteType
+  title: string
+  content?: string
+  columns?: NoteColumn[]
+  rows?: string[][]
+}
+
+const parseJsonArray = (raw: any): any[] => {
+  if (Array.isArray(raw)) return raw
+  if (!raw) return []
+  try {
+    const value = JSON.parse(String(raw))
+    return Array.isArray(value) ? value : []
+  } catch (e) {
+    return []
+  }
+}
+
+const NOTE_FIELD_TYPES: NoteFieldType[] = ['text', 'date', 'radio']
+
+const normalizeColumnOptions = (raw: any): string[] => {
+  if (!Array.isArray(raw)) return []
+  const result: string[] = []
+  raw.forEach((entry) => {
+    const value = String(entry ?? '').trim()
+    if (value && !result.includes(value)) result.push(value)
+  })
+  return result
+}
+
+/** 规范化字段定义：兼容旧版的纯字段名字符串数组 */
+const normalizeNoteColumns = (raw: any): NoteColumn[] =>
+  (Array.isArray(raw) ? raw : []).map((entry: any) => {
+    if (entry && typeof entry === 'object') {
+      const type = NOTE_FIELD_TYPES.includes(entry.type) ? (entry.type as NoteFieldType) : 'text'
+      return {
+        name: String(entry.name ?? '').trim(),
+        type,
+        options: type === 'radio' ? normalizeColumnOptions(entry.options) : [],
+      }
+    }
+    return { name: String(entry ?? '').trim(), type: 'text' as NoteFieldType, options: [] }
+  })
+
+const normalizeNoteRows = (raw: any, width: number): string[][] =>
+  (Array.isArray(raw) ? raw : []).map((row: any) => {
+    const cells = Array.isArray(row) ? row : []
+    return Array.from({ length: width }, (_, index) => String(cells[index] ?? ''))
+  })
+
+/** 兼容上一版「项目=自定义字段列表」的数据：字段名转表头、字段值转第一行 */
+const fieldsToTable = (raw: any): { columns: NoteColumn[]; rows: string[][] } | null => {
+  if (!Array.isArray(raw)) return null
+  const valid = raw.filter((entry: any) => entry && typeof entry === 'object' && String(entry.name ?? '').trim())
+  if (!valid.length) return null
+  return {
+    columns: valid.map((entry: any) => ({
+      name: String(entry.name).trim(),
+      type: 'text' as NoteFieldType,
+      options: [],
+    })),
+    rows: [valid.map((entry: any) => String(entry.value ?? ''))],
+  }
+}
+
+const normalizeNote = (raw: any): NoteItem => {
+  const type: NoteType = raw?.type === 'project' ? 'project' : 'text'
+  let columns = normalizeNoteColumns(parseJsonArray(raw?.columns))
+  let rows = normalizeNoteRows(parseJsonArray(raw?.rows), columns.length)
+  if (type === 'project' && !columns.length) {
+    const legacy = fieldsToTable(parseJsonArray(raw?.fields))
+    if (legacy) {
+      columns = legacy.columns
+      rows = legacy.rows
+    }
+  }
+  return {
+    id: Number(raw?.id) || 0,
+    type,
+    title: String(raw?.title ?? ''),
+    content: String(raw?.content ?? ''),
+    columns,
+    rows,
+    updatedAt: String(raw?.updatedAt ?? ''),
+  }
+}
 
 const createSqliteDriver = (sqlite: any): Driver => {
   let opened: Promise<void> | null = null
@@ -196,8 +340,21 @@ const createSqliteDriver = (sqlite: any): Driver => {
           'CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL)',
         )
         await exec(
-          "CREATE TABLE IF NOT EXISTS wp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')",
+          "CREATE TABLE IF NOT EXISTS wp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'text', columns TEXT NOT NULL DEFAULT '[]', rows TEXT NOT NULL DEFAULT '[]')",
         )
+        // 旧库补字段：type / columns / rows（fields 保留读取，用于迁移上一版项目字段）
+        for (const column of [
+          "type TEXT NOT NULL DEFAULT 'text'",
+          "fields TEXT NOT NULL DEFAULT '[]'",
+          "columns TEXT NOT NULL DEFAULT '[]'",
+          "rows TEXT NOT NULL DEFAULT '[]'",
+        ]) {
+          try {
+            await exec(`ALTER TABLE wp_notes ADD COLUMN ${column}`)
+          } catch (e) {
+            // 字段已存在
+          }
+        }
         const seeded = await select<{ value: string }>("SELECT value FROM wp_meta WHERE key = 'seeded'")
         if (!seeded.length) {
           for (const item of DEFAULT_OPTIONS) {
@@ -345,8 +502,8 @@ const createSqliteDriver = (sqlite: any): Driver => {
       )
       if (rows.length) {
         try {
-          const rooms = normalizeRooms(JSON.parse(rows[0].value))
-          if (rooms.length) return rooms
+          const template = normalizeMeterTemplate(JSON.parse(rows[0].value))
+          if (template.length) return template
         } catch (e) {
           // ignore invalid template
         }
@@ -356,43 +513,72 @@ const createSqliteDriver = (sqlite: any): Driver => {
       )
       if (latest.length) {
         const rooms = normalizeRooms(parseMeterItems(latest[0].items).map((item) => item.room))
-        if (rooms.length) return rooms
+        if (rooms.length) return rooms.map((room) => ({ room, price: 0 }))
       }
-      return DEFAULT_METER_ROOMS.slice()
+      return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
-    async saveMeterTemplate(rooms) {
+    async saveMeterTemplate(items) {
       await ensure()
-      const normalized = normalizeRooms(rooms)
+      const normalized = normalizeMeterTemplate(items)
       await exec(
         `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(normalized))}')`,
       )
     },
     async listNotes() {
       await ensure()
-      const rows = await select<{ id: number; title: string; content: string; updated_at: string }>(
-        'SELECT id, title, content, updated_at FROM wp_notes ORDER BY updated_at DESC, id DESC',
+      const rows = await select<{
+        id: number
+        title: string
+        content: string
+        updated_at: string
+        type: string
+        fields: string
+        columns: string
+        rows: string
+      }>(
+        'SELECT id, title, content, updated_at, type, fields, columns, rows FROM wp_notes ORDER BY updated_at DESC, id DESC',
       )
-      return rows.map((row) => ({
-        id: Number(row.id),
-        title: row.title || '',
-        content: row.content || '',
-        updatedAt: row.updated_at || '',
-      }))
+      return rows.map((row) =>
+        normalizeNote({
+          id: row.id,
+          type: row.type,
+          title: row.title,
+          content: row.content,
+          columns: row.columns,
+          rows: row.rows,
+          fields: row.fields,
+          updatedAt: row.updated_at,
+        }),
+      )
     },
-    async addNote(title, content, updatedAt) {
+    async addNote(input, updatedAt) {
       await ensure()
       const ts = updatedAt || new Date().toISOString()
+      const columns = normalizeNoteColumns(input.columns)
+      const rows = normalizeNoteRows(input.rows, columns.length)
+      const type = input.type === 'project' ? 'project' : 'text'
       await exec(
-        `INSERT INTO wp_notes (title, content, updated_at) VALUES ('${escapeSql(title)}', '${escapeSql(content)}', '${ts}')`,
+        `INSERT INTO wp_notes (type, title, content, columns, rows, updated_at) VALUES ('${type}', '${escapeSql(input.title || '')}', '${escapeSql(input.content || '')}', '${escapeSql(JSON.stringify(columns))}', '${escapeSql(JSON.stringify(rows))}', '${ts}')`,
       )
-      const rows = await select<{ id: number }>('SELECT id FROM wp_notes ORDER BY id DESC LIMIT 1')
-      return { id: Number(rows[0].id), title, content, updatedAt: ts }
+      const found = await select<{ id: number }>('SELECT id FROM wp_notes ORDER BY id DESC LIMIT 1')
+      return {
+        id: Number(found[0].id),
+        type,
+        title: input.title || '',
+        content: input.content || '',
+        columns,
+        rows,
+        updatedAt: ts,
+      }
     },
-    async updateNote(id, title, content) {
+    async updateNote(id, input) {
       await ensure()
       const updatedAt = new Date().toISOString()
+      const columns = normalizeNoteColumns(input.columns)
+      const rows = normalizeNoteRows(input.rows, columns.length)
+      const type = input.type === 'project' ? 'project' : 'text'
       await exec(
-        `UPDATE wp_notes SET title = '${escapeSql(title)}', content = '${escapeSql(content)}', updated_at = '${updatedAt}' WHERE id = ${Number(id)}`,
+        `UPDATE wp_notes SET type = '${type}', title = '${escapeSql(input.title || '')}', content = '${escapeSql(input.content || '')}', columns = '${escapeSql(JSON.stringify(columns))}', rows = '${escapeSql(JSON.stringify(rows))}', updated_at = '${updatedAt}' WHERE id = ${Number(id)}`,
       )
     },
     async deleteNote(id) {
@@ -427,7 +613,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
         )
       }
       await exec("DELETE FROM wp_meta WHERE key = 'meter_template'")
-      const meterTemplate = normalizeRooms(data.meterTemplate)
+      const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
       if (meterTemplate.length) {
         await exec(
           `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(meterTemplate))}')`,
@@ -435,8 +621,9 @@ const createSqliteDriver = (sqlite: any): Driver => {
       }
       await exec('DELETE FROM wp_notes')
       for (const note of data.notes || []) {
+        const normalized = normalizeNote(note)
         await exec(
-          `INSERT OR REPLACE INTO wp_notes (id, title, content, updated_at) VALUES (${Number(note.id)}, '${escapeSql(note.title || '')}', '${escapeSql(note.content || '')}', '${escapeSql(note.updatedAt || '')}')`,
+          `INSERT OR REPLACE INTO wp_notes (id, type, title, content, columns, rows, updated_at) VALUES (${Number(normalized.id)}, '${normalized.type}', '${escapeSql(normalized.title)}', '${escapeSql(normalized.content)}', '${escapeSql(JSON.stringify(normalized.columns))}', '${escapeSql(JSON.stringify(normalized.rows))}', '${escapeSql(normalized.updatedAt)}')`,
         )
       }
       await exec("INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('seeded', '1')")
@@ -601,40 +788,58 @@ const createStorageDriver = (): Driver => {
     },
     async getMeterTemplate() {
       await ensure()
-      const stored = normalizeRooms(read<string[]>(METER_TEMPLATE_KEY, []))
+      const stored = normalizeMeterTemplate(read<MeterTemplateItem[]>(METER_TEMPLATE_KEY, []))
       if (stored.length) return stored
       const latest = read<MeterRecord[]>(METER_KEY, [])
         .slice()
         .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))[0]
       const rooms = normalizeRooms((latest?.items || []).map((item) => item.room))
-      if (rooms.length) return rooms
-      return DEFAULT_METER_ROOMS.slice()
+      if (rooms.length) return rooms.map((room) => ({ room, price: 0 }))
+      return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
-    async saveMeterTemplate(rooms) {
+    async saveMeterTemplate(items) {
       await ensure()
-      write(METER_TEMPLATE_KEY, normalizeRooms(rooms))
+      write(METER_TEMPLATE_KEY, normalizeMeterTemplate(items))
     },
     async listNotes() {
       await ensure()
       return read<NoteItem[]>(NOTES_KEY, [])
-        .slice()
+        .map(normalizeNote)
         .sort((a, b) => (a.updatedAt === b.updatedAt ? b.id - a.id : b.updatedAt.localeCompare(a.updatedAt)))
     },
-    async addNote(title, content, updatedAt) {
+    async addNote(input, updatedAt) {
       await ensure()
-      const list = read<NoteItem[]>(NOTES_KEY, [])
+      const list = read<NoteItem[]>(NOTES_KEY, []).map(normalizeNote)
       const id = list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
-      const note: NoteItem = { id, title, content, updatedAt: updatedAt || new Date().toISOString() }
+      const columns = normalizeNoteColumns(input.columns)
+      const note: NoteItem = {
+        id,
+        type: input.type === 'project' ? 'project' : 'text',
+        title: input.title || '',
+        content: input.content || '',
+        columns,
+        rows: normalizeNoteRows(input.rows, columns.length),
+        updatedAt: updatedAt || new Date().toISOString(),
+      }
       write(NOTES_KEY, [...list, note])
       return note
     },
-    async updateNote(id, title, content) {
+    async updateNote(id, input) {
       await ensure()
-      const list = read<NoteItem[]>(NOTES_KEY, [])
+      const list = read<NoteItem[]>(NOTES_KEY, []).map(normalizeNote)
       const index = list.findIndex((item) => Number(item.id) === Number(id))
       if (index < 0) return
       const next = list.slice()
-      next[index] = { ...next[index], title, content, updatedAt: new Date().toISOString() }
+      const columns = normalizeNoteColumns(input.columns)
+      next[index] = {
+        ...next[index],
+        type: input.type === 'project' ? 'project' : 'text',
+        title: input.title || '',
+        content: input.content || '',
+        columns,
+        rows: normalizeNoteRows(input.rows, columns.length),
+        updatedAt: new Date().toISOString(),
+      }
       write(NOTES_KEY, next)
     },
     async deleteNote(id) {
@@ -660,10 +865,10 @@ const createStorageDriver = (): Driver => {
           items: (item.items || []).map((row) => ({ ...row })),
         })),
       )
-      write(METER_TEMPLATE_KEY, normalizeRooms(data.meterTemplate))
+      write(METER_TEMPLATE_KEY, normalizeMeterTemplate(data.meterTemplate))
       write(
         NOTES_KEY,
-        (data.notes || []).map((item) => ({ ...item })),
+        (data.notes || []).map((item) => normalizeNote(item)),
       )
       write(SEED_KEY, 1)
       write(MIGRATE_KEY, 1)
@@ -758,14 +963,15 @@ export const deleteMeterRecord = async (id: number) => (await getDriver()).delet
 
 export const getMeterTemplate = async () => (await getDriver()).getMeterTemplate()
 
-export const saveMeterTemplate = async (rooms: string[]) => (await getDriver()).saveMeterTemplate(rooms)
+export const saveMeterTemplate = async (items: MeterTemplateItem[]) =>
+  (await getDriver()).saveMeterTemplate(items)
 
 export const getNotes = async () => (await getDriver()).listNotes()
 
-export const addNote = async (title: string, content: string) => (await getDriver()).addNote(title, content)
+export const addNote = async (input: NoteInput) => (await getDriver()).addNote(input)
 
-export const updateNote = async (id: number, title: string, content: string) =>
-  (await getDriver()).updateNote(id, title, content)
+export const updateNote = async (id: number, input: NoteInput) =>
+  (await getDriver()).updateNote(id, input)
 
 export const deleteNote = async (id: number) => (await getDriver()).deleteNote(id)
 
@@ -899,14 +1105,20 @@ const parseNotes = (raw: any): NoteItem[] =>
   (Array.isArray(raw) ? raw : [])
     .filter(
       (note: any) =>
-        note && typeof note === 'object' && (typeof note.title === 'string' || typeof note.content === 'string'),
+        note &&
+        typeof note === 'object' &&
+        (typeof note.title === 'string' ||
+          typeof note.content === 'string' ||
+          Array.isArray(note.columns) ||
+          Array.isArray(note.rows) ||
+          Array.isArray(note.fields)),
     )
-    .map((note: any, index: number) => ({
-      id: Number.isFinite(Number(note.id)) && Number(note.id) > 0 ? Number(note.id) : index + 1,
-      title: String(note.title || ''),
-      content: String(note.content || ''),
-      updatedAt: String(note.updatedAt || ''),
-    }))
+    .map((note: any, index: number) =>
+      normalizeNote({
+        ...note,
+        id: Number.isFinite(Number(note.id)) && Number(note.id) > 0 ? Number(note.id) : index + 1,
+      }),
+    )
 
 /** 从备份文本恢复数据，会覆盖当前全部数据；仅含抄表数据的备份则做合并导入 */
 export const importBackup = async (text: string) => {
@@ -919,7 +1131,7 @@ export const importBackup = async (text: string) => {
   if (!data) throw new Error('INVALID_BACKUP')
 
   const meters = parseMeterRecords(data.meters)
-  const meterTemplate = normalizeRooms(data.meterTemplate)
+  const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
   const notes = parseNotes(data.notes)
 
   const options: CheckOption[] = (Array.isArray(data.options) ? data.options : [])
@@ -944,15 +1156,26 @@ export const importBackup = async (text: string) => {
       existingMonths.add(month)
     }
     if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)
-    // 仅笔记备份：按标题+内容去重后追加，保留原更新时间
+    // 仅笔记备份：按类型+标题+内容+表格去重后追加，保留原更新时间
     if (notes.length) {
       const existingNotes = await db.listNotes()
-      const seen = new Set(existingNotes.map((note) => `${note.title}\n${note.content}`))
+      const noteKey = (note: NoteItem) =>
+        `${note.type}|${note.title}|${note.content}|${JSON.stringify(note.columns)}|${JSON.stringify(note.rows)}`
+      const seen = new Set(existingNotes.map(noteKey))
       for (const note of notes) {
-        const key = `${note.title}\n${note.content}`
+        const key = noteKey(note)
         if (seen.has(key)) continue
         seen.add(key)
-        await db.addNote(note.title, note.content, note.updatedAt || undefined)
+        await db.addNote(
+          {
+            type: note.type,
+            title: note.title,
+            content: note.content,
+            columns: note.columns,
+            rows: note.rows,
+          },
+          note.updatedAt || undefined,
+        )
       }
     }
     return

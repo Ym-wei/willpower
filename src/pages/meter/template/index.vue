@@ -6,14 +6,29 @@
       <view class="nav__space" />
     </view>
 
-    <view class="tip">新增抄表时会按以下房间列表生成输入项。</view>
+    <view class="tip">新增抄表时会按以下房间列表生成输入项，单价用于计算电费（元/度）。</view>
 
     <view class="card">
-      <view v-if="rooms.length" class="room-list">
-        <view v-for="(room, index) in rooms" :key="room" class="room-row">
-          <text class="room-row__index">{{ index + 1 }}</text>
-          <text class="room-row__name">{{ room }}</text>
-          <text class="room-row__del" @click="removeRoom(index)">×</text>
+      <view v-if="items.length" class="room-list">
+        <view class="room-row room-row--head">
+          <text class="room-row__index room-row__col-index">#</text>
+          <text class="room-row__col-name">房间号</text>
+          <text class="room-row__col-price">单价(元/度)</text>
+          <text class="room-row__col-del" />
+        </view>
+        <view v-for="(item, index) in items" :key="item.room" class="room-row">
+          <text class="room-row__index room-row__col-index">{{ index + 1 }}</text>
+          <text class="room-row__name room-row__col-name">{{ item.room }}</text>
+          <view class="room-row__price room-row__col-price">
+            <input
+              class="room-row__price-input"
+              type="digit"
+              :value="item.price || ''"
+              placeholder="0"
+              @input="(e: any) => onPriceInput(index, e)"
+            />
+          </view>
+          <text class="room-row__del room-row__col-del" @click="removeRoom(index)">×</text>
         </view>
       </view>
       <view v-else class="empty">还没有房间，请在下方添加</view>
@@ -21,9 +36,15 @@
       <view class="add-row">
         <input
           v-model="newRoom"
-          class="add-row__input"
+          class="add-row__input add-row__input--room"
           type="number"
-          placeholder="输入房间号，如 701"
+          placeholder="房间号，如 701"
+        />
+        <input
+          v-model="newPrice"
+          class="add-row__input add-row__input--price"
+          type="digit"
+          placeholder="单价"
         />
         <view class="add-row__btn" @click="addRoom">添加</view>
       </view>
@@ -39,21 +60,33 @@
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
-import { getMeterTemplate, saveMeterTemplate } from '@/shared/db'
+import { getMeterTemplate, saveMeterTemplate, type MeterTemplateItem } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
-const rooms = ref<string[]>([])
+const items = ref<MeterTemplateItem[]>([])
 const newRoom = ref('')
+const newPrice = ref('')
 let loaded = false
 
 onShow(async () => {
   if (loaded) return
   loaded = true
-  rooms.value = await getMeterTemplate()
+  items.value = await getMeterTemplate()
 })
 
 const goBack = () => {
   uni.navigateBack()
+}
+
+const parsePrice = (raw: string) => {
+  const value = Number(String(raw ?? '').trim())
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
+const onPriceInput = (index: number, event: any) => {
+  const raw = String(event?.detail?.value ?? '')
+  if (!items.value[index]) return
+  items.value[index].price = parsePrice(raw)
 }
 
 const addRoom = () => {
@@ -62,25 +95,31 @@ const addRoom = () => {
     uni.showToast({ title: '请输入房间号', icon: 'none' })
     return
   }
-  if (rooms.value.includes(room)) {
+  if (items.value.some((item) => item.room === room)) {
     uni.showToast({ title: '房间已存在', icon: 'none' })
     return
   }
-  rooms.value.push(room)
+  const rawPrice = String(newPrice.value || '').trim()
+  if (rawPrice && !Number.isFinite(Number(rawPrice))) {
+    uni.showToast({ title: '单价格式不正确', icon: 'none' })
+    return
+  }
+  items.value.push({ room, price: parsePrice(rawPrice) })
   newRoom.value = ''
+  newPrice.value = ''
 }
 
 const removeRoom = (index: number) => {
-  rooms.value.splice(index, 1)
+  items.value.splice(index, 1)
 }
 
 const onSave = async () => {
-  if (!rooms.value.length) {
+  if (!items.value.length) {
     uni.showToast({ title: '请至少保留一个房间', icon: 'none' })
     return
   }
   try {
-    await saveMeterTemplate(rooms.value)
+    await saveMeterTemplate(items.value)
     uni.showToast({ title: '模板已保存', icon: 'success' })
     setTimeout(() => {
       uni.navigateBack()
@@ -152,17 +191,54 @@ const onSave = async () => {
   padding: 22rpx 0;
   border-bottom: 1rpx solid #f5f6f8;
 
-  &__index {
+  &--head {
+    padding: 18rpx 0;
+    font-size: 22rpx;
+    color: #9aa0a6;
+    border-bottom: 1rpx solid #eef0f3;
+  }
+
+  &__col-index {
     width: 56rpx;
+    flex-shrink: 0;
+  }
+
+  &__col-name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__col-price {
+    width: 200rpx;
+    flex-shrink: 0;
+  }
+
+  &__col-del {
+    width: 56rpx;
+    flex-shrink: 0;
+  }
+
+  &__index {
     font-size: 22rpx;
     color: #c0c4cc;
   }
 
   &__name {
-    flex: 1;
     font-size: 28rpx;
     font-weight: 600;
     color: #1f2329;
+  }
+
+  &__price-input {
+    width: 100%;
+    height: 60rpx;
+    padding: 0 14rpx;
+    background: #f7f8fa;
+    border-radius: 10rpx;
+    font-size: 26rpx;
+    color: #1f2329;
+    text-align: right;
+    box-sizing: border-box;
   }
 
   &__del {

@@ -3,7 +3,6 @@ import { deepMerge, getStore, getUUID, removeStore, routePush, setStore, toast, 
 // @ts-ignore
 import jsonBig from 'json-bigint'
 import { consoleHttpInfo, getApiPrefix, getOriginUrl } from '@/shared/api/config'
-import { hasWhitelist } from '@/shared/constant/401_whitelist'
 
 const stringBig = jsonBig({ storeAsString: true })
 const appUrl = getOriginUrl()
@@ -152,8 +151,7 @@ const request = (options: any = {}, isUploadFile?: boolean, retried = false) => 
   config.header = {
     ...config.header,
     uuid: getRequestUuid(),
-    // 登录/刷新接口不携带 token，避免旧 token 失效导致登录被拦截
-    ...(accessToken && !hasWhitelist(config.url) ? { accessToken } : {}),
+    accessToken,
   }
 
   // 本地开发经 vite 代理转发需要 /api 前缀；生产环境直连后端，不需要前缀
@@ -188,11 +186,6 @@ const request = (options: any = {}, isUploadFile?: boolean, retried = false) => 
       // 登录态失效：HTTP 401/403 或业务码 401/403/20004
       const authFailed = [401, 403].includes(statusCode) || [401, 403, 20004].includes(code)
       if (authFailed) {
-        // 白名单（登录等）直接返回，不刷新也不跳转
-        if (hasWhitelist(config.url)) {
-          reject(data || response)
-          return
-        }
         // 首次失效：静默刷新 token 后重放原请求
         if (!retried) {
           refreshAccessToken().then((refreshed) => {
