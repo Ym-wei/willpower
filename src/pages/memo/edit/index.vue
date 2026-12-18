@@ -291,24 +291,10 @@ const today = (() => {
 
 const statusBarHeight = getStatusBarHeight()
 
-/** 真正锁定屏幕方向：App 端调用 plus.screen，H5 端浏览器不支持（仅做样式铺满） */
-const applyOrientation = (landscape: boolean) => {
-  // #ifdef APP-PLUS
-  try {
-    const plusAny = (globalThis as any).plus
-    plusAny?.screen?.lockOrientation?.(landscape ? 'landscape-primary' : 'portrait-primary')
-  } catch (e) {
-    // 忽略不支持方向锁定的环境
-  }
-  // #endif
-}
-
-/** 放大/缩小：仅项目笔记，通过表格左上角 # 按钮手动切换——放大即真正横屏铺满全屏（非重力感应） */
+/** 表格横屏/竖屏切换：仅项目笔记，通过表格左上角 # 按钮手动切换（CSS 旋转模拟，不依赖系统屏幕方向） */
 const isLandscape = ref(false)
 const toggleLandscape = () => {
-  const next = !isLandscape.value
-  isLandscape.value = next
-  applyOrientation(next)
+  isLandscape.value = !isLandscape.value
 }
 
 const noteId = ref(0)
@@ -668,16 +654,8 @@ const flushSave = () => {
     if (ready) void doSave()
   }
 }
-/** 离开页面时恢复竖屏，避免影响其他页面 */
-const leavePage = () => {
-  flushSave()
-  if (isLandscape.value) {
-    isLandscape.value = false
-    applyOrientation(false)
-  }
-}
-onHide(() => leavePage())
-onUnload(() => leavePage())
+onHide(() => flushSave())
+onUnload(() => flushSave())
 
 const onDelete = () => {
   if (!isEdit.value) return
@@ -1419,12 +1397,8 @@ const onDelete = () => {
   }
 }
 
-/* ===== 项目笔记横屏沉浸模式：只保留表格，铺满整屏，可纵向滚动 ===== */
+/* ===== 项目笔记横屏（CSS 旋转模拟，不调用系统方向）：表格旋转 90° 铺满全屏 ===== */
 .page--table-full {
-  height: 100vh;
-  padding: 0;
-  overflow: hidden;
-
   // 隐藏导航、标题/正文、区块头、次要字段切换、提示、删除栏
   .nav,
   .editor,
@@ -1435,22 +1409,25 @@ const onDelete = () => {
     display: none;
   }
 
-  .records {
-    height: 100vh;
-    padding: 0;
-  }
-
-  // 表格铺满整屏：表头吸顶，纵向滚动看所有行
+  // 表格容器：宽高互换 + 居中 + 旋转 90°，以横屏姿态铺满可见视口
   .table-wrap {
-    width: 100%;
-    height: 100vh;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    z-index: 100;
+    background: $color-bg;
     border-radius: 0;
     box-shadow: none;
   }
 
+  // 旋转坐标系内纵向滚动查看所有行
   .table-scroll {
     width: 100%;
-    height: 100vh;
+    height: 100%;
   }
 
   .table {
