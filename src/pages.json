@@ -111,6 +111,13 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "主题配色"
       }
+    },
+    {
+      "path": "pages/settings/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "设置"
+      }
     }
   ],
   "globalStyle": {

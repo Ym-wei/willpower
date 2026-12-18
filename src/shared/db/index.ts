@@ -19,15 +19,27 @@ export interface DayMark {
   note: string
 }
 
-/** 抄表模板项：房间号 + 该房间电费单价（元/度），单价不填为 0 */
+/** 抄表模板项：房间号 + 电费单价（元/度）+ 固定费用（房租/水费/垃圾费/楼梯灯费，不填为 0） */
 export interface MeterTemplateItem {
   room: string
+  /** 房租 */
+  rent: number
+  /** 电费单价（元/度） */
   price: number
+  /** 水费 */
+  water: number
+  /** 垃圾费 */
+  garbage: number
+  /** 楼梯灯费 */
+  stairLight: number
 }
 
 export interface MeterItem {
   room: string
+  /** 电表读数 */
   value: number
+  /** 水表读数（本次未抄水表时缺省） */
+  water?: number
 }
 
 export interface MeterRecord {
@@ -70,10 +82,17 @@ export const DEFAULT_METER_ROOMS = ['301', '302', '303', '401', '402', '403', '5
 export const DEFAULT_METER_TEMPLATE: MeterTemplateItem[] = DEFAULT_METER_ROOMS.map((room) => ({
   room,
   price: 0,
+  rent: 0,
+  garbage: 0,
+  water: 0,
+  stairLight: 0,
 }))
 
 export interface BackupData {
+  /** 备份结构版本 */
   version: number
+  /** 同步数据版本号：每次导出递增，用于判断云端备份是否比本地更新 */
+  dataVersion: number
   exportedAt: string
   options: CheckOption[]
   records: RawRecord[]
@@ -143,7 +162,16 @@ const parseMeterItems = (raw: string): MeterItem[] => {
     if (!Array.isArray(list)) return []
     return list
       .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
-      .map((item: any) => ({ room: String(item.room), value: Number(item.value) }))
+      .map((item: any) => {
+        const water = Number(item.water)
+        const hasWater =
+          item.water !== undefined && item.water !== null && String(item.water) !== '' && Number.isFinite(water)
+        return {
+          room: String(item.room),
+          value: Number(item.value),
+          ...(hasWater ? { water } : {}),
+        }
+      })
   } catch (e) {
     return []
   }
@@ -174,12 +202,19 @@ const normalizeMeterTemplate = (raw: any): MeterTemplateItem[] => {
     if (entry && typeof entry === 'object') {
       const room = String(entry.room ?? '').trim()
       if (!room || result.some((item) => item.room === room)) return
-      result.push({ room, price: normalizePrice(entry.price) })
+      result.push({
+        room,
+        price: normalizePrice(entry.price),
+        rent: normalizePrice(entry.rent),
+        garbage: normalizePrice(entry.garbage),
+        water: normalizePrice(entry.water),
+        stairLight: normalizePrice(entry.stairLight),
+      })
       return
     }
     const room = String(entry ?? '').trim()
     if (!room || result.some((item) => item.room === room)) return
-    result.push({ room, price: 0 })
+    result.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0 })
   })
   return result
 }
@@ -518,7 +553,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
       )
       if (latest.length) {
         const rooms = normalizeRooms(parseMeterItems(latest[0].items).map((item) => item.room))
-        if (rooms.length) return rooms.map((room) => ({ room, price: 0 }))
+        if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0 }))
       }
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
@@ -799,7 +834,7 @@ const createStorageDriver = (): Driver => {
         .slice()
         .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))[0]
       const rooms = normalizeRooms((latest?.items || []).map((item) => item.room))
-      if (rooms.length) return rooms.map((room) => ({ room, price: 0 }))
+      if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0 }))
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
     async saveMeterTemplate(items) {
@@ -1070,6 +1105,31 @@ export const getDaysSinceOption = async (optionName: string): Promise<number | n
   return Math.max(0, diffDays(dates[dates.length - 1], getToday()))
 }
 
+const BACKUP_DATA_VERSION_KEY = 'wp_backup_data_version'
+const SYNCED_DATA_VERSION_KEY = 'wp_synced_data_version'
+
+const readNumberStorage = (key: string): number => {
+  try {
+    const value = Number(uni.getStorageSync(key))
+    return Number.isFinite(value) ? value : 0
+  } catch (e) {
+    return 0
+  }
+}
+
+const writeNumberStorage = (key: string, value: number) => {
+  try {
+    uni.setStorageSync(key, value)
+  } catch (e) {
+    // 忽略
+  }
+}
+
+/** 已同步到本地的云端数据版本号 */
+export const getSyncedDataVersion = (): number => readNumberStorage(SYNCED_DATA_VERSION_KEY)
+
+export const setSyncedDataVersion = (version: number) => writeNumberStorage(SYNCED_DATA_VERSION_KEY, version)
+
 /** 导出全部数据，用于换机备份 */
 export const exportBackup = async (): Promise<BackupData> => {
   const db = await getDriver()
@@ -1081,8 +1141,11 @@ export const exportBackup = async (): Promise<BackupData> => {
     db.getMeterTemplate(),
     db.listNotes(),
   ])
+  const dataVersion = readNumberStorage(BACKUP_DATA_VERSION_KEY) + 1
+  writeNumberStorage(BACKUP_DATA_VERSION_KEY, dataVersion)
   return {
-    version: 1,
+    version: 2,
+    dataVersion,
     exportedAt: new Date().toISOString(),
     options,
     records,
@@ -1102,7 +1165,16 @@ const parseMeterRecords = (raw: any): MeterRecord[] =>
       date: String(record.date),
       items: record.items
         .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
-        .map((item: any) => ({ room: String(item.room), value: Number(item.value) })),
+        .map((item: any) => {
+          const water = Number(item.water)
+          const hasWater =
+            item.water !== undefined && item.water !== null && String(item.water) !== '' && Number.isFinite(water)
+          return {
+            room: String(item.room),
+            value: Number(item.value),
+            ...(hasWater ? { water } : {}),
+          }
+        }),
     }))
     .filter((record: MeterRecord) => record.items.length > 0)
 

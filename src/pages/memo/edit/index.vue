@@ -1,8 +1,8 @@
 <template>
   <view
     class="page"
-    :class="{ 'page--landscape': isLandscape }"
-    :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]"
+    :class="{ 'page--landscape': isLandscape, 'page--table-full': isLandscape && isProject }"
+    :style="[{ paddingTop: (isLandscape ? 0 : statusBarHeight) + 'px' }, themeVarsRef]"
   >
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
@@ -13,16 +13,16 @@
     <!-- 标题（文本笔记附带正文） -->
     <view class="editor">
       <input
-        class="editor__title"
         v-model="title"
+        class="editor__title"
         :placeholder="isProject ? '项目标题（选填）' : '标题'"
         placeholder-class="editor__placeholder"
         maxlength="50"
       />
       <template v-if="!isProject">
         <textarea
-          class="editor__content"
           v-model="content"
+          class="editor__content"
           placeholder="记录内容…一行一条，例如：&#10;2026.9.10 换芯 422"
           placeholder-class="editor__placeholder"
           :maxlength="-1"
@@ -44,11 +44,19 @@
       </view>
 
       <view v-if="rows.length" class="table-wrap">
-        <scroll-view class="table-scroll" scroll-x enable-flex>
+        <scroll-view class="table-scroll" :scroll-x="!isLandscape" :scroll-y="isLandscape" enable-flex>
           <view class="table">
             <!-- 表头：序号列固定 -->
             <view class="table__row table__row--head">
-              <view class="table__cell table__cell--index table__cell--head">#</view>
+              <view
+                class="table__cell table__cell--index table__cell--head table__orient-btn"
+                @click="toggleLandscape"
+              >
+                <text
+                  class="iconfont table__orient-icon"
+                  :class="isLandscape ? 'icon-tuichuquanping' : 'icon-quanping'"
+                />
+              </view>
               <view
                 v-for="item in visibleColumns"
                 :key="item.ci"
@@ -61,12 +69,7 @@
               <view class="table__cell table__cell--op table__cell--head"></view>
             </view>
             <!-- 数据行：倒序展示（最新在前），保留原始索引供编辑/删除 -->
-            <view
-              v-for="entry in displayRows"
-              :key="entry.ri"
-              class="table__row"
-              @click="openEditRecord(entry.ri)"
-            >
+            <view v-for="entry in displayRows" :key="entry.ri" class="table__row" @click="openEditRecord(entry.ri)">
               <view class="table__cell table__cell--index">{{ entry.ri + 1 }}</view>
               <view
                 v-for="item in visibleColumns"
@@ -102,22 +105,16 @@
     </view>
 
     <view v-if="isEdit" class="footer-bar">
-      <common-btn
-        type="danger"
-        plain
-        full
-        :height="isLandscape ? '72rpx' : '88rpx'"
-        @click="onDelete"
-      >
+      <common-btn type="danger" plain full :height="isLandscape ? '72rpx' : '88rpx'" @click="onDelete">
         删除笔记
       </common-btn>
     </view>
 
-    <!-- 添加记录悬浮按钮 -->
+    <!-- 添加记录悬浮按钮（横屏沉浸看表时隐藏） -->
     <common-fab
-      v-if="isProject"
+      v-if="isProject && !isLandscape"
       fixed
-      :fixed-bottom="isLandscape ? '130rpx' : '220rpx'"
+      :fixed-bottom="'276rpx'"
       fixed-right="40rpx"
       @click="openAddRecord"
     />
@@ -137,8 +134,8 @@
           <view class="field-card__top">
             <view class="field-card__index">{{ ci + 1 }}</view>
             <input
-              class="field-card__name"
               v-model="col.name"
+              class="field-card__name"
               placeholder="输入字段名"
               placeholder-class="editor__placeholder"
               maxlength="10"
@@ -159,24 +156,17 @@
           </view>
 
           <view class="field-card__secondary" @click="toggleFieldSecondary(ci)">
-            <view
-              class="field-card__switch"
-              :class="{ 'field-card__switch--on': col.secondary }"
-            >
+            <view class="field-card__switch" :class="{ 'field-card__switch--on': col.secondary }">
               <view class="field-card__switch-dot" />
             </view>
             <text class="field-card__secondary-text">次要字段（表格默认收起）</text>
           </view>
 
           <view v-if="col.type === 'radio'" class="field-card__options">
-            <view
-              v-for="(option, oi) in col.options"
-              :key="oi"
-              class="field-card__option"
-            >
+            <view v-for="(option, oi) in col.options" :key="oi" class="field-card__option">
               <input
-                class="field-card__option-input"
                 v-model="col.options[oi]"
+                class="field-card__option-input"
                 placeholder="输入选项内容"
                 placeholder-class="editor__placeholder"
                 maxlength="12"
@@ -215,8 +205,8 @@
           <!-- 文本 -->
           <input
             v-if="col.type === 'text'"
-            class="record-form__input"
             v-model="draft[ci]"
+            class="record-form__input"
             :placeholder="`请输入${col.name}`"
             placeholder-class="editor__placeholder"
             maxlength="50"
@@ -224,19 +214,14 @@
 
           <!-- 日期 -->
           <view v-else-if="col.type === 'date'" class="record-form__date">
-            <picker
-              class="record-form__picker"
-              mode="date"
-              :value="draft[ci] || today"
-              @change="onDateChange(ci, $event)"
+            <view
+              class="record-form__picker-box"
+              :class="{ 'record-form__picker-box--empty': !draft[ci] }"
+              @click="openDatePicker(ci)"
             >
-              <view
-                class="record-form__picker-box"
-                :class="{ 'record-form__picker-box--empty': !draft[ci] }"
-              >
-                {{ draft[ci] || '选择日期' }}
-              </view>
-            </picker>
+              <text class="record-form__picker-value">{{ draft[ci] || '选择日期' }}</text>
+              <text class="record-form__picker-icon iconfont icon-riqi" />
+            </view>
             <view v-if="draft[ci]" class="record-form__clear" @click="clearDraft(ci)">×</view>
           </view>
 
@@ -255,13 +240,16 @@
         </view>
       </view>
     </common-popup>
+
+    <!-- 日期选择弹层 -->
+    <common-date-picker ref="datePickerRef" @confirm="onDateConfirm" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
 import { computed, ref, watch } from 'vue'
-import { onLoad, onHide, onUnload, onResize, onShow } from '@dcloudio/uni-app'
+import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
 import {
   addNote,
@@ -303,19 +291,25 @@ const today = (() => {
 
 const statusBarHeight = getStatusBarHeight()
 
-/** 横竖屏：宽 > 高 视为横屏，表格切换为铺满布局 */
-const isLandscape = ref(false)
-const syncOrientation = (width?: number, height?: number) => {
-  let w = width
-  let h = height
-  if (w === undefined || h === undefined) {
-    const info = uni.getWindowInfo ? uni.getWindowInfo() : uni.getSystemInfoSync()
-    w = info.windowWidth
-    h = info.windowHeight
+/** 真正锁定屏幕方向：App 端调用 plus.screen，H5 端浏览器不支持（仅做样式铺满） */
+const applyOrientation = (landscape: boolean) => {
+  // #ifdef APP-PLUS
+  try {
+    const plusAny = (globalThis as any).plus
+    plusAny?.screen?.lockOrientation?.(landscape ? 'landscape-primary' : 'portrait-primary')
+  } catch (e) {
+    // 忽略不支持方向锁定的环境
   }
-  isLandscape.value = w > h
+  // #endif
 }
-syncOrientation()
+
+/** 放大/缩小：仅项目笔记，通过表格左上角 # 按钮手动切换——放大即真正横屏铺满全屏（非重力感应） */
+const isLandscape = ref(false)
+const toggleLandscape = () => {
+  const next = !isLandscape.value
+  isLandscape.value = next
+  applyOrientation(next)
+}
 
 const noteId = ref(0)
 const type = ref<NoteType>('text')
@@ -347,14 +341,10 @@ const hasSecondary = computed(() => columns.value.some((col) => col.secondary))
 const secondaryCount = computed(() => columns.value.filter((col) => col.secondary).length)
 /** 当前显示的列（携带原始列位，便于取 row[ci]） */
 const visibleColumns = computed(() =>
-  columns.value
-    .map((col, ci) => ({ col, ci }))
-    .filter((item) => !item.col.secondary || showSecondary.value),
+  columns.value.map((col, ci) => ({ col, ci })).filter(item => !item.col.secondary || showSecondary.value)
 )
 /** 展示用倒序行：最新添加的记录排最前；保留原始索引 ri 供编辑/删除，不改底层 rows 顺序 */
-const displayRows = computed(() =>
-  rows.value.map((row, ri) => ({ row, ri })).reverse(),
-)
+const displayRows = computed(() => rows.value.map((row, ri) => ({ row, ri })).reverse())
 /** 列宽按字段类型分配：日期/单选窄，文本宽 */
 const colWidth = (col: FieldDraft) => {
   // 横屏：不设固定宽度，交给 CSS flex 均分铺满整屏
@@ -366,12 +356,10 @@ const colWidth = (col: FieldDraft) => {
 /** 内容超过 20 字符才换行完整显示，否则保持单行不省略 */
 const shouldWrap = (value: unknown) => String(value ?? '').length > 20
 const popupHeight = computed(() => {
-  const count = Math.max(1, columns.value.length)
-  return `${Math.min(74, 26 + count * 15)}vh`
+  return `90vh`
 })
 const fieldPopupHeight = computed(() => {
-  const count = Math.max(2, fieldDraft.value.length)
-  return `${Math.min(80, 32 + count * 17)}vh`
+  return `85vh`
 })
 
 /** 深拷贝字段（保留 origin，选项独立） */
@@ -421,21 +409,12 @@ onLoad(async (query: any) => {
             type: col.type || 'text',
             options: (col.options || []).slice(),
             secondary: col.secondary === true,
-          })),
+          }))
         )
       : cloneFields(DEFAULT_PROJECT_FIELDS)
     rows.value = note.rows.map((row) => syncRowWidth(row.map((cell) => String(cell ?? ''))))
   }
   markReady()
-})
-
-// 窗口尺寸变化（App/小程序/H5 旋转）时同步横竖屏
-onResize((res: any) => {
-  syncOrientation(res?.size?.windowWidth, res?.size?.windowHeight)
-})
-// 从后台切回时设备方向可能已改变，重新同步一次
-onShow(() => {
-  syncOrientation()
 })
 
 const goBack = () => {
@@ -567,8 +546,19 @@ const openEditRecord = (ri: number) => {
   recordPopupRef.value?.open()
 }
 
-const onDateChange = (ci: number, event: any) => {
-  draft.value[ci] = String(event?.detail?.value || '')
+const datePickerRef = ref<any>(null)
+/** 当前正在选择日期的字段下标 */
+const dateTarget = ref(-1)
+
+const openDatePicker = (ci: number) => {
+  dateTarget.value = ci
+  datePickerRef.value?.open(draft.value[ci] || today)
+}
+
+const onDateConfirm = (value: string) => {
+  const ci = dateTarget.value
+  if (ci > -1 && ci < draft.value.length) draft.value[ci] = value
+  dateTarget.value = -1
 }
 
 const clearDraft = (ci: number) => {
@@ -678,8 +668,16 @@ const flushSave = () => {
     if (ready) void doSave()
   }
 }
-onHide(() => flushSave())
-onUnload(() => flushSave())
+/** 离开页面时恢复竖屏，避免影响其他页面 */
+const leavePage = () => {
+  flushSave()
+  if (isLandscape.value) {
+    isLandscape.value = false
+    applyOrientation(false)
+  }
+}
+onHide(() => leavePage())
+onUnload(() => leavePage())
 
 const onDelete = () => {
   if (!isEdit.value) return
@@ -967,6 +965,24 @@ const onDelete = () => {
     font-size: 32rpx;
     color: $text-muted;
   }
+
+  // 放大/缩小按钮：表头左上角 # 单元格（仅项目笔记）
+  &__orient-btn {
+    padding: 0;
+
+    &.table__cell--head.table__cell--index {
+      color: $theme-color;
+    }
+
+    &:active {
+      background: rgba(var(--theme-color-rgb), 0.14);
+    }
+  }
+
+  &__orient-icon {
+    font-size: 34rpx;
+    line-height: 1;
+  }
 }
 
 // 右侧渐隐，提示可横向滑动
@@ -977,7 +993,11 @@ const onDelete = () => {
   bottom: 0;
   width: 40rpx;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(var(--color-surface-rgb, 255, 255, 255), 0), rgba(var(--color-surface-rgb, 255, 255, 255), 0.95));
+  background: linear-gradient(
+    90deg,
+    rgba(var(--color-surface-rgb, 255, 255, 255), 0),
+    rgba(var(--color-surface-rgb, 255, 255, 255), 0.95)
+  );
 }
 
 .secondary-toggle {
@@ -1233,24 +1253,40 @@ const onDelete = () => {
     gap: 10rpx;
   }
 
-  &__picker {
+  &__picker-box {
     flex: 1;
     min-width: 0;
-  }
-
-  &__picker-box {
     height: 76rpx;
-    line-height: 76rpx;
     padding: 0 22rpx;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12rpx;
     background: $color-bg;
     border-radius: 14rpx;
-    font-size: 28rpx;
-    color: $text-title;
     box-sizing: border-box;
 
     &--empty {
-      color: $text-weak;
+      .record-form__picker-value {
+        color: $text-weak;
+      }
     }
+  }
+
+  &__picker-value {
+    flex: 1;
+    min-width: 0;
+    font-size: 28rpx;
+    color: $text-title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__picker-icon {
+    flex-shrink: 0;
+    font-size: 30rpx;
+    color: $text-muted;
   }
 
   &__clear {
@@ -1380,6 +1416,78 @@ const onDelete = () => {
   .delete-btn {
     height: 72rpx;
     line-height: 70rpx;
+  }
+}
+
+/* ===== 项目笔记横屏沉浸模式：只保留表格，铺满整屏，可纵向滚动 ===== */
+.page--table-full {
+  height: 100vh;
+  padding: 0;
+  overflow: hidden;
+
+  // 隐藏导航、标题/正文、区块头、次要字段切换、提示、删除栏
+  .nav,
+  .editor,
+  .section-head,
+  .secondary-toggle,
+  .records__hint,
+  .footer-bar {
+    display: none;
+  }
+
+  .records {
+    height: 100vh;
+    padding: 0;
+  }
+
+  // 表格铺满整屏：表头吸顶，纵向滚动看所有行
+  .table-wrap {
+    width: 100%;
+    height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .table-scroll {
+    width: 100%;
+    height: 100vh;
+  }
+
+  .table {
+    display: flex;
+    width: 100%;
+    min-width: 100%;
+  }
+
+  .table__row {
+    width: 100%;
+  }
+
+  // 表头吸顶：滚动时仍能看到列名与左上角切换按钮
+  .table__row--head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+
+  // 各列平分剩余宽度；序号列/操作列固定
+  .table__cell {
+    flex: 1 1 0;
+    min-width: 96rpx;
+
+    &--index,
+    &--op {
+      flex: 0 0 72rpx;
+    }
+
+    &--index {
+      position: static;
+      box-shadow: none;
+    }
+  }
+
+  .table-fade {
+    display: none;
   }
 }
 </style>

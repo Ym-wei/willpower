@@ -93,10 +93,6 @@ export const checkAppUpdate = () => {
       }
       if (res.statusCode !== 200 || body?.code !== 200 || !body?.data) return
       const info: VersionInfo = body.data
-      if (info.versionName && info.versionName !== localVersionName) {
-        if (!isIos()) installApk(info)
-        return
-      }
       handleWgt(info)
     },
     fail: (e) => {

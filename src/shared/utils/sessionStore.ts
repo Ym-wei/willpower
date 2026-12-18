@@ -86,3 +86,59 @@ export const clearAllStore = (clearAll = false) => {
     console.error('clearAllStore error:', e)
   }
 }
+
+/* ---------------- 会话级存储（仅当前会话有效，关闭应用自动清除） ---------------- */
+
+const memorySession: Record<string, any> = {}
+
+const getSessionStorage = (): Storage | null => {
+  try {
+    const session = (globalThis as any).sessionStorage
+    return session || null
+  } catch (e) {
+    return null
+  }
+}
+
+/** 读取会话存储 */
+export const getSessionStore = <T = any>(key: string, fallback: T): T => {
+  try {
+    const session = getSessionStorage()
+    if (session) {
+      const raw = session.getItem(key)
+      if (raw !== null && raw !== undefined) {
+        try {
+          return JSON.parse(raw) as T
+        } catch (e) {
+          return raw as unknown as T
+        }
+      }
+    }
+    if (key in memorySession) return memorySession[key] as T
+    return fallback
+  } catch (e) {
+    return key in memorySession ? (memorySession[key] as T) : fallback
+  }
+}
+
+/** 写入会话存储 */
+export const setSessionStore = (key: string, value: any) => {
+  memorySession[key] = value
+  try {
+    const session = getSessionStorage()
+    if (session) session.setItem(key, JSON.stringify(value))
+  } catch (e) {
+    // 忽略不支持 sessionStorage 的环境
+  }
+}
+
+/** 移除会话存储 */
+export const removeSessionStore = (key: string) => {
+  delete memorySession[key]
+  try {
+    const session = getSessionStorage()
+    if (session) session.removeItem(key)
+  } catch (e) {
+    // 忽略
+  }
+}

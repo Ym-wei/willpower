@@ -24,6 +24,35 @@
       </view>
     </view>
 
+    <!-- 无权限时：直接在页面配置权限口令 -->
+    <view v-if="roleRef === 'none'" class="perm-card">
+      <view class="perm-card__head">
+        <view class="perm-card__icon">
+          <text class="iconfont icon-suo" />
+        </view>
+        <view class="perm-card__meta">
+          <text class="perm-card__title">开启应用权限</text>
+          <text class="perm-card__desc">当前尚未开放功能，请输入权限口令以继续使用</text>
+        </view>
+      </view>
+      <view class="perm-card__field">
+        <input
+          v-model="permCode"
+          class="perm-card__input"
+          placeholder="请输入权限口令"
+          placeholder-class="perm-card__ph"
+          maxlength="16"
+          confirm-type="done"
+          @confirm="onPermConfirm"
+        />
+        <view v-if="permCode" class="perm-card__clear" @click="permCode = ''">
+          <text class="iconfont icon-guanbi" />
+        </view>
+      </view>
+      <text class="perm-card__hint">输入一次后保存在本设备，重启无需重新输入；请向管理员获取。</text>
+      <view class="perm-card__submit" @click="onPermConfirm">确认并进入</view>
+    </view>
+
     <!-- 功能列表：常用功能用列表，非主要功能用九宫格 -->
     <view v-for="group in groups" :key="group.title" class="section">
       <view class="section__head">
@@ -167,6 +196,7 @@ import {
   type CheckOption,
   type DayMark,
 } from '@/shared/db'
+import { roleRef, setAccessByCode } from '@/shared/permission'
 import appJson from '@/manifest.json'
 
 const statusBarHeight = getStatusBarHeight()
@@ -179,6 +209,24 @@ onShow(() => {
     pageActive.value = true
   }, 40)
 })
+
+// ===== 无权限时的口令配置（直接展示在主页） =====
+const permCode = ref('')
+
+const onPermConfirm = () => {
+  if (!permCode.value.trim()) {
+    uni.showToast({ title: '请输入权限口令', icon: 'none' })
+    return
+  }
+  const result = setAccessByCode(permCode.value)
+  if (!result.ok) {
+    uni.showToast({ title: result.message, icon: 'none' })
+    permCode.value = ''
+    return
+  }
+  permCode.value = ''
+  uni.showToast({ title: result.message, icon: 'success' })
+}
 
 const goCheckin = () => {
   uni.navigateTo({ url: '/pages/index/index' })
@@ -202,6 +250,10 @@ const goBackup = () => {
 
 const goTheme = () => {
   uni.navigateTo({ url: '/pages/theme/index' })
+}
+
+const goSettings = () => {
+  uni.navigateTo({ url: '/pages/settings/index' })
 }
 
 // ===== 打卡快捷面板 =====
@@ -347,7 +399,7 @@ const goMemoAdd = () => {
   uni.navigateTo({ url: '/pages/memo/edit/index' })
 }
 
-const groups = [
+const allGroups = [
   {
     title: '常用功能',
     layout: 'list',
@@ -434,16 +486,42 @@ const groups = [
         key: 'theme',
         title: '主题配色',
         desc: '自定义主题色与渐变风格',
-        icon: 'icon-shezhi',
+        icon: 'icon-yanse',
         iconBg: 'var(--theme-accent-soft)',
         iconColor: 'var(--color-accent)',
         action: goTheme,
         plusAction: goTheme,
         showPlus: false,
       },
+      {
+        key: 'settings',
+        title: '设置',
+        desc: '权限口令与功能范围',
+        icon: 'icon-shezhi',
+        iconBg: 'var(--theme-accent-soft)',
+        iconColor: 'var(--color-accent)',
+        action: goSettings,
+        plusAction: goSettings,
+        showPlus: false,
+      },
     ],
   },
 ]
+
+// 受限权限仅保留抄电表相关功能与设置入口
+const METER_ALLOWED_KEYS = ['meter', 'meterStats', 'settings']
+const NONE_ALLOWED_KEYS = ['settings']
+const groups = computed(() => {
+  const role = roleRef.value
+  if (role === 'all') return allGroups
+  const allowed = role === 'meter' ? METER_ALLOWED_KEYS : NONE_ALLOWED_KEYS
+  return allGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item: any) => allowed.includes(item.key)),
+    }))
+    .filter((group) => group.items.length > 0)
+})
 </script>
 
 <style lang="scss" scoped>
@@ -923,6 +1001,124 @@ const groups = [
   font-size: 22rpx;
   color: $text-weak;
   margin-top: 40rpx;
+}
+
+// ===== 无权限时的口令配置卡片（直接展示在主页） =====
+.perm-card {
+  position: relative;
+  z-index: 1;
+  margin: 0 24rpx 24rpx;
+  padding: 32rpx 28rpx 28rpx;
+  border-radius: 24rpx;
+  background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.82);
+  border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.9);
+  box-shadow: 0 12rpx 32rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.12);
+  box-sizing: border-box;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 28rpx;
+  }
+
+  &__icon {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 24rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: $theme-soft;
+    border: 1rpx solid $theme-line;
+    flex-shrink: 0;
+    margin-right: 20rpx;
+
+    .iconfont {
+      font-size: 44rpx;
+      color: $theme-color;
+    }
+  }
+
+  &__meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8rpx;
+  }
+
+  &__title {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__desc {
+    font-size: 22rpx;
+    color: $text-secondary;
+    line-height: 1.5;
+  }
+
+  &__field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 92rpx;
+    padding: 0 24rpx;
+    box-sizing: border-box;
+    background: $color-bg;
+    border: 1rpx solid $color-border;
+    border-radius: 18rpx;
+  }
+
+  &__input {
+    flex: 1;
+    height: 100%;
+    font-size: 30rpx;
+    color: $text-title;
+  }
+
+  &__ph {
+    color: $text-weak;
+  }
+
+  &__clear {
+    width: 44rpx;
+    height: 44rpx;
+    line-height: 44rpx;
+    text-align: center;
+    flex-shrink: 0;
+    margin-left: 10rpx;
+    border-radius: 50%;
+    background: $color-border;
+
+    .iconfont {
+      font-size: 24rpx;
+      color: $text-muted;
+    }
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 18rpx;
+    font-size: 22rpx;
+    color: $text-muted;
+    line-height: 1.6;
+  }
+
+  &__submit {
+    height: 88rpx;
+    line-height: 88rpx;
+    text-align: center;
+    border-radius: 44rpx;
+    background: $theme-gradient;
+    color: #ffffff;
+    font-size: 30rpx;
+    font-weight: 600;
+    margin-top: 24rpx;
+    box-shadow: 0 10rpx 20rpx rgba(var(--theme-color-rgb), 0.2);
+  }
 }
 
 // ===== onShow 一次性入场动画（均不循环） =====

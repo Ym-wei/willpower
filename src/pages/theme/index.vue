@@ -13,6 +13,9 @@
           <text class="preview__label">实时预览</text>
           <text class="preview__sub">切换下方颜色即时生效</text>
         </view>
+        <view class="preview__gradient" :style="{ background: gradientPreview }">
+          <text class="preview__gradient-text">{{ activeGradient ? activeGradient.name : 'Gradient' }}</text>
+        </view>
         <view class="preview__surface">
           <view class="preview__row">
             <view class="preview__btn">主要按钮</view>
@@ -101,45 +104,23 @@
       <view class="card">
         <view class="card__head">
           <text class="card__title">渐变色</text>
-          <text class="card__sub">主要按钮 / 悬浮按钮 / 选中态</text>
+          <text class="card__sub">点击预设切换，不支持自定义</text>
         </view>
-        <view class="gradient-preview" :style="{ background: gradientPreview }">
-          <text class="gradient-preview__text">Gradient</text>
-        </view>
-
-        <view v-for="field in gradientFields" :key="field.key" class="color-field">
-          <view class="color-field__top">
+        <view class="gradients">
+          <view
+            v-for="preset in gradientPresets"
+            :key="preset.name"
+            class="gradient-item"
+            @click="applyGradient(preset)"
+          >
             <view
-              class="color-field__swatch"
-              :class="{ 'color-field__swatch--active': activeKey === field.key }"
-              :style="{ background: draft[field.key] }"
-              @click="toggleActive(field.key)"
-            />
-            <view class="color-field__meta">
-              <view class="color-field__label">
-                <text class="color-field__name">{{ field.label }}</text>
-                <text class="color-field__en">{{ field.en }}</text>
-              </view>
-              <text class="color-field__usage">{{ field.usage }}</text>
+              class="gradient-item__swatch"
+              :class="{ 'gradient-item__swatch--active': activeGradient?.name === preset.name }"
+              :style="{ background: gradientBg(preset) }"
+            >
+              <text v-if="activeGradient?.name === preset.name" class="gradient-item__check">✓</text>
             </view>
-            <input
-              class="color-field__input"
-              :value="draft[field.key]"
-              maxlength="7"
-              placeholder="#000000"
-              placeholder-class="color-field__ph"
-              @click.stop="activeKey = field.key"
-              @input="onHexInput(field.key, $event)"
-            />
-          </view>
-          <view v-if="activeKey === field.key" class="color-field__palette">
-            <view
-              v-for="color in quickColors"
-              :key="color"
-              class="color-field__chip"
-              :style="{ background: color }"
-              @click="pickColor(field.key, color)"
-            />
+            <text class="gradient-item__name">{{ preset.name }}</text>
           </view>
         </view>
       </view>
@@ -163,9 +144,11 @@ import {
   getThemeConfig,
   setThemeConfig,
   THEME_PRESETS,
+  GRADIENT_PRESETS,
   DEFAULT_THEME,
   themeVarsRef,
   type ThemeConfig,
+  type GradientPreset,
 } from '@/shared/theme'
 
 type ColorKey = keyof ThemeConfig
@@ -179,6 +162,7 @@ interface ColorField {
 
 const statusBarHeight = getStatusBarHeight()
 const presets = THEME_PRESETS
+const gradientPresets = GRADIENT_PRESETS
 const quickColors = [
   '#2f8ef2', '#5b7cf5', '#ff9f43', '#ff7a45',
   '#ff5c58', '#1fae7a', '#7c5cff', '#4a5464',
@@ -197,12 +181,7 @@ const baseFields: ColorField[] = [
   { key: 'border', label: '分割线颜色', en: 'Border / Divider', usage: '边框、分割线' },
 ]
 
-const gradientFields: ColorField[] = [
-  { key: 'gradientStart', label: '渐变起点', en: 'Gradient Start', usage: '渐变色起始端' },
-  { key: 'gradientEnd', label: '渐变终点', en: 'Gradient End', usage: '渐变色结束端' },
-]
-
-const allFields = [...baseFields, ...gradientFields]
+const allFields = [...baseFields]
 
 const draft = reactive<ThemeConfig>({ ...DEFAULT_THEME })
 const activePreset = ref('')
@@ -217,6 +196,28 @@ const gradientPreview = computed(() => {
   const end = /^#[0-9a-fA-F]{6}$/.test(draft.gradientEnd) ? draft.gradientEnd : DEFAULT_THEME.gradientEnd
   return `linear-gradient(135deg, ${start} 0%, ${end} 100%)`
 })
+
+/** 当前渐变匹配到的预设（按起止色精确匹配） */
+const activeGradient = computed<GradientPreset | null>(() => {
+  const start = String(draft.gradientStart || '').toLowerCase()
+  const end = String(draft.gradientEnd || '').toLowerCase()
+  return (
+    gradientPresets.find(
+      (preset) => preset.start.toLowerCase() === start && preset.end.toLowerCase() === end,
+    ) || null
+  )
+})
+
+const gradientBg = (preset: GradientPreset) =>
+  `linear-gradient(135deg, ${preset.start} 0%, ${preset.end} 100%)`
+
+const applyGradient = (preset: GradientPreset) => {
+  draft.gradientStart = preset.start
+  draft.gradientEnd = preset.end
+  activePreset.value = ''
+  activeKey.value = ''
+  preview()
+}
 
 const presetBg = (preset: (typeof presets)[number]) => {
   const c = preset.colors
@@ -359,6 +360,22 @@ onUnload(() => {
     color: $text-muted;
   }
 
+  &__gradient {
+    height: 88rpx;
+    border-radius: 18rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16rpx;
+  }
+
+  &__gradient-text {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: 2rpx;
+  }
+
   &__surface {
     padding: 24rpx;
     border-radius: 20rpx;
@@ -453,20 +470,20 @@ onUnload(() => {
 .presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 18rpx;
+  gap: 14rpx;
 }
 
 .preset {
-  width: calc(33.33% - 12rpx);
+  width: calc(25% - 11rpx);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10rpx;
+  gap: 8rpx;
 
   &__swatch {
     width: 100%;
-    height: 70rpx;
-    border-radius: 16rpx;
+    height: 62rpx;
+    border-radius: 14rpx;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -479,15 +496,64 @@ onUnload(() => {
   }
 
   &__check {
-    font-size: 34rpx;
+    font-size: 30rpx;
     font-weight: 700;
     color: #ffffff;
     text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.18);
   }
 
   &__name {
-    font-size: 22rpx;
+    font-size: 20rpx;
     color: $text-body;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
+.gradients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.gradient-item {
+  width: calc(25% - 11rpx);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+
+  &__swatch {
+    width: 100%;
+    height: 62rpx;
+    border-radius: 14rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 4rpx solid transparent;
+    box-sizing: border-box;
+  }
+
+  &__swatch--active {
+    border-color: $color-primary;
+  }
+
+  &__check {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.18);
+  }
+
+  &__name {
+    font-size: 20rpx;
+    color: $text-body;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 }
 

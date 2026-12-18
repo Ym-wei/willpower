@@ -1,16 +1,30 @@
 <script setup lang="ts">
-import { onLaunch } from '@dcloudio/uni-app'
+import { onLaunch, onShow } from '@dcloudio/uni-app'
+import { watch } from 'vue'
 import { initAddToHome } from '@/shared/utils/addToHome'
 import { checkAppUpdate } from '@/shared/utils/wgtUpdate'
 import { initTheme } from '@/shared/theme'
+import { initPermission, roleRef } from '@/shared/permission'
+import { autoSyncMeterData } from '@/shared/utils/meterSync'
 
 onLaunch(() => {
   // 应用用户保存的主题配置（写入 CSS 变量，全局换肤）
   initTheme()
+  // 初始化会话级访问权限并安装路由拦截
+  initPermission()
   // H5：提前捕获浏览器的安装事件，供「我的」页面的添加到主屏幕提示使用
   initAddToHome()
   // App：启动时检查整包 / wgt 资源更新
   checkAppUpdate()
+})
+
+// 受限权限（仅抄电表）进入应用时自动同步云端数据
+onShow(() => {
+  autoSyncMeterData()
+})
+
+watch(roleRef, (role) => {
+  if (role === 'meter') autoSyncMeterData()
 })
 </script>
 <style lang="scss">

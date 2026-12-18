@@ -47,7 +47,6 @@
           @click="cell && selectDate(cell.date)"
         >
           <template v-if="cell">
-            <text v-if="isDayChecked(cell.date)" class="day__stamp">✓</text>
             <view v-if="hasNote(cell.date)" class="day__note-dot" />
             <text class="day__num">{{ cell.day }}</text>
             <view class="day__icons">
@@ -92,14 +91,6 @@
               <text class="option__check">{{ isChecked(selectedDate, option.id) ? '✓' : '' }}</text>
             </view>
             <view class="option option--add" @click="openAddOption">＋ 新增选项</view>
-          </view>
-
-          <view
-            class="checkin-btn"
-            :class="{ 'checkin-btn--done': isDayChecked(selectedDate) }"
-            @click="toggleDayCheckin"
-          >
-            {{ isDayChecked(selectedDate) ? '已打卡 · 点击取消' : '打卡' }}
           </view>
 
           <view class="note">
@@ -169,7 +160,6 @@ import {
   getMonthRecords,
   getOptions,
   removeOption,
-  setDayChecked,
   setDayNote,
   toggleRecord,
   type CheckOption,
@@ -268,26 +258,7 @@ const selectDate = (date: string) => {
 
 const isChecked = (date: string, optionId: number) => (records.value[date] || []).includes(optionId)
 
-const isDayChecked = (date: string) => !!marks.value[date]?.checked
 const hasNote = (date: string) => !!(marks.value[date]?.note || '')
-
-const toggleDayCheckin = async () => {
-  const date = selectedDate.value
-  if (date > today) {
-    uni.showToast({ title: '还不能记录未来哦', icon: 'none' })
-    return
-  }
-  const current = marks.value[date]
-  const checked = !current?.checked
-  marks.value = { ...marks.value, [date]: { date, checked, note: current?.note || '' } }
-  try {
-    await setDayChecked(date, checked)
-  } catch (e) {
-    console.error('set day checked error:', e)
-    uni.showToast({ title: '保存失败，请重试', icon: 'none' })
-    await loadMarks()
-  }
-}
 
 const saveNote = async () => {
   const date = selectedDate.value
@@ -574,21 +545,6 @@ const onDeleteOption = (option: CheckOption) => {
     opacity: 0;
   }
 
-  &__stamp {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 68rpx;
-    font-weight: 700;
-    line-height: 1;
-    color: rgba(var(--theme-color-rgb), 0.18);
-  }
-
   &__note-dot {
     position: absolute;
     top: 10rpx;
@@ -648,10 +604,6 @@ const onDeleteOption = (option: CheckOption) => {
 
     .day__icon {
       color: #ffffff !important;
-    }
-
-    .day__stamp {
-      color: rgba(var(--color-surface-rgb, 255, 255, 255), 0.35);
     }
   }
 }
@@ -781,24 +733,6 @@ const onDeleteOption = (option: CheckOption) => {
     background: $color-surface;
     color: $text-muted;
     font-size: 26rpx;
-  }
-}
-
-.checkin-btn {
-  margin-top: 8rpx;
-  height: 88rpx;
-  line-height: 88rpx;
-  text-align: center;
-  border-radius: 44rpx;
-  background: $theme-gradient;
-  color: #ffffff;
-  font-size: 30rpx;
-  font-weight: 600;
-  box-shadow: 0 10rpx 20rpx rgba(var(--theme-color-rgb), 0.2);
-
-  &--done {
-    background: $success-color;
-    box-shadow: 0 10rpx 20rpx rgba(16, 172, 132, 0.2);
   }
 }
 

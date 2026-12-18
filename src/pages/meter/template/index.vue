@@ -6,29 +6,31 @@
       <view class="nav__space" />
     </view>
 
-    <view class="tip">新增抄表时会按以下房间列表生成输入项，单价用于计算电费（元/度）。</view>
+    <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），房租、水费、垃圾费、楼梯灯费为该房间各项固定费用。</view>
 
     <view class="card">
       <view v-if="items.length" class="room-list">
-        <view class="room-row room-row--head">
-          <text class="room-row__index room-row__col-index">#</text>
-          <text class="room-row__col-name">房间号</text>
-          <text class="room-row__col-price">单价(元/度)</text>
-          <text class="room-row__col-del" />
-        </view>
-        <view v-for="(item, index) in items" :key="item.room" class="room-row">
-          <text class="room-row__index room-row__col-index">{{ index + 1 }}</text>
-          <text class="room-row__name room-row__col-name">{{ item.room }}</text>
-          <view class="room-row__price room-row__col-price">
-            <input
-              class="room-row__price-input"
-              type="digit"
-              :value="item.price || ''"
-              placeholder="0"
-              @input="(e: any) => onPriceInput(index, e)"
-            />
+        <view v-for="(item, index) in items" :key="item.room" class="room-item">
+          <view class="room-item__head">
+            <view class="room-item__badge">{{ index + 1 }}</view>
+            <text class="room-item__room">{{ item.room }}</text>
+            <text class="room-item__del" @click="removeRoom(index)">×</text>
           </view>
-          <text class="room-row__del room-row__col-del" @click="removeRoom(index)">×</text>
+          <view class="room-item__fields">
+            <view v-for="field in feeFields" :key="field.key" class="fee-field">
+              <text class="fee-field__label">{{ field.label }}</text>
+              <view class="fee-field__box">
+                <input
+                  class="fee-field__input"
+                  type="digit"
+                  :value="item[field.key] || ''"
+                  placeholder="0"
+                  @input="(e: any) => onFeeInput(index, field.key, e)"
+                />
+                <text class="fee-field__unit">{{ field.unit }}</text>
+              </view>
+            </view>
+          </view>
         </view>
       </view>
       <view v-else class="empty">还没有房间，请在下方添加</view>
@@ -36,15 +38,9 @@
       <view class="add-row">
         <input
           v-model="newRoom"
-          class="add-row__input add-row__input--room"
+          class="add-row__input"
           type="number"
           placeholder="房间号，如 701"
-        />
-        <input
-          v-model="newPrice"
-          class="add-row__input add-row__input--price"
-          type="digit"
-          placeholder="单价"
         />
         <view class="add-row__btn" @click="addRoom">添加</view>
       </view>
@@ -63,10 +59,26 @@ import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
 import { getMeterTemplate, saveMeterTemplate, type MeterTemplateItem } from '@/shared/db'
 
+type FeeKey = 'rent' | 'price' | 'water' | 'garbage' | 'stairLight'
+
+interface FeeField {
+  key: FeeKey
+  label: string
+  unit: string
+}
+
+// 展示顺序：房租、电费、水费、垃圾费、楼梯灯费
+const feeFields: FeeField[] = [
+  { key: 'rent', label: '房租', unit: '元/月' },
+  { key: 'price', label: '电费', unit: '元/度' },
+  { key: 'water', label: '水费', unit: '元/月' },
+  { key: 'garbage', label: '垃圾费', unit: '元/月' },
+  { key: 'stairLight', label: '楼梯灯费', unit: '元/月' },
+]
+
 const statusBarHeight = getStatusBarHeight()
 const items = ref<MeterTemplateItem[]>([])
 const newRoom = ref('')
-const newPrice = ref('')
 let loaded = false
 
 onShow(async () => {
@@ -79,15 +91,15 @@ const goBack = () => {
   uni.navigateBack()
 }
 
-const parsePrice = (raw: string) => {
+const parseFee = (raw: string) => {
   const value = Number(String(raw ?? '').trim())
   return Number.isFinite(value) && value > 0 ? value : 0
 }
 
-const onPriceInput = (index: number, event: any) => {
+const onFeeInput = (index: number, key: FeeKey, event: any) => {
   const raw = String(event?.detail?.value ?? '')
   if (!items.value[index]) return
-  items.value[index].price = parsePrice(raw)
+  items.value[index][key] = parseFee(raw)
 }
 
 const addRoom = () => {
@@ -100,14 +112,8 @@ const addRoom = () => {
     uni.showToast({ title: '房间已存在', icon: 'none' })
     return
   }
-  const rawPrice = String(newPrice.value || '').trim()
-  if (rawPrice && !Number.isFinite(Number(rawPrice))) {
-    uni.showToast({ title: '单价格式不正确', icon: 'none' })
-    return
-  }
-  items.value.push({ room, price: parsePrice(rawPrice) })
+  items.value.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0 })
   newRoom.value = ''
-  newPrice.value = ''
 }
 
 const removeRoom = (index: number) => {
@@ -172,85 +178,111 @@ const onSave = async () => {
 .tip {
   padding: 0 4rpx 20rpx;
   font-size: 22rpx;
+  line-height: 1.6;
   color: $text-muted;
 }
 
 .card {
   background: $color-surface;
   border-radius: 20rpx;
-  padding: 8rpx 24rpx 24rpx;
+  padding: 24rpx;
   box-shadow: $card-shadow;
 }
 
 .room-list {
-  padding-bottom: 8rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
 }
 
-.room-row {
-  display: flex;
-  align-items: center;
-  padding: 22rpx 0;
-  border-bottom: 1rpx solid $color-border;
+.room-item {
+  padding: 20rpx;
+  border-radius: 18rpx;
+  background: $color-surface-soft;
+  border: 1rpx solid $color-border;
 
-  &--head {
-    padding: 18rpx 0;
-    font-size: 22rpx;
-    color: $text-muted;
-    border-bottom: 1rpx solid $color-border;
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 14rpx;
+    margin-bottom: 16rpx;
   }
 
-  &__col-index {
-    width: 56rpx;
+  &__badge {
+    width: 44rpx;
+    height: 44rpx;
+    line-height: 44rpx;
+    text-align: center;
+    border-radius: 12rpx;
+    font-size: 22rpx;
+    font-weight: 600;
+    color: $theme-color;
+    background: $theme-soft;
     flex-shrink: 0;
   }
 
-  &__col-name {
+  &__room {
     flex: 1;
     min-width: 0;
-  }
-
-  &__col-price {
-    width: 200rpx;
-    flex-shrink: 0;
-  }
-
-  &__col-del {
-    width: 56rpx;
-    flex-shrink: 0;
-  }
-
-  &__index {
-    font-size: 22rpx;
-    color: $text-weak;
-  }
-
-  &__name {
-    font-size: 28rpx;
+    font-size: 30rpx;
     font-weight: 600;
     color: $text-title;
   }
 
-  &__price-input {
-    width: 100%;
-    height: 60rpx;
+  &__del {
+    width: 48rpx;
+    height: 48rpx;
+    line-height: 44rpx;
+    text-align: center;
+    border-radius: 50%;
+    font-size: 34rpx;
+    color: $text-muted;
+    background: $color-surface;
+    flex-shrink: 0;
+  }
+
+  &__fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14rpx;
+  }
+}
+
+.fee-field {
+  width: calc(50% - 7rpx);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+
+  &__label {
+    font-size: 22rpx;
+    color: $text-secondary;
+  }
+
+  &__box {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+    height: 68rpx;
     padding: 0 14rpx;
-    background: $color-surface-soft;
-    border-radius: 10rpx;
-    font-size: 26rpx;
-    color: $text-title;
-    text-align: right;
+    border-radius: 12rpx;
+    background: $color-surface;
+    border: 1rpx solid $color-border;
     box-sizing: border-box;
   }
 
-  &__del {
-    width: 56rpx;
-    height: 56rpx;
-    line-height: 52rpx;
-    text-align: center;
-    font-size: 36rpx;
-    color: $text-weak;
-    background: $color-surface-soft;
-    border-radius: 50%;
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    font-size: 26rpx;
+    color: $text-title;
+  }
+
+  &__unit {
+    font-size: 20rpx;
+    color: $text-muted;
+    flex-shrink: 0;
   }
 }
 
@@ -258,7 +290,7 @@ const onSave = async () => {
   padding: 48rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: $text-weak;
+  color: $text-muted;
 }
 
 .add-row {
@@ -269,24 +301,28 @@ const onSave = async () => {
 
   &__input {
     flex: 1;
-    height: 72rpx;
+    min-width: 0;
+    height: 76rpx;
     padding: 0 20rpx;
-    background: $color-surface-soft;
-    border-radius: 12rpx;
-    font-size: 28rpx;
-    color: $text-title;
     box-sizing: border-box;
+    border-radius: 14rpx;
+    background: $color-bg;
+    border: 1rpx solid $color-border;
+    font-size: 26rpx;
+    color: $text-title;
   }
 
   &__btn {
-    height: 72rpx;
-    line-height: 72rpx;
-    padding: 0 36rpx;
-    background: $theme-soft;
-    color: $theme-color;
+    width: 128rpx;
+    height: 76rpx;
+    line-height: 76rpx;
+    text-align: center;
+    border-radius: 14rpx;
     font-size: 26rpx;
-    font-weight: 500;
-    border-radius: 12rpx;
+    font-weight: 600;
+    color: #ffffff;
+    background: $theme-gradient;
+    flex-shrink: 0;
   }
 }
 
@@ -297,18 +333,18 @@ const onSave = async () => {
   bottom: 0;
   z-index: 10;
   padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
+  background: $color-bg;
 }
 
 .save-btn {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: $theme-gradient;
-  color: #fff;
-  font-size: 30rpx;
-  font-weight: 500;
   border-radius: 44rpx;
-  box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background: $theme-gradient;
+  box-shadow: 0 10rpx 20rpx rgba(var(--theme-color-rgb), 0.2);
 }
 </style>
