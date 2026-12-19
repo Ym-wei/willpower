@@ -1,31 +1,18 @@
 <template>
   <view class="page-root">
     <!-- #ifdef APP-PLUS -->
-    <view class="page page--app" :style="{ paddingTop: statusBarHeight + 'px' }">
-      <view class="nav">
-        <view class="nav__back" @click="goBack">‹</view>
-        <view class="nav__title-wrap">
-          <text class="nav__title">房间 {{ room }} 记录</text>
-          <text class="nav__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
-        </view>
-        <view class="nav__space" />
-      </view>
-    </view>
+    <common-nav-bar :title="`房间 ${room} 记录`">
+      <template #right>
+        <text class="nav-bar-title-wrap__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
+      </template>
+    </common-nav-bar>
 
     <view class="app-body">
       <view v-if="rooms.length > 1" class="switcher">
-        <view
-          class="switcher__btn"
-          :class="{ 'switcher__btn--disabled': !prevRoom }"
-          @click="switchRoom(-1)"
-        >
+        <view class="switcher__btn" :class="{ 'switcher__btn--disabled': !prevRoom }" @click="switchRoom(-1)">
           ‹ {{ prevRoom ? `房间 ${prevRoom}` : '已是第一个' }}
         </view>
-        <view
-          class="switcher__btn"
-          :class="{ 'switcher__btn--disabled': !nextRoom }"
-          @click="switchRoom(1)"
-        >
+        <view class="switcher__btn" :class="{ 'switcher__btn--disabled': !nextRoom }" @click="switchRoom(1)">
           {{ nextRoom ? `房间 ${nextRoom}` : '已是最后一个' }} ›
         </view>
       </view>
@@ -70,14 +57,18 @@
                     <text class="fee-summary__label">电费成本(元)</text>
                   </view>
                   <view class="fee-summary__item">
-                    <text class="fee-summary__value fee-summary__value--profit">{{ formatAmount(electricProfit) }}</text>
+                    <text class="fee-summary__value fee-summary__value--profit">{{
+                      formatAmount(electricProfit)
+                    }}</text>
                     <text class="fee-summary__label">电费利润(元)</text>
                   </view>
                 </view>
                 <view v-if="baseFee > 0 || waterFee > 0 || electricPrice > 0" class="fee-config">
                   <text v-if="baseFee > 0" class="fee-config__item">基础费用 ¥{{ formatAmount(baseFee) }}/月</text>
                   <text v-if="waterFee > 0" class="fee-config__item">水费 ¥{{ formatAmount(waterFee) }}/月</text>
-                  <text v-if="electricPrice > 0" class="fee-config__item">电费单价 ¥{{ formatAmount(electricPrice) }}/度</text>
+                  <text v-if="electricPrice > 0" class="fee-config__item"
+                    >电费单价 ¥{{ formatAmount(electricPrice) }}/度</text
+                  >
                 </view>
               </view>
 
@@ -154,7 +145,9 @@
                     <text
                       v-if="entry.diff !== null"
                       class="entry__diff"
-                      :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
+                      :class="
+                        entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'
+                      "
                     >
                       较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
                     </text>
@@ -178,29 +171,20 @@
     <!-- #endif -->
 
     <!-- #ifndef APP-PLUS -->
-    <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-      <view class="nav">
-        <view class="nav__back" @click="goBack">‹</view>
-        <view class="nav__title-wrap">
-          <text class="nav__title">房间 {{ room }} 记录</text>
-          <text class="nav__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
+    <common-nav-bar>
+      <template #title>
+        <view class="nav-bar-title-wrap">
+          <text class="nav-bar-title-wrap__title">房间 {{ room }} 记录</text>
+          <text class="nav-bar-title-wrap__sub">{{ roomIndex + 1 }} / {{ rooms.length }} · 左右滑动切换房间</text>
         </view>
-        <view class="nav__space" />
-      </view>
-
+      </template>
+    </common-nav-bar>
+    <view class="page" :style="[themeVarsRef]">
       <view v-if="rooms.length > 1" class="switcher">
-        <view
-          class="switcher__btn"
-          :class="{ 'switcher__btn--disabled': !prevRoom }"
-          @click="switchRoom(-1)"
-        >
+        <view class="switcher__btn" :class="{ 'switcher__btn--disabled': !prevRoom }" @click="switchRoom(-1)">
           ‹ {{ prevRoom ? `房间 ${prevRoom}` : '已是第一个' }}
         </view>
-        <view
-          class="switcher__btn"
-          :class="{ 'switcher__btn--disabled': !nextRoom }"
-          @click="switchRoom(1)"
-        >
+        <view class="switcher__btn" :class="{ 'switcher__btn--disabled': !nextRoom }" @click="switchRoom(1)">
           {{ nextRoom ? `房间 ${nextRoom}` : '已是最后一个' }} ›
         </view>
       </view>
@@ -339,10 +323,8 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
 
-const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
 const template = ref<MeterTemplateItem[]>([])
 const room = ref('')
@@ -377,9 +359,7 @@ const roomIndex = computed(() => rooms.value.indexOf(room.value))
 /** 上一间 / 下一间房间，用于顶部按钮切换 */
 const prevRoom = computed(() => (roomIndex.value > 0 ? rooms.value[roomIndex.value - 1] : ''))
 const nextRoom = computed(() =>
-  roomIndex.value >= 0 && roomIndex.value < rooms.value.length - 1
-    ? rooms.value[roomIndex.value + 1]
-    : '',
+  roomIndex.value >= 0 && roomIndex.value < rooms.value.length - 1 ? rooms.value[roomIndex.value + 1] : ''
 )
 
 /* ---------- 主包小米/安卓端左右滑动切换房间 ---------- */
@@ -412,9 +392,7 @@ const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100
 const formatAmount = (value: number) => round2(value).toFixed(2)
 
 /** 当前房间的抄表模板配置（电费单价与各项固定费用） */
-const tpl = computed<MeterTemplateItem | undefined>(() =>
-  template.value.find((item) => item.room === room.value),
-)
+const tpl = computed<MeterTemplateItem | undefined>(() => template.value.find(item => item.room === room.value))
 
 interface RoomEntry {
   id: number
@@ -439,10 +417,7 @@ const entries = computed<RoomEntry[]>(() => {
   const price = Number(tpl.value?.price || 0)
   return list.map((entry, index) => {
     const prev = list[index + 1]
-    const diff =
-      prev && Number.isFinite(entry.value - prev.value)
-        ? round2(entry.value - prev.value)
-        : null
+    const diff = prev && Number.isFinite(entry.value - prev.value) ? round2(entry.value - prev.value) : null
     const periodUsage = diff !== null && diff > 0 ? diff : 0
     const electric = diff !== null && price > 0 ? round2(periodUsage * price) : null
     const cost = diff !== null ? round2(periodUsage * ELECTRIC_COST_PER_KWH) : 0
@@ -470,8 +445,8 @@ const baseFee = computed(() =>
       Number(tpl.value?.garbage || 0) +
       Number(tpl.value?.stairLight || 0) +
       Number(tpl.value?.network || 0) +
-      Number(tpl.value?.manage || 0),
-  ),
+      Number(tpl.value?.manage || 0)
+  )
 )
 const electricIncome = computed(() => round2(usage.value * electricPrice.value))
 const electricCost = computed(() => round2(usage.value * ELECTRIC_COST_PER_KWH))
@@ -631,8 +606,8 @@ const goBack = () => {
 }
 
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 80rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 80rpx;
   background: $color-bg;
   box-sizing: border-box;
 
@@ -672,49 +647,8 @@ const goBack = () => {
   }
 
   &__inner {
-    padding: 0 $commonPadding calc(60rpx + env(safe-area-inset-bottom));
+    padding: $commonPadding $commonPadding calc(60rpx + env(safe-area-inset-bottom));
     box-sizing: border-box;
-  }
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-  }
-
-  &__title-wrap {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__sub {
-    margin-top: 4rpx;
-    font-size: 20rpx;
-    color: $text-muted;
-  }
-
-  &__space {
-    width: 64rpx;
   }
 }
 

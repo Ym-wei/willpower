@@ -1,13 +1,13 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">抄电表</view>
-      <view class="nav__actions">
-        <text class="nav__action" @click="goStats">统计</text>
-        <text class="nav__action" @click="goTemplate">模板</text>
+  <common-nav-bar title="抄电表">
+    <template #right>
+      <view class="nav-bar-actions">
+        <text class="nav-bar-actions__item" @click="goStats">统计</text>
+        <text class="nav-bar-actions__item" @click="goTemplate">模板</text>
       </view>
-    </view>
+    </template>
+  </common-nav-bar>
+  <view class="page" :style="[themeVarsRef]">
 
     <view v-if="records.length" class="list">
       <view class="list__head">
@@ -62,10 +62,7 @@
 import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { getMeterRecords, type MeterRecord } from '@/shared/db'
-
-const statusBarHeight = getStatusBarHeight()
 
 const records = ref<MeterRecord[]>([])
 
@@ -139,52 +136,10 @@ const openDetail = (record: MeterRecord) => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 200rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 200rpx;
   background: linear-gradient(180deg, $theme-soft 0, $color-bg 220rpx);
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: 12rpx;
-    flex-shrink: 0;
-  }
-
-  &__action {
-    font-size: 24rpx;
-    color: $text-secondary;
-    padding: 10rpx 20rpx;
-    background: $color-surface;
-    border-radius: 28rpx;
-    box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.04);
-  }
 }
 
 .list {

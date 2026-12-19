@@ -1,13 +1,13 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title-wrap">
-        <view class="nav__title">笔记</view>
-        <view class="nav__sub">{{ notes.length ? `${notes.length} 篇笔记` : '随手记录' }}</view>
+  <common-nav-bar>
+    <template #title>
+      <view class="nav-bar-title-wrap">
+        <text class="nav-bar-title-wrap__title">笔记</text>
+        <text class="nav-bar-title-wrap__sub">{{ notes.length ? `${notes.length} 篇笔记` : '随手记录' }}</text>
       </view>
-      <view class="nav__space" />
-    </view>
+    </template>
+  </common-nav-bar>
+  <view class="page" :style="[themeVarsRef]">
 
     <view class="search">
       <text class="iconfont search__icon icon-suo" />
@@ -43,7 +43,6 @@
             class="card"
             :class="{ 'card--project': note.type === 'project' }"
             @click="openNote(note)"
-            @longpress="onDeleteNote(note)"
           >
             <view class="card__head">
               <text class="card__title">{{ note.title || '未命名' }}</text>
@@ -84,10 +83,8 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { deleteNote, getNotes, type NoteItem, type NoteType } from '@/shared/db'
 
-const statusBarHeight = getStatusBarHeight()
 const notes = ref<NoteItem[]>([])
 const keyword = ref('')
 const activeType = ref<'all' | NoteType>('all')
@@ -174,69 +171,14 @@ const goAdd = () => {
 const openNote = (note: NoteItem) => {
   uni.navigateTo({ url: `/pages/memo/edit/index?id=${note.id}` })
 }
-
-const onDeleteNote = (note: NoteItem) => {
-  uni.showModal({
-    title: '删除笔记',
-    content: note.title ? `确定删除「${note.title}」吗？` : '确定删除这篇笔记吗？',
-    success: async (res) => {
-      if (!res.confirm) return
-      await deleteNote(note.id)
-      await load()
-      uni.showToast({ title: '已删除', icon: 'none' })
-    },
-  })
-}
 </script>
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 160rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 160rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 20rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
-
-  &__title-wrap {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__sub {
-    margin-top: 2rpx;
-    font-size: 20rpx;
-    color: $text-muted;
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .search {

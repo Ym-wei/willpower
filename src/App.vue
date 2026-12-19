@@ -65,6 +65,62 @@ watch(roleRef, (role) => {
   background-color: $color-surface;
 }
 
+.flex-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* common-nav-bar 通用 slot 样式（渐变导航栏，白色文字 + 半透明白胶囊） */
+.nav-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+
+  &__item {
+    height: 52rpx;
+    line-height: 52rpx;
+    padding: 0 22rpx;
+    font-size: 24rpx;
+    font-weight: 500;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.2);
+    border: 1rpx solid rgba(255, 255, 255, 0.35);
+    border-radius: 26rpx;
+  }
+}
+
+.nav-bar-del {
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 22rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1rpx solid rgba(255, 255, 255, 0.35);
+  border-radius: 26rpx;
+}
+
+.nav-bar-title-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.3;
+
+  &__title {
+    font-size: 32rpx;
+    font-weight: bold;
+    color: #ffffff;
+  }
+
+  &__sub {
+    font-size: 22rpx;
+    color: rgba(255, 255, 255, 0.8);
+    margin-top: 2rpx;
+  }
+}
+
 view {
   box-sizing: border-box;
 }

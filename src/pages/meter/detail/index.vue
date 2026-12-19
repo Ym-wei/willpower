@@ -1,11 +1,10 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">{{ record ? `${formatRecordMonth(record.date)} 抄表明细` : '抄表明细' }}</view>
-      <view v-if="record" class="nav__delete" @click="onDelete">删除</view>
-      <view v-else class="nav__space" />
-    </view>
+  <common-nav-bar :title="record ? `${formatRecordMonth(record.date)} 抄表明细` : '抄表明细'">
+    <template #right>
+      <text v-if="record" class="nav-bar-del" @click="onDelete">删除</text>
+    </template>
+  </common-nav-bar>
+  <view class="page" :style="[themeVarsRef]">
 
     <template v-if="record">
       <view class="detail">
@@ -74,7 +73,6 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { roomStyle } from '@/shared/utils/roomColors'
 import {
   deleteMeterRecord,
@@ -85,7 +83,6 @@ import {
   type MeterTemplateItem,
 } from '@/shared/db'
 
-const statusBarHeight = getStatusBarHeight()
 const recordId = ref(0)
 const record = ref<MeterRecord | null>(null)
 const prevRecord = ref<MeterRecord | null>(null)
@@ -278,63 +275,13 @@ const onDelete = () => {
 
 <style lang="scss" scoped>
 .page {
-  height: 100vh;
+  height: calc(100vh - 140rpx);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 0 $commonPadding 20rpx;
+  padding: $commonPadding $commonPadding 20rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18rpx 0 14rpx;
-
-  &__back {
-    width: 56rpx;
-    height: 56rpx;
-    line-height: 54rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
-
-  &__title {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    font-size: 30rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__space {
-    width: 56rpx;
-  }
-
-  &__delete {
-    min-width: 92rpx;
-    height: 56rpx;
-    line-height: 56rpx;
-    padding: 0 18rpx;
-    box-sizing: border-box;
-    text-align: center;
-    border-radius: 28rpx;
-    background: $theme-soft;
-    color: $theme-color;
-    font-size: 28rpx;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
 }
 
 .detail {

@@ -54,8 +54,8 @@ export interface MeterRecord {
 
 export type NoteType = 'text' | 'project'
 
-/** 项目笔记字段类型：text 文本 / date 日期 / radio 单选 */
-export type NoteFieldType = 'text' | 'date' | 'radio'
+/** 项目笔记字段类型：text 文本 / date 日期 / radio 单选 / number 数值 */
+export type NoteFieldType = 'text' | 'date' | 'radio' | 'number'
 
 /** 项目笔记的字段定义 */
 export interface NoteColumn {
@@ -250,7 +250,7 @@ const parseJsonArray = (raw: any): any[] => {
   }
 }
 
-const NOTE_FIELD_TYPES: NoteFieldType[] = ['text', 'date', 'radio']
+const NOTE_FIELD_TYPES: NoteFieldType[] = ['text', 'date', 'radio', 'number']
 
 const normalizeColumnOptions = (raw: any): string[] => {
   if (!Array.isArray(raw)) return []

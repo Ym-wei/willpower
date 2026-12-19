@@ -1,15 +1,14 @@
 <template>
+  <common-nav-bar :title="pageTitle">
+    <template #right>
+      <text v-if="isEdit" class="nav-bar-del" @click="onDelete">删除</text>
+    </template>
+  </common-nav-bar>
   <view
     class="page"
     :class="{ 'page--landscape': isLandscape, 'page--table-full': isLandscape && isProject }"
-    :style="[{ paddingTop: (isLandscape ? 0 : statusBarHeight) + 'px' }, themeVarsRef]"
+    :style="[themeVarsRef]"
   >
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">{{ pageTitle }}</view>
-      <view v-if="isEdit" class="nav__del" @click="onDelete">删除</view>
-      <view v-else class="nav__space" />
-    </view>
 
     <!-- 标题（文本笔记附带正文） -->
     <view class="editor">
@@ -92,6 +91,21 @@
                 </text>
               </view>
             </view>
+            <!-- 合计行：数值列求和 -->
+            <view v-if="hasNumberTotal" class="table__row table__row--total">
+              <view class="table__cell table__cell--index table__cell--total-index">合计</view>
+              <view
+                v-for="item in visibleColumns"
+                :key="`total-${item.ci}`"
+                class="table__cell table__cell--total"
+                :style="{ width: colWidth(item.col) }"
+              >
+                <text v-if="item.col.type === 'number'" class="table__value table__value--total">
+                  {{ numberTotal(item.ci) }}
+                </text>
+                <text v-else class="table__value table__value--empty">—</text>
+              </view>
+            </view>
           </view>
         </scroll-view>
         <view class="table-fade" />
@@ -125,7 +139,7 @@
       @close="onFieldPopupClose"
     >
       <view class="field-list">
-        <view v-for="(col, ci) in fieldDraft" :key="ci" class="field-card">
+        <view v-for="(col, ci) in fieldDraft" :key="col.uid" class="field-card">
           <view class="field-card__top">
             <view class="field-card__index">{{ ci + 1 }}</view>
             <input
@@ -135,6 +149,20 @@
               placeholder-class="editor__placeholder"
               maxlength="10"
             />
+            <view
+              class="field-card__move"
+              :class="{ 'field-card__move--disabled': ci === 0 }"
+              @click="moveField(ci, -1)"
+            >
+              ↑
+            </view>
+            <view
+              class="field-card__move"
+              :class="{ 'field-card__move--disabled': ci === fieldDraft.length - 1 }"
+              @click="moveField(ci, 1)"
+            >
+              ↓
+            </view>
             <view class="field-card__del" @click="removeField(ci)">×</view>
           </view>
 
@@ -179,7 +207,7 @@
         </view>
 
         <view class="add-dash" @click="addField">＋ 新增字段</view>
-        <view class="field-list__hint">支持文本、日期、单选；例如：时间（日期）、内容（文本）。</view>
+        <view class="field-list__hint">支持文本、日期、单选、数值；数值列底部自动合计。例如：时间（日期）、内容（文本）、金额（数值）。</view>
       </view>
     </common-popup>
 
@@ -234,6 +262,11 @@
             <view v-if="draft[ci]" class="record-form__clear" @click="clearDraft(ci)">×</view>
           </view>
 
+          <!-- 数值 -->
+          <view v-else-if="col.type === 'number'" class="record-form__number">
+            <common-number-box v-model="draft[ci]" full-w :cursor-spacing="120" />
+          </view>
+
           <!-- 单选 -->
           <view v-else class="record-form__radios">
             <view
@@ -259,7 +292,6 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import {
   addNote,
   deleteNote,
@@ -278,16 +310,21 @@ interface FieldDraft {
   /** 次要字段：表格默认收起 */
   secondary: boolean
   origin?: number
+  /** 渲染 key，保证增删/排序时输入框状态不错乱 */
+  uid: number
 }
+let fieldUidSeed = 0
+const nextFieldUid = () => ++fieldUidSeed
 
 const FIELD_TYPES: { value: NoteFieldType; label: string }[] = [
   { value: 'text', label: '文本' },
   { value: 'date', label: '日期' },
   { value: 'radio', label: '单选' },
+  { value: 'number', label: '数值' },
 ]
 
 /** 项目笔记默认预设的字段 */
-const DEFAULT_PROJECT_FIELDS: FieldDraft[] = [
+const DEFAULT_PROJECT_FIELDS: Omit<FieldDraft, 'uid'>[] = [
   { name: '时间', type: 'date', options: [], secondary: false },
   { name: '内容', type: 'text', options: [], secondary: false },
 ]
@@ -297,8 +334,6 @@ const today = (() => {
   const d = new Date()
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 })()
-
-const statusBarHeight = getStatusBarHeight()
 
 /** 表格横屏/竖屏切换：仅项目笔记，通过表格左上角 # 按钮手动切换（CSS 旋转模拟，不依赖系统屏幕方向） */
 const isLandscape = ref(false)
@@ -316,12 +351,11 @@ const rows = ref<string[][]>([])
 /** 编辑字段弹窗 */
 const fieldPopupRef = ref<any>(null)
 const fieldDraft = ref<FieldDraft[]>([])
-const removedOrigins = ref<number[]>([])
 
 /** 记录弹窗 */
 const recordPopupRef = ref<any>(null)
 const recordEditIndex = ref(-1)
-const draft = ref<string[]>([])
+const draft = ref<Array<string | number>>([])
 
 const isEdit = computed(() => noteId.value > 0)
 const isProject = computed(() => type.value === 'project')
@@ -340,12 +374,26 @@ const visibleColumns = computed(() =>
 )
 /** 展示用倒序行：最新添加的记录排最前；保留原始索引 ri 供编辑/删除，不改底层 rows 顺序 */
 const displayRows = computed(() => rows.value.map((row, ri) => ({ row, ri })).reverse())
+/** 当前可见列里是否有数值列，有才显示合计行 */
+const hasNumberTotal = computed(() => visibleColumns.value.some(item => item.col.type === 'number'))
+/** 数值列求和：跳过空值与非数字 */
+const numberTotal = (ci: number): string => {
+  let sum = 0
+  rows.value.forEach((row) => {
+    const raw = String(row[ci] ?? '').trim()
+    if (!raw) return
+    const num = Number(raw)
+    if (Number.isFinite(num)) sum += num
+  })
+  return String(Math.round(sum * 100) / 100)
+}
 /** 列宽按字段类型分配：日期列固定宽度（YYMMDD 六位），文本列加宽容纳约 15 字，单选窄 */
 const colWidth = (col: FieldDraft) => {
   // 横屏：不设固定宽度，交给 CSS flex 均分铺满整屏
   if (isLandscape.value) return ''
   if (col.type === 'date') return '150rpx'
   if (col.type === 'radio') return '150rpx'
+  if (col.type === 'number') return '220rpx'
   return '440rpx'
 }
 /** 单元格显示文本：日期列统一 YYMMDD（如 2026-01-09 → 260109），其余原样 */
@@ -365,14 +413,15 @@ const fieldPopupHeight = computed(() => {
   return `85vh`
 })
 
-/** 深拷贝字段（保留 origin，选项独立） */
-const cloneFields = (list: FieldDraft[]): FieldDraft[] =>
+/** 深拷贝字段（保留 origin，选项独立，重新分配渲染 key） */
+const cloneFields = (list: Array<Omit<FieldDraft, 'uid'> & { uid?: number }>): FieldDraft[] =>
   list.map((col, index) => ({
     name: col.name,
     type: col.type,
     options: col.options.slice(),
     secondary: col.secondary === true,
     origin: col.origin !== undefined ? col.origin : index,
+    uid: nextFieldUid(),
   }))
 
 /** 让每条记录与字段数量保持一致 */
@@ -427,12 +476,11 @@ const goBack = () => {
 /* ---------- 编辑字段弹窗 ---------- */
 const editFields = () => {
   fieldDraft.value = cloneFields(columns.value)
-  removedOrigins.value = []
   fieldPopupRef.value?.open()
 }
 
 const addField = () => {
-  fieldDraft.value.push({ name: '', type: 'text', options: [], secondary: false })
+  fieldDraft.value.push({ name: '', type: 'text', options: [], secondary: false, uid: nextFieldUid() })
 }
 
 const removeField = (ci: number) => {
@@ -440,9 +488,16 @@ const removeField = (ci: number) => {
     uni.showToast({ title: '至少保留一个字段', icon: 'none' })
     return
   }
-  const col = fieldDraft.value[ci]
-  if (col.origin !== undefined) removedOrigins.value.push(col.origin)
   fieldDraft.value.splice(ci, 1)
+}
+
+/** 调整字段顺序：dir = -1 上移，1 下移 */
+const moveField = (ci: number, dir: -1 | 1) => {
+  const target = ci + dir
+  if (target < 0 || target >= fieldDraft.value.length) return
+  const next = fieldDraft.value.slice()
+  ;[next[ci], next[target]] = [next[target], next[ci]]
+  fieldDraft.value = next
 }
 
 const setFieldType = (ci: number, next: NoteFieldType) => {
@@ -518,22 +573,17 @@ const validateFields = (drafts: FieldDraft[]): NoteColumn[] | null => {
 const onSubmitFields = () => {
   const cols = validateFields(fieldDraft.value)
   if (!cols) return
-  // 删除字段时，同步删除已有记录中对应的列（从后往前，避免索引错位）
-  removedOrigins.value
-    .slice()
-    .sort((a, b) => b - a)
-    .forEach((origin) => rows.value.forEach((row) => row.splice(origin, 1)))
-  fieldDraft.value.forEach((col) => {
-    col.name = col.name.trim()
-  })
-  columns.value = cloneFields(fieldDraft.value)
-  rows.value = rows.value.map((row) => syncRowWidth(row))
+  // 按字段的新顺序重排每条记录：已有字段取原列位数据（origin），新增字段补空，删除字段自然丢弃
+  rows.value = rows.value.map((row) =>
+    fieldDraft.value.map((col) => (col.origin === undefined ? '' : String(row[col.origin] ?? ''))),
+  )
+  // cloneFields 会按新顺序重置 origin，后续编辑/排序都以最新列位为准
+  columns.value = cloneFields(cols)
   fieldPopupRef.value?.close()
 }
 
 const onFieldPopupClose = () => {
   fieldDraft.value = []
-  removedOrigins.value = []
 }
 
 /* ---------- 添加 / 编辑记录弹窗 ---------- */
@@ -545,7 +595,15 @@ const openAddRecord = () => {
 
 const openEditRecord = (ri: number) => {
   recordEditIndex.value = ri
-  draft.value = columns.value.map((_, ci) => String(rows.value[ri]?.[ci] ?? ''))
+  draft.value = columns.value.map((col, ci) => {
+    const raw = String(rows.value[ri]?.[ci] ?? '')
+    // 数值列转成 number，避免步进按钮做字符串拼接
+    if (col.type === 'number') {
+      const num = Number(raw)
+      return raw !== '' && Number.isFinite(num) ? num : ''
+    }
+    return raw
+  })
   recordPopupRef.value?.open()
 }
 
@@ -711,58 +769,10 @@ const onDelete = () => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 120rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 120rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__del {
-    width: 64rpx;
-    height: 64rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: $color-surface;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-    font-size: 22rpx;
-    color: $accent-orange;
-
-    &:active {
-      opacity: 0.7;
-    }
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .editor__placeholder {
@@ -895,12 +905,20 @@ const onDelete = () => {
       border-bottom: none;
     }
 
-    &:not(&--head):active {
+    &:not(&--head):not(&--total):active {
       background: rgba(var(--theme-color-rgb), 0.05);
     }
 
     &--head {
       background: $color-bg-muted;
+    }
+
+    &--total {
+      background: $theme-soft;
+
+      &:active {
+        background: $theme-soft;
+      }
     }
   }
 
@@ -941,6 +959,20 @@ const onDelete = () => {
       color: $text-secondary;
     }
 
+    &--total.table__cell--index {
+      background: $theme-soft;
+      color: $theme-color;
+    }
+
+    &--total-index {
+      padding: 0;
+      font-size: 22rpx;
+    }
+
+    &--total {
+      font-weight: 600;
+    }
+
     // 删除列
     &--op {
       width: 72rpx;
@@ -960,6 +992,11 @@ const onDelete = () => {
 
     &--empty {
       color: $text-weak;
+    }
+
+    &--total {
+      color: $theme-color;
+      font-weight: 600;
     }
 
     // 超过 15 字符：换行完整显示，不用省略号
@@ -1092,6 +1129,23 @@ const onDelete = () => {
     background: $color-surface;
     font-size: 34rpx;
     color: $text-muted;
+  }
+
+  &__move {
+    width: 52rpx;
+    height: 52rpx;
+    line-height: 52rpx;
+    text-align: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: $color-surface;
+    font-size: 28rpx;
+    color: $text-secondary;
+
+    &--disabled {
+      color: $text-weak;
+      opacity: 0.5;
+    }
   }
 
   &__types {
@@ -1280,6 +1334,17 @@ const onDelete = () => {
     box-sizing: border-box;
   }
 
+  &__number {
+    flex: 1;
+    min-width: 0;
+
+    :deep(.number-wrap) {
+      width: 100%;
+      height: 76rpx;
+      border-radius: 14rpx;
+    }
+  }
+
 
   &__date {
     flex: 1;
@@ -1366,26 +1431,6 @@ const onDelete = () => {
 .page--landscape {
   padding-bottom: 24rpx;
 
-  .nav {
-    padding: 12rpx 0;
-
-    &__back,
-    &__del,
-    &__space {
-      width: 52rpx;
-      height: 52rpx;
-      line-height: 48rpx;
-    }
-
-    &__del {
-      font-size: 18rpx;
-    }
-
-    &__title {
-      font-size: 28rpx;
-    }
-  }
-
   .editor {
     &__content {
       min-height: 160rpx;
@@ -1441,8 +1486,7 @@ const onDelete = () => {
 
 /* ===== 项目笔记横屏（CSS 旋转模拟，不调用系统方向）：表格旋转 90° 铺满全屏 ===== */
 .page--table-full {
-  // 隐藏导航、标题/正文、区块头、次要字段切换、提示、删除栏
-  .nav,
+  // 隐藏标题/正文、区块头、次要字段切换、提示
   .editor,
   .section-head,
   .secondary-toggle,
@@ -1450,15 +1494,20 @@ const onDelete = () => {
     display: none;
   }
 
-  // 表格容器：宽高互换 + 居中 + 旋转 90°，以横屏姿态铺满可见视口
+  // 表格容器：旋转 90° 铺满导航栏下方区域（导航栏不隐藏，也不留空隙）
+  // 导航栏高度：APP 端 = 状态栏占位 28px + 导航条 44px；H5 端无状态栏占位 = 44px
   .table-wrap {
+    --nav-offset: 44px;
+    /* #ifdef APP-PLUS */
+    --nav-offset: 72px;
+    /* #endif */
     position: fixed;
-    top: 50%;
-    left: 50%;
-    width: 100vh;
+    top: 0;
+    left: 0;
+    width: calc(100vh - var(--nav-offset));
     height: 100vw;
-    transform: translate(-50%, -50%) rotate(90deg);
-    transform-origin: center center;
+    transform: translate(100vw, var(--nav-offset)) rotate(90deg);
+    transform-origin: 0 0;
     z-index: 100;
     background: $color-bg;
     border-radius: 0;

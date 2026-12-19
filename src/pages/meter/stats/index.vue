@@ -1,10 +1,6 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">抄表统计</view>
-      <view class="nav__space" />
-    </view>
+  <common-nav-bar title="抄表统计" />
+  <view class="page" :style="[themeVarsRef]">
 
     <view class="overview">
       <view class="overview__item">
@@ -199,11 +195,9 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { roomStyle } from '@/shared/utils/roomColors'
 import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
 
-const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
 const template = ref<MeterTemplateItem[]>([])
 
@@ -544,39 +538,10 @@ const goBack = () => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 80rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 80rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .overview {

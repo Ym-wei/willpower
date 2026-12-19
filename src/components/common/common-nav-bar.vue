@@ -14,31 +14,17 @@
         class="iconfont-color icoColor-shouye-xuanzhong back home"
         @click="goHome"
       ></view>
-      <slot name="title">
-        <view class="tit full-size">
+      <view class="tit">
+        <slot name="title">
           <view class="title-name dot" :style="{ color: textColor }">
             {{ title }}
           </view>
-        </view>
-      </slot>
+        </slot>
+      </view>
 
-      <slot name="right" />
-
-      <!--      <uni-nav-bar background-color="#f2f3f7" status-bar left-width="95rpx" right-width="150rpx" :border="false">-->
-      <!--        <template #left>-->
-      <!--          <view v-if="hasBack" class="iconfont icon-Left back" @click="goBack" />-->
-      <!--        </template>-->
-
-      <!--        <view class="tit full-size">-->
-      <!--          <view class="title-name">-->
-      <!--            {{ title }}-->
-      <!--          </view>-->
-      <!--        </view>-->
-
-      <!--        <template #right>-->
-      <!--          <slot name="right" />-->
-      <!--        </template>-->
-      <!--      </uni-nav-bar>-->
+      <view class="nav-right">
+        <slot name="right" />
+      </view>
     </view>
     <slot />
   </view>
@@ -62,12 +48,13 @@ const props = defineProps({
   // 文本颜色
   textColor: {
     type: String,
-    default: 'var(--color-text-primary, #1f2329)',
+    default: '#ffffff',
   },
-  // 背景色
+  // 背景色：默认使用偏浅的主题渐变（主题渐变上叠一层半透明白，随主题变化）
   background: {
     type: String,
-    default: 'var(--color-bg, #f5f6f8)',
+    default:
+      'linear-gradient(135deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.14) 100%), var(--theme-gradient, linear-gradient(135deg, #4aa3ff 0%, #2f7ae5 100%))',
   },
   // 是否有返回按钮
   hasBack: {
@@ -118,6 +105,9 @@ const _hasBack = computed(() => {
 <style scoped lang="scss">
 .nav-warp {
   background: transparent;
+  // 在 flex 列容器中也保持自身高度，由导航栏占位，页面无需再留 padding-top
+  flex: 0 0 auto;
+  box-shadow: 0 6rpx 20rpx rgba(var(--theme-color-rgb, 47, 142, 242), 0.12);
 }
 
 .app-mark {
@@ -148,9 +138,11 @@ const _hasBack = computed(() => {
     display: flex;
     justify-content: center;
     align-items: center;
+    z-index: 2;
   }
   .home {
     font-size: 44rpx;
+    color: #ffffff;
   }
 }
 
@@ -158,12 +150,27 @@ const _hasBack = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: 1;
 
   .title-name {
     font-size: 32rpx;
     font-weight: bold;
-    width: 60%;
+    max-width: 60%;
     text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+}
+
+.nav-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding-right: 24rpx;
+  z-index: 2;
 }
 </style>

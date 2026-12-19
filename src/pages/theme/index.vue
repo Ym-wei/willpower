@@ -1,10 +1,6 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">主题配色</view>
-      <view class="nav__space" />
-    </view>
+  <common-nav-bar title="主题配色" />
+  <view class="page" :style="[themeVarsRef]">
 
     <view class="content">
       <!-- 实时预览 -->
@@ -138,7 +134,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import {
   applyTheme,
   getThemeConfig,
@@ -160,7 +155,6 @@ interface ColorField {
   usage: string
 }
 
-const statusBarHeight = getStatusBarHeight()
 const presets = THEME_PRESETS
 const gradientPresets = GRADIENT_PRESETS
 const quickColors = [
@@ -293,42 +287,11 @@ onUnload(() => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
+  min-height: calc(100vh - 140rpx);
   background: $color-bg;
   box-sizing: border-box;
+  padding-top: $commonPadding;
   padding-bottom: 180rpx;
-}
-
-.nav {
-  height: 88rpx;
-  display: flex;
-  align-items: center;
-  padding: 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    font-size: 48rpx;
-    color: $text-title;
-    background: $color-surface;
-    border-radius: 50%;
-    box-shadow: $card-shadow;
-  }
-
-  &__title {
-    flex: 1;
-    text-align: center;
-    font-size: 32rpx;
-    font-weight: 600;
-    color: $text-title;
-    margin-right: 64rpx;
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .content {

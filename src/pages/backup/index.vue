@@ -1,10 +1,6 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">备份</view>
-      <view class="nav__space" />
-    </view>
+  <common-nav-bar title="备份" />
+  <view class="page" :style="[themeVarsRef]">
 
     <!-- Gitee 云端备份 -->
     <view class="group">
@@ -41,7 +37,6 @@
 import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { exportBackup, importBackup } from '@/shared/db'
 import {
   clearRepoConfig,
@@ -55,7 +50,6 @@ import {
   verifyRepo,
 } from '@/shared/utils/repoBackup'
 
-const statusBarHeight = getStatusBarHeight()
 const repoBound = ref(hasRepoBound())
 const repoOwner = ref(getRepoConfig().owner || '')
 const repoName = ref(getRepoConfig().repo || '')
@@ -264,39 +258,10 @@ const onImportCloud = async () => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 80rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 80rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .group {

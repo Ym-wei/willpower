@@ -1,8 +1,8 @@
 @font-face {
   font-family: "iconfont"; /* Project id 5259584 */
-  src: url('https://at.alicdn.com/t/c/font_5259584_ktfip0soi4h.woff2?t=1797479998476') format('woff2'),
-  url('https://at.alicdn.com/t/c/font_5259584_ktfip0soi4h.woff?t=1797479998476') format('woff'),
-  url('https://at.alicdn.com/t/c/font_5259584_ktfip0soi4h.ttf?t=1797479998476') format('truetype');
+  src: url('https://at.alicdn.com/t/c/font_5259584_u3ucd7quez.woff2?t=1797661314085') format('woff2'),
+  url('https://at.alicdn.com/t/c/font_5259584_u3ucd7quez.woff?t=1797661314085') format('woff'),
+  url('https://at.alicdn.com/t/c/font_5259584_u3ucd7quez.ttf?t=1797661314085') format('truetype');
 }
 
 .iconfont {
@@ -11,6 +11,22 @@
   font-style: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-Left:before {
+  content: "\e612";
+}
+
+.icon-Right:before {
+  content: "\e614";
+}
+
+.icon-shouqi:before {
+  content: "\e625";
+}
+
+.icon-xiala:before {
+  content: "\e626";
 }
 
 .icon-31yiwen:before {

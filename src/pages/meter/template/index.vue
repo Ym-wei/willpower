@@ -1,10 +1,6 @@
 <template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">修改模板</view>
-      <view class="nav__space" />
-    </view>
+  <common-nav-bar title="修改模板" />
+  <view class="page" :style="[themeVarsRef]">
 
     <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），房租、水费、垃圾费、楼梯灯费、网费、管理费为该房间各项固定费用。</view>
 
@@ -56,7 +52,6 @@
 import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { getStatusBarHeight } from '@/shared'
 import { getMeterTemplate, saveMeterTemplate, type MeterTemplateItem } from '@/shared/db'
 
 type FeeKey = 'rent' | 'price' | 'water' | 'garbage' | 'stairLight' | 'network' | 'manage'
@@ -78,7 +73,6 @@ const feeFields: FeeField[] = [
   { key: 'manage', label: '管理费', unit: '元/月' },
 ]
 
-const statusBarHeight = getStatusBarHeight()
 const items = ref<MeterTemplateItem[]>([])
 const newRoom = ref('')
 let loaded = false
@@ -142,39 +136,10 @@ const onSave = async () => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
-  padding: 0 $commonPadding 180rpx;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 180rpx;
   background: $color-bg;
   box-sizing: border-box;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    border-radius: 50%;
-    background: $color-surface;
-    color: $text-secondary;
-    font-size: 40rpx;
-    box-shadow: $card-shadow;
-  }
-
-  &__title {
-    font-size: 34rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__space {
-    width: 64rpx;
-  }
 }
 
 .tip {

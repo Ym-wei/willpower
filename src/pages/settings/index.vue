@@ -1,10 +1,6 @@
 ﻿<template>
-  <view class="page" :style="[{ paddingTop: statusBarHeight + 'px' }, themeVarsRef]">
-    <view class="nav">
-      <view class="nav__back" @click="goBack">‹</view>
-      <view class="nav__title">设置</view>
-      <view class="nav__space" />
-    </view>
+  <common-nav-bar title="设置" />
+  <view class="page" :style="[themeVarsRef]">
 
     <view class="content">
       <!-- 当前权限状态 -->
@@ -56,10 +52,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { getStatusBarHeight, themeVarsRef } from '@/shared'
+import { themeVarsRef } from '@/shared'
 import { resetRole, roleRef, setAccessByCode } from '@/shared/permission'
 
-const statusBarHeight = getStatusBarHeight()
 const code = ref('')
 
 const roleText = computed(() => {
@@ -101,43 +96,11 @@ const onLogout = () => {
 
 <style lang="scss" scoped>
 .page {
-  min-height: 100vh;
+  min-height: calc(100vh - 140rpx);
   background: $color-bg;
   box-sizing: border-box;
+  padding-top: $commonPadding;
   padding-bottom: 120rpx;
-}
-
-.nav {
-  height: 88rpx;
-  display: flex;
-  align-items: center;
-  padding: 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
-    text-align: center;
-    font-size: 48rpx;
-    color: $text-secondary;
-    background: $color-surface;
-    border-radius: 50%;
-    box-shadow: $card-shadow;
-    flex-shrink: 0;
-  }
-
-  &__title {
-    flex: 1;
-    text-align: center;
-    font-size: 32rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__space {
-    width: 64rpx;
-    flex-shrink: 0;
-  }
 }
 
 .content {

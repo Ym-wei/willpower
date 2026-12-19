@@ -1,5 +1,5 @@
 <template>
-  <view class="number-wrap" :style="{ width: `${width}rpx` }" :class="{ 'full-w': fullW }">
+  <view class="number-wrap" :style="fullW ? {} : { width: `${width}rpx` }" :class="{ 'full-w': fullW }">
     <view
       class="click-btn iconfont icon-jian left"
       :class="{ disabled: selfValue === min || disabled }"
