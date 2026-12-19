@@ -54,8 +54,8 @@ export interface MeterRecord {
 
 export type NoteType = 'text' | 'project'
 
-/** 项目笔记字段类型：text 文本 / date 日期 / radio 单选 / number 数值 */
-export type NoteFieldType = 'text' | 'date' | 'radio' | 'number'
+/** 项目笔记字段类型：text 文本 / date 日期 / radio 单选 / multi 多选 / number 数值 */
+export type NoteFieldType = 'text' | 'date' | 'radio' | 'multi' | 'number'
 
 /** 项目笔记的字段定义 */
 export interface NoteColumn {
@@ -250,7 +250,7 @@ const parseJsonArray = (raw: any): any[] => {
   }
 }
 
-const NOTE_FIELD_TYPES: NoteFieldType[] = ['text', 'date', 'radio', 'number']
+const NOTE_FIELD_TYPES: NoteFieldType[] = ['text', 'date', 'radio', 'multi', 'number']
 
 const normalizeColumnOptions = (raw: any): string[] => {
   if (!Array.isArray(raw)) return []
@@ -270,7 +270,7 @@ const normalizeNoteColumns = (raw: any): NoteColumn[] =>
       return {
         name: String(entry.name ?? '').trim(),
         type,
-        options: type === 'radio' ? normalizeColumnOptions(entry.options) : [],
+        options: type === 'radio' || type === 'multi' ? normalizeColumnOptions(entry.options) : [],
         secondary: entry.secondary === true,
       }
     }
@@ -1164,6 +1164,22 @@ export const exportBackup = async (): Promise<BackupData> => {
   }
 }
 
+/** 仅导出抄电表数据 + 抄表模板，用于自动备份 meter.json */
+export const exportMeterBackup = async () => {
+  const db = await getDriver()
+  const [meters, meterTemplate] = await Promise.all([db.listMeterRecords(), db.getMeterTemplate()])
+  const dataVersion = readNumberStorage(BACKUP_DATA_VERSION_KEY) + 1
+  writeNumberStorage(BACKUP_DATA_VERSION_KEY, dataVersion)
+  return {
+    version: 2,
+    scope: 'meter',
+    dataVersion,
+    exportedAt: new Date().toISOString(),
+    meters,
+    meterTemplate,
+  }
+}
+
 const parseMeterRecords = (raw: any): MeterRecord[] =>
   (Array.isArray(raw) ? raw : [])
     .filter((record: any) => record && typeof record.date === 'string' && Array.isArray(record.items))
@@ -1229,9 +1245,17 @@ export const importBackup = async (text: string) => {
     }))
 
   if (!options.length) {
+    const db = await getDriver()
+    // 抄表专用备份：整体替换抄表记录与模板，不影响打卡数据与笔记
+    if (data.scope === 'meter') {
+      const existingMeters = await db.listMeterRecords()
+      for (const record of existingMeters) await db.deleteMeterRecord(record.id)
+      for (const record of meters) await db.addMeterRecord(record.date, record.items)
+      if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)
+      return
+    }
     // 仅含部分数据的备份：合并导入，不影响打卡数据
     if (!meters.length && !notes.length) throw new Error('INVALID_BACKUP')
-    const db = await getDriver()
     const existing = await db.listMeterRecords()
     const existingMonths = new Set(existing.map((record) => String(record.date).slice(0, 7)))
     for (const record of meters) {

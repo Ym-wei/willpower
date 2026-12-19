@@ -7,7 +7,7 @@
       <view class="preview">
         <view class="preview__head">
           <text class="preview__label">实时预览</text>
-          <text class="preview__sub">切换下方颜色即时生效</text>
+          <text class="preview__sub">点击预设方案即时生效</text>
         </view>
         <view class="preview__gradient" :style="{ background: gradientPreview }">
           <text class="preview__gradient-text">{{ activeGradient ? activeGradient.name : 'Gradient' }}</text>
@@ -52,72 +52,25 @@
         </view>
       </view>
 
-      <!-- 基础颜色体系 -->
+      <!-- 自动切换主题 -->
       <view class="card">
         <view class="card__head">
-          <text class="card__title">基础颜色体系</text>
-          <text class="card__sub">点击色块选快捷色，或输入色值</text>
+          <text class="card__title">自动切换主题</text>
+          <text class="card__sub">按间隔轮换预设方案</text>
         </view>
-
-        <view v-for="field in baseFields" :key="field.key" class="color-field">
-          <view class="color-field__top">
-            <view
-              class="color-field__swatch"
-              :class="{ 'color-field__swatch--active': activeKey === field.key }"
-              :style="{ background: draft[field.key] }"
-              @click="toggleActive(field.key)"
-            />
-            <view class="color-field__meta">
-              <view class="color-field__label">
-                <text class="color-field__name">{{ field.label }}</text>
-                <text class="color-field__en">{{ field.en }}</text>
-              </view>
-              <text class="color-field__usage">{{ field.usage }}</text>
-            </view>
-            <input
-              class="color-field__input"
-              :value="draft[field.key]"
-              maxlength="7"
-              placeholder="#000000"
-              placeholder-class="color-field__ph"
-              @click.stop="activeKey = field.key"
-              @input="onHexInput(field.key, $event)"
-            />
-          </view>
-          <view v-if="activeKey === field.key" class="color-field__palette">
-            <view
-              v-for="color in quickColors"
-              :key="color"
-              class="color-field__chip"
-              :style="{ background: color }"
-              @click="pickColor(field.key, color)"
-            />
-          </view>
-        </view>
-      </view>
-
-      <!-- 渐变色 -->
-      <view class="card">
-        <view class="card__head">
-          <text class="card__title">渐变色</text>
-          <text class="card__sub">点击预设切换，不支持自定义</text>
-        </view>
-        <view class="gradients">
+        <view class="auto-days">
           <view
-            v-for="preset in gradientPresets"
-            :key="preset.name"
-            class="gradient-item"
-            @click="applyGradient(preset)"
+            v-for="opt in autoDaysOptions"
+            :key="opt.value"
+            class="auto-days__item"
+            :class="{ 'auto-days__item--active': autoDays === opt.value }"
+            @click="autoDays = opt.value"
           >
-            <view
-              class="gradient-item__swatch"
-              :class="{ 'gradient-item__swatch--active': activeGradient?.name === preset.name }"
-              :style="{ background: gradientBg(preset) }"
-            >
-              <text v-if="activeGradient?.name === preset.name" class="gradient-item__check">✓</text>
-            </view>
-            <text class="gradient-item__name">{{ preset.name }}</text>
+            {{ opt.label }}
           </view>
+        </view>
+        <view class="auto-days__tip">
+          {{ autoDays > 0 ? `保存后每 ${autoDays} 天自动切换到下一个预设主题` : '当前不自动切换主题' }}
         </view>
       </view>
 
@@ -138,6 +91,8 @@ import {
   applyTheme,
   getThemeConfig,
   setThemeConfig,
+  getAutoSwitchDays,
+  setAutoSwitchDays,
   THEME_PRESETS,
   GRADIENT_PRESETS,
   DEFAULT_THEME,
@@ -146,40 +101,16 @@ import {
   type GradientPreset,
 } from '@/shared/theme'
 
-type ColorKey = keyof ThemeConfig
-
-interface ColorField {
-  key: ColorKey
-  label: string
-  en: string
-  usage: string
-}
-
 const presets = THEME_PRESETS
 const gradientPresets = GRADIENT_PRESETS
-const quickColors = [
-  '#2f8ef2', '#5b7cf5', '#ff9f43', '#ff7a45',
-  '#ff5c58', '#1fae7a', '#7c5cff', '#4a5464',
-  '#f5f6f8', '#ffffff', '#1f2329', '#6b7280',
-]
-
-const baseFields: ColorField[] = [
-  { key: 'primary', label: '品牌主色', en: 'Primary', usage: '核心品牌色、主要按钮' },
-  { key: 'secondary', label: '品牌辅助色', en: 'Secondary', usage: '辅助品牌表达、次级操作' },
-  { key: 'accent', label: '强调色', en: 'Accent', usage: '特殊功能、重点信息' },
-  { key: 'background', label: '页面背景色', en: 'Background', usage: 'APP 整体页面背景' },
-  { key: 'surface', label: '卡片背景色', en: 'Surface', usage: '卡片、弹窗、模块背景' },
-  { key: 'textPrimary', label: '主要文字色', en: 'Text Primary', usage: '标题、正文' },
-  { key: 'textSecondary', label: '次要文字色', en: 'Text Secondary', usage: '描述、辅助信息' },
-  { key: 'textDisabled', label: '禁用文字色', en: 'Text Disabled', usage: '不可操作的文字' },
-  { key: 'border', label: '分割线颜色', en: 'Border / Divider', usage: '边框、分割线' },
-]
-
-const allFields = [...baseFields]
+const autoDaysOptions = [0, 1, 2, 3, 4, 5, 6, 7].map((value) => ({
+  value,
+  label: value === 0 ? '不切换' : `${value} 天`,
+}))
 
 const draft = reactive<ThemeConfig>({ ...DEFAULT_THEME })
 const activePreset = ref('')
-const activeKey = ref<ColorKey | ''>('')
+const autoDays = ref(0)
 let savedConfig: ThemeConfig = { ...DEFAULT_THEME }
 let savedSnapshot = ''
 
@@ -202,17 +133,6 @@ const activeGradient = computed<GradientPreset | null>(() => {
   )
 })
 
-const gradientBg = (preset: GradientPreset) =>
-  `linear-gradient(135deg, ${preset.start} 0%, ${preset.end} 100%)`
-
-const applyGradient = (preset: GradientPreset) => {
-  draft.gradientStart = preset.start
-  draft.gradientEnd = preset.end
-  activePreset.value = ''
-  activeKey.value = ''
-  preview()
-}
-
 const presetBg = (preset: (typeof presets)[number]) => {
   const c = preset.colors
   return { background: `linear-gradient(135deg, ${c.gradientStart} 0%, ${c.gradientEnd} 100%)` }
@@ -224,9 +144,8 @@ onLoad(() => {
   savedSnapshot = snapshot(savedConfig)
   const hit = presets.find((p) => snapshot(p.colors) === savedSnapshot)
   activePreset.value = hit ? hit.name : ''
+  autoDays.value = getAutoSwitchDays()
 })
-
-const goBack = () => uni.navigateBack()
 
 const preview = () => {
   applyTheme({ ...draft })
@@ -235,37 +154,13 @@ const preview = () => {
 const applyPreset = (preset: (typeof presets)[number]) => {
   Object.assign(draft, preset.colors)
   activePreset.value = preset.name
-  activeKey.value = ''
   preview()
-}
-
-const toggleActive = (key: ColorKey) => {
-  activeKey.value = activeKey.value === key ? '' : key
-}
-
-const pickColor = (key: ColorKey, color: string) => {
-  draft[key] = color
-  activePreset.value = ''
-  activeKey.value = ''
-  preview()
-}
-
-const onHexInput = (key: ColorKey, event: any) => {
-  const value = String(event.detail.value || '').trim()
-  draft[key] = value.startsWith('#') ? value : `#${value}`
-  activePreset.value = ''
-  if (/^#[0-9a-fA-F]{6}$/.test(draft[key])) preview()
 }
 
 const onSave = () => {
-  for (const field of allFields) {
-    if (!/^#[0-9a-fA-F]{6}$/.test(draft[field.key])) {
-      uni.showToast({ title: `${field.label}色值格式不正确`, icon: 'none' })
-      return
-    }
-  }
   savedConfig = setThemeConfig({ ...draft })
   savedSnapshot = snapshot(savedConfig)
+  setAutoSwitchDays(autoDays.value)
   uni.showToast({ title: '主题已保存', icon: 'success' })
   setTimeout(() => uni.navigateBack(), 400)
 }
@@ -273,7 +168,7 @@ const onSave = () => {
 const onReset = () => {
   Object.assign(draft, DEFAULT_THEME)
   activePreset.value = ''
-  activeKey.value = ''
+  autoDays.value = 0
   applyTheme({ ...DEFAULT_THEME })
 }
 
@@ -300,7 +195,7 @@ onUnload(() => {
 
 .preview {
   padding: 26rpx;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   background: $theme-soft;
   border: 1rpx solid $theme-line;
   margin-bottom: 24rpx;
@@ -325,7 +220,7 @@ onUnload(() => {
 
   &__gradient {
     height: 88rpx;
-    border-radius: 18rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -341,7 +236,7 @@ onUnload(() => {
 
   &__surface {
     padding: 24rpx;
-    border-radius: 20rpx;
+    border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
   }
@@ -406,7 +301,7 @@ onUnload(() => {
 
 .card {
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   padding: 26rpx;
   margin-bottom: 24rpx;
   box-shadow: $card-shadow;
@@ -446,7 +341,7 @@ onUnload(() => {
   &__swatch {
     width: 100%;
     height: 62rpx;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -475,163 +370,36 @@ onUnload(() => {
   }
 }
 
-.gradients {
+.auto-days {
   display: flex;
   flex-wrap: wrap;
   gap: 14rpx;
-}
 
-.gradient-item {
-  width: calc(25% - 11rpx);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8rpx;
-
-  &__swatch {
-    width: 100%;
-    height: 62rpx;
-    border-radius: 14rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 4rpx solid transparent;
-    box-sizing: border-box;
-  }
-
-  &__swatch--active {
-    border-color: $color-primary;
-  }
-
-  &__check {
-    font-size: 30rpx;
-    font-weight: 700;
-    color: #ffffff;
-    text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.18);
-  }
-
-  &__name {
-    font-size: 20rpx;
-    color: $text-body;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-}
-
-.color-field {
-  padding: 18rpx 0;
-  border-bottom: 1rpx solid $color-border;
-
-  &:last-child {
-    border-bottom: none;
-    padding-bottom: 4rpx;
-  }
-
-  &__top {
-    display: flex;
-    align-items: center;
-  }
-
-  &__swatch {
-    width: 56rpx;
-    height: 56rpx;
-    border-radius: 14rpx;
-    border: 2rpx solid $color-border;
-    box-sizing: border-box;
-    margin-right: 16rpx;
-    flex-shrink: 0;
-  }
-
-  &__swatch--active {
-    border-color: $color-primary;
-    box-shadow: 0 0 0 4rpx rgba(var(--color-primary-rgb), 0.14);
-  }
-
-  &__meta {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4rpx;
-  }
-
-  &__label {
-    display: flex;
-    align-items: baseline;
-    gap: 10rpx;
-  }
-
-  &__name {
+  &__item {
+    width: calc(25% - 11rpx);
+    height: 72rpx;
+    line-height: 72rpx;
+    text-align: center;
     font-size: 26rpx;
-    font-weight: 500;
-    color: $text-title;
-    flex-shrink: 0;
-  }
-
-  &__en {
-    font-size: 19rpx;
-    color: $text-muted;
-  }
-
-  &__usage {
-    font-size: 20rpx;
-    color: $text-muted;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__input {
-    width: 176rpx;
-    height: 60rpx;
-    flex-shrink: 0;
-    margin-left: 12rpx;
-    padding: 0 14rpx;
-    box-sizing: border-box;
+    color: $text-secondary;
     background: $color-bg;
     border: 1rpx solid $color-border;
-    border-radius: 12rpx;
-    font-size: 24rpx;
-    color: $text-body;
-    text-align: center;
-  }
-
-  &__ph {
-    color: $text-weak;
-  }
-
-  &__palette {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14rpx;
-    margin-top: 16rpx;
-    padding-left: 72rpx;
-  }
-
-  &__chip {
-    width: 44rpx;
-    height: 44rpx;
-    border-radius: 50%;
-    border: 2rpx solid $color-border;
+    border-radius: $smallRadius;
     box-sizing: border-box;
+
+    &--active {
+      color: $theme-color;
+      font-weight: 600;
+      background: $theme-soft;
+      border-color: $theme-line;
+    }
   }
-}
 
-.gradient-preview {
-  height: 88rpx;
-  border-radius: 18rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 8rpx;
-
-  &__text {
-    font-size: 26rpx;
-    font-weight: 600;
-    color: #ffffff;
-    letter-spacing: 2rpx;
+  &__tip {
+    margin-top: 18rpx;
+    font-size: 22rpx;
+    color: $text-muted;
+    line-height: 1.6;
   }
 }
 
@@ -659,7 +427,7 @@ onUnload(() => {
     height: 88rpx;
     line-height: 88rpx;
     text-align: center;
-    border-radius: 44rpx;
+    border-radius: $smallRadius;
     font-size: 30rpx;
     font-weight: 600;
   }

@@ -55,7 +55,7 @@ const goBack = () => {
   padding: 24rpx;
   margin-bottom: 16rpx;
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   box-shadow: $card-shadow;
 
   &__head {

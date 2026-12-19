@@ -151,7 +151,7 @@ const onSave = async () => {
 
 .card {
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 }
@@ -164,7 +164,7 @@ const onSave = async () => {
 
 .room-item {
   padding: 20rpx;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
 
@@ -180,7 +180,7 @@ const onSave = async () => {
     height: 44rpx;
     line-height: 44rpx;
     text-align: center;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     font-size: 22rpx;
     font-weight: 600;
     color: $theme-color;
@@ -232,7 +232,7 @@ const onSave = async () => {
     gap: 8rpx;
     height: 68rpx;
     padding: 0 14rpx;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
     box-sizing: border-box;
@@ -272,7 +272,7 @@ const onSave = async () => {
     height: 76rpx;
     padding: 0 20rpx;
     box-sizing: border-box;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     background: $color-bg;
     border: 1rpx solid $color-border;
     font-size: 26rpx;
@@ -284,7 +284,7 @@ const onSave = async () => {
     height: 76rpx;
     line-height: 76rpx;
     text-align: center;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     font-size: 26rpx;
     font-weight: 600;
     color: #ffffff;
@@ -307,7 +307,7 @@ const onSave = async () => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  border-radius: 44rpx;
+  border-radius: $smallRadius;
   font-size: 30rpx;
   font-weight: 600;
   color: #ffffff;

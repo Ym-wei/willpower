@@ -2,33 +2,45 @@
   <common-nav-bar title="备份" />
   <view class="page" :style="[themeVarsRef]">
 
-    <!-- Gitee 云端备份 -->
+    <!-- 两个操作按钮：上下布局 -->
+    <view class="action-btns">
+      <view class="action-btn action-btn--primary" @click="onBackupTap">
+        <text class="iconfont icon-shangchuan action-btn__icon" />
+        <view class="action-btn__body">
+          <text class="action-btn__title">备份数据</text>
+          <text class="action-btn__desc">{{ repoBound ? '上传当前数据至云端' : '先绑定 Gitee 仓库' }}</text>
+        </view>
+      </view>
+      <view class="action-btn action-btn--ghost" @click="onRestoreTap">
+        <text class="iconfont icon-xiazai_xiazai action-btn__icon" />
+        <view class="action-btn__body">
+          <text class="action-btn__title">拉取数据</text>
+          <text class="action-btn__desc">{{ repoBound ? '从云端恢复最新备份' : '先绑定 Gitee 仓库' }}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Gitee 云端仓库绑定信息 -->
     <view class="group">
       <view class="group__head">
-        <text class="group__title">Gitee 云端备份</text>
+        <text class="group__title">Gitee 云端仓库</text>
         <text :class="['group__tag', repoBound ? 'group__tag--on' : '']">
-          {{ repoBound ? `已绑定 ${repoOwner}/${repoName}` : '未绑定' }}
+          {{ repoBound ? `${repoOwner}/${repoName}` : '未绑定' }}
         </text>
       </view>
 
       <template v-if="repoBound">
-        <view class="cell cell--actions">
-          <view class="cell__btn" @click="onExportCloud">导出到云端</view>
-          <view class="cell__btn cell__btn--ghost" @click="onImportCloud">从云端导入</view>
-        </view>
-        <view class="hint">通过 Gitee 私有仓库备份，单文件 50MB。导入始终使用云端最新备份。</view>
+        <view class="hint">备份会上传两个文件：全量数据 willpower-data.json、抄电表数据 willpower-meter.json。拉取时选择对应文件即可。</view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
       </template>
-      <template v-else>
-        <view class="cell cell--full" @click="onBindRepo">
-          <view class="cell__icon cell__icon--cloud">☁️</view>
-          <view class="cell__body">
-            <text class="cell__title">绑定 Gitee 仓库</text>
-            <text class="cell__desc">Gitee 建一个私有仓库（空仓库），填仓库名即可。</text>
-          </view>
-          <text class="cell__arrow">›</text>
+      <view v-else class="cell cell--full" @click="onBindRepo">
+        <view class="cell__icon cell__icon--cloud">☁️</view>
+        <view class="cell__body">
+          <text class="cell__title">绑定 Gitee 仓库</text>
+          <text class="cell__desc">Gitee 建一个私有仓库（空仓库），填仓库名即可。</text>
         </view>
-      </template>
+        <text class="cell__arrow">›</text>
+      </view>
     </view>
   </view>
 </template>
@@ -38,6 +50,7 @@ import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { exportBackup, importBackup } from '@/shared/db'
+import { roleRef } from '@/shared/permission'
 import {
   clearRepoConfig,
   exportToRepo,
@@ -45,6 +58,7 @@ import {
   getRepoConfig,
   hasRepoBound,
   listRepoRoot,
+  METER_FILE_PATH,
   saveRepoConfig,
   verifyRepoToken,
   verifyRepo,
@@ -189,13 +203,23 @@ const onExportCloud = async () => {
   try {
     const data = await exportBackup()
     const json = JSON.stringify(data)
+    // 抄电表数据单独备份到新 JSON 文件
+    const meterJson = JSON.stringify({
+      version: data.version,
+      scope: 'meter',
+      dataVersion: data.dataVersion,
+      exportedAt: data.exportedAt,
+      meters: data.meters || [],
+      meterTemplate: data.meterTemplate || [],
+    })
     uni.hideLoading()
     uni.showLoading({ title: '上传到 Gitee', mask: true })
     const result = await exportToRepo(json)
+    const meterResult = await exportToRepo(meterJson, METER_FILE_PATH)
     uni.hideLoading()
     uni.showModal({
       title: result.isUpdate ? '云端已更新' : '云端备份成功',
-      content: `时间：${result.updatedAt}\n\n链接：${result.htmlUrl}`,
+      content: `时间：${result.updatedAt}\n\n主备份：${result.htmlUrl}\n\n电表备份：${meterResult.htmlUrl}`,
       showCancel: false,
     })
   } catch (e: any) {
@@ -226,6 +250,16 @@ const onImportCloud = async () => {
     return
   }
 
+  // mama 角色（仅抄电表）：只拉取抄表专用备份
+  if (roleRef.value === 'meter') {
+    const meterFile = files.find((f) => f.name === METER_FILE_PATH || f.path === METER_FILE_PATH)
+    if (!meterFile) {
+      uni.showToast({ title: '仓库里还没有抄表备份文件', icon: 'none' })
+      return
+    }
+    files = [meterFile]
+  }
+
   const pickFile = (): Promise<string> =>
     new Promise((resolve) => {
       if (files.length === 1) {
@@ -254,6 +288,24 @@ const onImportCloud = async () => {
     uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
   }
 }
+
+// ==================== 大圆圈入口 ====================
+
+const onBackupTap = () => {
+  if (!repoBound.value) {
+    onBindRepo()
+    return
+  }
+  onExportCloud()
+}
+
+const onRestoreTap = () => {
+  if (!repoBound.value) {
+    onBindRepo()
+    return
+  }
+  onImportCloud()
+}
 </script>
 
 <style lang="scss" scoped>
@@ -264,10 +316,79 @@ const onImportCloud = async () => {
   box-sizing: border-box;
 }
 
+.action-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  padding: 24rpx 0 32rpx;
+}
+
+.action-btn {
+  width: 100%;
+  height: 132rpx;
+  padding: 0 32rpx;
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  box-sizing: border-box;
+  border-radius: $smallRadius;
+  transition: transform 0.15s;
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &__icon {
+    font-size: 48rpx;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4rpx;
+  }
+
+  &__title {
+    font-size: 30rpx;
+    font-weight: 600;
+  }
+
+  &__desc {
+    font-size: 22rpx;
+    opacity: 0.82;
+  }
+
+  &--primary {
+    background: $theme-gradient;
+    color: #ffffff;
+    box-shadow: 0 12rpx 28rpx rgba(var(--theme-color-rgb), 0.26);
+
+    .action-btn__desc {
+      color: rgba(255, 255, 255, 0.85);
+    }
+  }
+
+  &--ghost {
+    background: $color-surface;
+    color: $theme-color;
+    border: 2rpx solid $theme-line;
+    box-shadow: $card-shadow;
+
+    .action-btn__desc {
+      color: $text-muted;
+      opacity: 1;
+    }
+  }
+}
+
 .group {
   background: $color-surface;
   margin: 0 0 24rpx;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 
@@ -309,12 +430,6 @@ const onImportCloud = async () => {
     border-bottom: none;
   }
 
-  &--actions {
-    gap: 16rpx;
-    border-bottom: none;
-    padding: 16rpx 0 8rpx;
-  }
-
   &--full {
     gap: 16rpx;
   }
@@ -322,7 +437,7 @@ const onImportCloud = async () => {
   &__icon {
     width: 72rpx;
     height: 72rpx;
-    border-radius: 18rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -357,25 +472,6 @@ const onImportCloud = async () => {
     font-size: 32rpx;
     color: $text-weak;
     margin-left: 8rpx;
-  }
-
-  &__btn {
-    flex: 1;
-    height: 72rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: $theme-gradient;
-    color: #fff;
-    font-size: 26rpx;
-    font-weight: 500;
-    border-radius: 12rpx;
-
-    &--ghost {
-      background: $color-surface;
-      color: $theme-color;
-      border: 1rpx solid $theme-color;
-    }
   }
 }
 

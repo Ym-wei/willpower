@@ -82,6 +82,7 @@ import {
   type MeterRecord,
   type MeterTemplateItem,
 } from '@/shared/db'
+import { autoBackupMeter } from '@/shared/utils/meterSync'
 
 const recordId = ref(0)
 const record = ref<MeterRecord | null>(null)
@@ -260,6 +261,8 @@ const onDelete = () => {
       if (!res.confirm) return
       try {
         await deleteMeterRecord(current.id)
+        // 删除抄表记录后自动备份 meter.json
+        autoBackupMeter()
         uni.showToast({ title: '已删除', icon: 'none' })
         setTimeout(() => {
           uni.navigateBack()
@@ -290,7 +293,7 @@ const onDelete = () => {
   display: flex;
   flex-direction: column;
   background: $color-surface;
-  border-radius: 28rpx;
+  border-radius: $smallRadius;
   padding: 24rpx 22rpx;
   box-shadow: $card-shadow;
 
@@ -324,7 +327,7 @@ const onDelete = () => {
   height: 100%;
   box-sizing: border-box;
   padding: 24rpx;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
   display: flex;
@@ -355,7 +358,7 @@ const onDelete = () => {
   padding: 0 18rpx;
   box-sizing: border-box;
   text-align: center;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
   font-size: 36rpx;
   font-weight: 700;
   flex-shrink: 0;
@@ -368,7 +371,7 @@ const onDelete = () => {
   align-items: center;
   gap: 10rpx;
   padding: 18rpx 8rpx;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   background: $color-surface;
 
   &--diff {
@@ -408,7 +411,7 @@ const onDelete = () => {
 
 .water-info {
   padding: 18rpx;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
   background: rgba(var(--theme-color-rgb), 0.08);
 
   &--none {
@@ -428,7 +431,7 @@ const onDelete = () => {
 .fee-list {
   display: flex;
   flex-direction: column;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   background: $color-surface;
   padding: 8rpx 18rpx;
 }
@@ -467,7 +470,7 @@ const onDelete = () => {
   align-items: center;
   justify-content: space-between;
   padding: 20rpx;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   background: $theme-soft;
 
   &__label {

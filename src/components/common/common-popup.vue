@@ -240,7 +240,7 @@ defineExpose({ open, close, getPopupStatus })
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-radius: $borderRadius $borderRadius 0 0;
+  border-radius: $smallRadius $smallRadius 0 0;
 
   &.no-padding {
     .popup-content {
@@ -260,15 +260,15 @@ defineExpose({ open, close, getPopupStatus })
     margin: 0 auto;
     left: 50%;
     transform: translateX(-50%);
-    border-radius: 30rpx;
+    border-radius: $smallRadius;
   }
   &.bottom {
     bottom: 0;
-    border-radius: 30rpx 30rpx 0 0;
+    border-radius: $smallRadius $smallRadius 0 0;
   }
   &.top {
     top: 0;
-    border-radius: 0 0 30rpx 30rpx;
+    border-radius: 0 0 $smallRadius $smallRadius;
   }
 }
 

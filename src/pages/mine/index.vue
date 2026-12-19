@@ -677,7 +677,7 @@ const groups = computed(() => {
   border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
   backdrop-filter: blur(20rpx);
   -webkit-backdrop-filter: blur(20rpx);
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   box-sizing: border-box;
   box-shadow: 0 10rpx 30rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
   opacity: 0;
@@ -690,7 +690,7 @@ const groups = computed(() => {
   &__icon {
     width: 80rpx;
     height: 80rpx;
-    border-radius: 22rpx;
+    border-radius: $smallRadius;
     flex-shrink: 0;
     margin-right: 24rpx;
     display: flex;
@@ -755,7 +755,7 @@ const groups = computed(() => {
     justify-content: center;
     background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.72);
     border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
-    border-radius: 18rpx;
+    border-radius: $smallRadius;
     box-sizing: border-box;
     box-shadow: 0 8rpx 24rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
     opacity: 0;
@@ -769,7 +769,7 @@ const groups = computed(() => {
   &__icon {
     width: 52rpx;
     height: 52rpx;
-    border-radius: 16rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -860,7 +860,7 @@ const groups = computed(() => {
   display: flex;
   align-items: center;
   padding: 22rpx 20rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   border: 2rpx solid $color-border;
   background: $color-surface-soft;
   box-sizing: border-box;
@@ -904,13 +904,13 @@ const groups = computed(() => {
 .inline-add {
   padding: 20rpx;
   margin-bottom: 16rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   background: $color-bg;
 
   &__input {
     height: 76rpx;
     padding: 0 20rpx;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     background: $color-surface;
     font-size: 28rpx;
     color: $text-title;
@@ -929,7 +929,7 @@ const groups = computed(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     border: 2rpx solid $color-border;
     background: $color-surface;
     color: $text-secondary;
@@ -970,7 +970,7 @@ const groups = computed(() => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  border-radius: 44rpx;
+  border-radius: $smallRadius;
   background: $theme-gradient;
   color: #ffffff;
   font-size: 30rpx;
@@ -988,7 +988,7 @@ const groups = computed(() => {
   min-height: 80rpx;
   margin-top: 20rpx;
   padding: 20rpx 24rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   font-size: 26rpx;
   line-height: 40rpx;
@@ -1009,7 +1009,7 @@ const groups = computed(() => {
   z-index: 1;
   margin: 0 24rpx 24rpx;
   padding: 32rpx 28rpx 28rpx;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.82);
   border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.9);
   box-shadow: 0 12rpx 32rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.12);
@@ -1024,7 +1024,7 @@ const groups = computed(() => {
   &__icon {
     width: 88rpx;
     height: 88rpx;
-    border-radius: 24rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1069,7 +1069,7 @@ const groups = computed(() => {
     box-sizing: border-box;
     background: $color-bg;
     border: 1rpx solid $color-border;
-    border-radius: 18rpx;
+    border-radius: $smallRadius;
   }
 
   &__input {
@@ -1111,7 +1111,7 @@ const groups = computed(() => {
     height: 88rpx;
     line-height: 88rpx;
     text-align: center;
-    border-radius: 44rpx;
+    border-radius: $smallRadius;
     background: $theme-gradient;
     color: #ffffff;
     font-size: 30rpx;

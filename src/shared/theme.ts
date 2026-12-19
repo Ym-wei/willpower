@@ -323,8 +323,96 @@ export const setThemeConfig = (config: ThemeConfig): ThemeConfig => {
 /** 恢复默认主题 */
 export const resetTheme = (): ThemeConfig => setThemeConfig({ ...DEFAULT_THEME })
 
-/** 启动时调用：读取本地配置并应用 */
-export const initTheme = (): ThemeConfig => applyTheme()
+/* ==================== 自动切换主题 ==================== */
+
+const AUTO_DAYS_KEY = 'wp_theme_auto_days'
+const AUTO_LAST_KEY = 'wp_theme_auto_last'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** 自动切换间隔选项：0 = 不切换 */
+export const AUTO_SWITCH_DAYS_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7]
+
+/** 读取自动切换间隔（天），0 表示不切换 */
+export const getAutoSwitchDays = (): number => {
+  try {
+    const days = Number(uni.getStorageSync(AUTO_DAYS_KEY))
+    return AUTO_SWITCH_DAYS_OPTIONS.includes(days) ? days : 0
+  } catch (e) {
+    return 0
+  }
+}
+
+/** 设置自动切换间隔（天），从当前时刻重新计时；0 表示关闭 */
+export const setAutoSwitchDays = (days: number): number => {
+  const value = Number(days)
+  const next = AUTO_SWITCH_DAYS_OPTIONS.includes(value) ? value : 0
+  try {
+    uni.setStorageSync(AUTO_DAYS_KEY, next)
+    uni.setStorageSync(AUTO_LAST_KEY, Date.now())
+  } catch (e) {
+    console.warn('save auto theme days failed', e)
+  }
+  return next
+}
+
+const isSameConfig = (a: ThemeConfig, b: ThemeConfig): boolean => {
+  const keys: Array<keyof ThemeConfig> = [
+    'primary',
+    'secondary',
+    'accent',
+    'background',
+    'surface',
+    'textPrimary',
+    'textSecondary',
+    'textDisabled',
+    'border',
+    'gradientStart',
+    'gradientEnd',
+  ]
+  return keys.every((key) => a[key].toLowerCase() === b[key].toLowerCase())
+}
+
+/**
+ * 检查是否到达自动切换时间：到点则切换到下一个预设主题并持久化。
+ * 返回是否发生了切换。
+ */
+export const checkAutoThemeSwitch = (): boolean => {
+  const days = getAutoSwitchDays()
+  if (days <= 0) return false
+  const now = Date.now()
+  let last = 0
+  try {
+    last = Number(uni.getStorageSync(AUTO_LAST_KEY)) || 0
+  } catch (e) {
+    last = 0
+  }
+  // 首次开启（没有上次切换时间）时从当前时刻开始计时
+  if (!last) {
+    try {
+      uni.setStorageSync(AUTO_LAST_KEY, now)
+    } catch (e) {
+      console.warn('save auto theme time failed', e)
+    }
+    return false
+  }
+  if (now - last < days * DAY_MS) return false
+
+  const curIndex = THEME_PRESETS.findIndex((preset) => isSameConfig(preset.colors, currentConfig))
+  const nextPreset = THEME_PRESETS[(curIndex + 1) % THEME_PRESETS.length]
+  setThemeConfig(nextPreset.colors)
+  try {
+    uni.setStorageSync(AUTO_LAST_KEY, now)
+  } catch (e) {
+    console.warn('save auto theme time failed', e)
+  }
+  return true
+}
+
+/** 启动时调用：检查自动切换并读取本地配置应用 */
+export const initTheme = (): ThemeConfig => {
+  checkAutoThemeSwitch()
+  return applyTheme()
+}
 
 /* ==================== 向后兼容的常量导出 ====================
  * 使用 `let` 导出，applyTheme 时会更新；import 方为实时绑定，

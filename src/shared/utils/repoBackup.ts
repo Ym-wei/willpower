@@ -9,7 +9,11 @@
 const TOKEN_KEY = 'gitee_repo_token'
 const OWNER_KEY = 'gitee_repo_owner'
 const REPO_KEY = 'gitee_repo_name'
-const FILE_PATH = 'willpower-data.json'
+/** 主备份文件（全量数据） */
+export const DATA_FILE_PATH = 'willpower-data.json'
+/** 抄电表数据单独备份文件 */
+export const METER_FILE_PATH = 'willpower-meter.json'
+const FILE_PATH = DATA_FILE_PATH
 
 const GITEE_API = 'https://gitee.com/api/v5'
 
@@ -205,7 +209,7 @@ export const verifyRepo = async (owner: string, repo: string, token?: string) =>
  * - 文件不存在 → 创建（PUT 不带 sha）
  * - 文件已存在 → 更新（PUT 带 sha，生成新 commit）
  */
-export const exportToRepo = async (json: string) => {
+export const exportToRepo = async (json: string, filePath: string = FILE_PATH) => {
   const { token, owner, repo } = getRepoConfig()
   if (!token) throw new Error('请先绑定 Gitee token')
   if (!owner || !repo) throw new Error('请先填写仓库信息')
@@ -214,7 +218,7 @@ export const exportToRepo = async (json: string) => {
   let sha: string | undefined
   try {
     const existRes = await http(
-      withToken(`${GITEE_API}/repos/${owner}/${repo}/contents/${FILE_PATH}`, token),
+      withToken(`${GITEE_API}/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}`, token),
       'GET',
     )
     if (existRes.statusCode === 200) {
@@ -249,14 +253,14 @@ export const exportToRepo = async (json: string) => {
   if (!isCreate) formParts.push(`sha=${encodeURIComponent(sha!)}`)
 
   const url = withToken(
-    `${GITEE_API}/repos/${owner}/${repo}/contents/${encodeURIComponent(FILE_PATH)}`,
+    `${GITEE_API}/repos/${owner}/${repo}/contents/${encodeURIComponent(filePath)}`,
     token,
   )
   const res = await http(url, method, { 'content-type': 'application/x-www-form-urlencoded' }, formParts.join('&'))
   const result = handleRes(res) as any
 
   const commitSha = result?.commit?.sha || ''
-  const htmlUrl = `https://gitee.com/${owner}/${repo}/blob/master/${FILE_PATH}`
+  const htmlUrl = `https://gitee.com/${owner}/${repo}/blob/master/${filePath}`
 
   return {
     commitSha,

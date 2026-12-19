@@ -479,7 +479,7 @@ const onDeleteOption = (option: CheckOption) => {
 
 .card {
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 }
@@ -539,7 +539,7 @@ const onDeleteOption = (option: CheckOption) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
 
   &--empty {
     opacity: 0;
@@ -695,7 +695,7 @@ const onDeleteOption = (option: CheckOption) => {
   display: flex;
   align-items: center;
   padding: 22rpx 20rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   border: 2rpx solid $color-border;
   background: $color-surface-soft;
   box-sizing: border-box;
@@ -740,7 +740,7 @@ const onDeleteOption = (option: CheckOption) => {
   margin-top: 20rpx;
   padding: 20rpx 24rpx;
   background: $color-surface-soft;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
 
   &__input {
     width: 100%;
@@ -755,7 +755,7 @@ const onDeleteOption = (option: CheckOption) => {
   &__input {
     height: 84rpx;
     padding: 0 24rpx;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     background: $color-bg;
     font-size: 28rpx;
     color: $text-title;
@@ -775,7 +775,7 @@ const onDeleteOption = (option: CheckOption) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   border: 2rpx solid $color-border;
   background: $color-surface-soft;
   color: $text-secondary;

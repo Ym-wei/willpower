@@ -105,7 +105,7 @@ defineExpose({ setFocus })
   align-items: center;
   padding: 5rpx $smallPadding;
   width: 100%;
-  border-radius: 10rpx;
+  border-radius: $smallRadius;
   .inp {
     flex: 1;
     font-size: $fontSize-mini;

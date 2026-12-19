@@ -47,30 +47,60 @@
         <view class="records__edit" @click="editFields">编辑字段</view>
       </view>
 
-      <view v-if="rows.length" class="table-wrap">
-        <scroll-view class="table-scroll" :scroll-x="!isLandscape" :scroll-y="isLandscape" enable-flex>
-          <view class="table">
-            <!-- 表头：序号列固定 -->
-            <view class="table__row table__row--head">
-              <view
-                class="table__cell table__cell--index table__cell--head table__orient-btn"
-                @click="toggleLandscape"
-              >
-                <text
-                  class="iconfont table__orient-icon"
-                  :class="isLandscape ? 'icon-tuichuquanping' : 'icon-quanping'"
-                />
-              </view>
-              <view
-                v-for="item in visibleColumns"
-                :key="item.ci"
-                class="table__cell table__cell--head"
-                :style="{ width: colWidth(item.col) }"
-              >
-                {{ item.col.name }}
-                <text v-if="item.col.secondary" class="table__sec-tag">次</text>
+      <view
+        v-if="rows.length"
+        class="table-wrap"
+        @touchstart="onTableTouchStart"
+        @touchmove="onTableTouchMove"
+        @touchend="onTableTouchEnd"
+        @touchcancel="onTableTouchEnd"
+      >
+        <!-- 表头独立出来：滚动页面时吸附在导航栏下方，横向滚动与主体同步 -->
+        <view class="table-head">
+          <scroll-view
+            class="table-scroll table-scroll--head"
+            :scroll-x="!isLandscape"
+            :scroll-left="headScrollLeft"
+            :scroll-with-animation="false"
+            enable-flex
+            @scroll="onHeadScroll"
+          >
+            <view class="table table--head">
+              <!-- 表头：序号列固定 -->
+              <view class="table__row table__row--head">
+                <view
+                  class="table__cell table__cell--index table__cell--head table__orient-btn"
+                  @click="toggleLandscape"
+                >
+                  <text
+                    class="iconfont table__orient-icon"
+                    :class="isLandscape ? 'icon-tuichuquanping' : 'icon-quanping'"
+                  />
+                </view>
+                <view
+                  v-for="item in visibleColumns"
+                  :key="item.ci"
+                  class="table__cell table__cell--head"
+                  :style="{ width: colWidth(item.col, item.ci) }"
+                >
+                  {{ item.col.name }}
+                  <text v-if="item.col.secondary" class="table__sec-tag">次</text>
+                </view>
               </view>
             </view>
+          </scroll-view>
+        </view>
+        <scroll-view
+          class="table-scroll"
+          :scroll-x="!isLandscape"
+          :scroll-y="isLandscape"
+          :scroll-left="bodyScrollLeft"
+          :scroll-top="landscapeScrollTop"
+          :scroll-with-animation="false"
+          enable-flex
+          @scroll="onBodyScroll"
+        >
+          <view class="table">
             <!-- 数据行：倒序展示（最新在前），保留原始索引供编辑/删除 -->
             <view v-for="entry in displayRows" :key="entry.ri" class="table__row" @click="openEditRecord(entry.ri)">
               <view class="table__cell table__cell--index">{{ entry.ri + 1 }}</view>
@@ -78,9 +108,24 @@
                 v-for="item in visibleColumns"
                 :key="item.ci"
                 class="table__cell"
-                :style="{ width: colWidth(item.col) }"
+                :style="{ width: colWidth(item.col, item.ci) }"
               >
+                <!-- 单选 / 多选：以带颜色的 tag 展示 -->
+                <view v-if="isChoiceType(item.col)" class="table__tags">
+                  <text
+                    v-for="tag in cellTags(item.col, entry.row[item.ci])"
+                    :key="tag"
+                    class="table__tag"
+                    :style="optionTagStyle(item.col, tag)"
+                  >
+                    {{ tag }}
+                  </text>
+                  <text v-if="!cellTags(item.col, entry.row[item.ci]).length" class="table__value table__value--empty">
+                    —
+                  </text>
+                </view>
                 <text
+                  v-else
                   class="table__value"
                   :class="{
                     'table__value--empty': !entry.row[item.ci],
@@ -98,7 +143,7 @@
                 v-for="item in visibleColumns"
                 :key="`total-${item.ci}`"
                 class="table__cell table__cell--total"
-                :style="{ width: colWidth(item.col) }"
+                :style="{ width: colWidth(item.col, item.ci) }"
               >
                 <text v-if="item.col.type === 'number'" class="table__value table__value--total">
                   {{ numberTotal(item.ci) }}
@@ -185,7 +230,7 @@
             <text class="field-card__secondary-text">次要字段（表格默认收起）</text>
           </view>
 
-          <view v-if="col.type === 'radio'" class="field-card__options">
+          <view v-if="col.type === 'radio' || col.type === 'multi'" class="field-card__options">
             <view v-for="(option, oi) in col.options" :key="oi" class="field-card__option">
               <input
                 v-model="col.options[oi]"
@@ -207,7 +252,7 @@
         </view>
 
         <view class="add-dash" @click="addField">＋ 新增字段</view>
-        <view class="field-list__hint">支持文本、日期、单选、数值；数值列底部自动合计。例如：时间（日期）、内容（文本）、金额（数值）。</view>
+        <view class="field-list__hint">支持文本、日期、单选、多选、数值；数值列底部自动合计。例如：时间（日期）、内容（文本）、金额（数值）。</view>
       </view>
     </common-popup>
 
@@ -268,13 +313,28 @@
           </view>
 
           <!-- 单选 -->
-          <view v-else class="record-form__radios">
+          <view v-else-if="col.type === 'radio'" class="record-form__radios">
             <view
               v-for="option in col.options"
               :key="option"
               class="record-form__radio"
               :class="{ 'record-form__radio--active': draft[ci] === option }"
+              :style="optionTagStyle(col, option, draft[ci] === option)"
               @click="selectRadio(ci, option)"
+            >
+              {{ option }}
+            </view>
+          </view>
+
+          <!-- 多选 -->
+          <view v-else-if="col.type === 'multi'" class="record-form__radios">
+            <view
+              v-for="option in col.options"
+              :key="option"
+              class="record-form__radio"
+              :class="{ 'record-form__radio--active': multiSelected(ci, option) }"
+              :style="optionTagStyle(col, option, multiSelected(ci, option))"
+              @click="toggleMulti(ci, option)"
             >
               {{ option }}
             </view>
@@ -320,6 +380,7 @@ const FIELD_TYPES: { value: NoteFieldType; label: string }[] = [
   { value: 'text', label: '文本' },
   { value: 'date', label: '日期' },
   { value: 'radio', label: '单选' },
+  { value: 'multi', label: '多选' },
   { value: 'number', label: '数值' },
 ]
 
@@ -337,8 +398,62 @@ const today = (() => {
 
 /** 表格横屏/竖屏切换：仅项目笔记，通过表格左上角 # 按钮手动切换（CSS 旋转模拟，不依赖系统屏幕方向） */
 const isLandscape = ref(false)
+/** 横屏全屏模式滚动：App 端旋转容器内 scroll-view 原生触摸滚动失效，改为触摸拖动驱动 scroll-top */
+const landscapeScrollTop = ref(0)
+let tableTouch: { startX: number; startTop: number } | null = null
+let landscapeActualTop = 0
+
 const toggleLandscape = () => {
   isLandscape.value = !isLandscape.value
+  tableTouch = null
+  landscapeActualTop = 0
+  landscapeScrollTop.value = 0
+}
+
+const onTableTouchStart = (e: any) => {
+  // #ifdef APP-PLUS
+  if (!isLandscape.value) return
+  const t = e?.touches?.[0]
+  if (!t) return
+  tableTouch = { startX: t.clientX, startTop: landscapeActualTop }
+  // #endif
+}
+const onTableTouchMove = (e: any) => {
+  // #ifdef APP-PLUS
+  if (!isLandscape.value || !tableTouch) return
+  const t = e?.touches?.[0]
+  if (!t) return
+  // 旋转 90° 后：屏幕向右拖动 = 表格向下滚动
+  landscapeScrollTop.value = Math.max(0, tableTouch.startTop + (t.clientX - tableTouch.startX))
+  if (e?.preventDefault) e.preventDefault()
+  // #endif
+}
+const onTableTouchEnd = () => {
+  // #ifdef APP-PLUS
+  if (!tableTouch) return
+  tableTouch = null
+  landscapeScrollTop.value = landscapeActualTop
+  // #endif
+}
+
+/** 表头与主体横向滚动同步（竖屏）：保证吸附的表头列和内容列对齐 */
+const headScrollLeft = ref(0)
+const bodyScrollLeft = ref(0)
+const onHeadScroll = (e: any) => {
+  if (isLandscape.value) return
+  const x = e?.detail?.scrollLeft ?? 0
+  headScrollLeft.value = x
+  if (Math.abs(bodyScrollLeft.value - x) > 0.5) bodyScrollLeft.value = x
+}
+const onBodyScroll = (e: any) => {
+  if (isLandscape.value) {
+    landscapeActualTop = e?.detail?.scrollTop ?? 0
+    if (!tableTouch) landscapeScrollTop.value = landscapeActualTop
+    return
+  }
+  const x = e?.detail?.scrollLeft ?? 0
+  bodyScrollLeft.value = x
+  if (Math.abs(headScrollLeft.value - x) > 0.5) headScrollLeft.value = x
 }
 
 const noteId = ref(0)
@@ -387,21 +502,168 @@ const numberTotal = (ci: number): string => {
   })
   return String(Math.round(sum * 100) / 100)
 }
-/** 列宽按字段类型分配：日期列固定宽度（YYMMDD 六位），文本列加宽容纳约 15 字，单选窄 */
-const colWidth = (col: FieldDraft) => {
-  // 横屏：不设固定宽度，交给 CSS flex 均分铺满整屏
-  if (isLandscape.value) return ''
-  if (col.type === 'date') return '150rpx'
-  if (col.type === 'radio') return '150rpx'
-  if (col.type === 'number') return '220rpx'
-  return '440rpx'
+/** 估算单字符宽度（rpx）：中文按字号，数字/字母约 0.6 字号，负号/小数点更窄 */
+const charWidthRpx = (ch: string, fontSize: number): number => {
+  if (/[\u4e00-\u9fa5\uff00-\uffef]/.test(ch)) return fontSize
+  if (ch === '-' || ch === '.' || ch === ' ') return fontSize * 0.38
+  return fontSize * 0.6
 }
-/** 单元格显示文本：日期列统一 YYMMDD（如 2026-01-09 → 260109），其余原样 */
+/** 估算文本宽度（rpx） */
+const textWidthRpx = (text: string, fontSize: number): number =>
+  Array.from(text).reduce((sum, ch) => sum + charWidthRpx(ch, fontSize), 0)
+
+// 单元格左右 padding 18rpx*2 + 少量余量；列最小宽度；文本列换行阈值
+const COL_PADDING_W = 48
+const MIN_COL_W = 120
+const TEXT_WRAP_CHARS = 15
+
+/** 自动列宽：取「表头标题宽度」与「单元格最大内容宽度」的较大者 */
+const autoColWidth = (col: FieldDraft, ci: number): string => {
+  const headerW = textWidthRpx(col.name, 24)
+  let contentW = 0
+  rows.value.forEach((row) => {
+    const text = cellText(col, row[ci])
+    if (text) contentW = Math.max(contentW, textWidthRpx(text, 26))
+  })
+  return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, contentW) + COL_PADDING_W))}rpx`
+}
+
+/** 是否选择类字段（单选 / 多选），表格里用 tag 展示 */
+const isChoiceType = (col: { type: NoteFieldType }) => col.type === 'radio' || col.type === 'multi'
+
+// 选项 tag 自动配色（按选项下标循环取色，颜色柔和且文字可读）
+const TAG_PALETTE = [
+  { color: '#2f8ef2', bg: 'rgba(47, 142, 242, 0.12)' },
+  { color: '#1fae7a', bg: 'rgba(31, 174, 122, 0.12)' },
+  { color: '#e06c1f', bg: 'rgba(224, 108, 31, 0.13)' },
+  { color: '#e5484d', bg: 'rgba(229, 72, 77, 0.12)' },
+  { color: '#7c5cff', bg: 'rgba(124, 92, 255, 0.12)' },
+  { color: '#0e93a6', bg: 'rgba(14, 147, 166, 0.12)' },
+  { color: '#d6409f', bg: 'rgba(214, 64, 159, 0.12)' },
+  { color: '#b78000', bg: 'rgba(183, 128, 0, 0.14)' },
+]
+
+const optionTagStyle = (col: { options: string[] }, option: string, active = false) => {
+  const idx = col.options.indexOf(option)
+  const hash = idx >= 0 ? idx : Array.from(option).reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+  const palette = TAG_PALETTE[hash % TAG_PALETTE.length]
+  return active
+    ? { backgroundColor: palette.color, color: '#ffffff' }
+    : { backgroundColor: palette.bg, color: palette.color }
+}
+
+/** 多选值以 JSON 数组字符串存储；兼容旧值/手动值（纯字符串视为单个选项） */
+const parseMulti = (value: unknown): string[] => {
+  const raw = String(value ?? '').trim()
+  if (!raw) return []
+  if (raw.startsWith('[')) {
+    try {
+      const list = JSON.parse(raw)
+      if (Array.isArray(list)) return list.map((item) => String(item)).filter(Boolean)
+    } catch (e) {
+      // 非合法 JSON，按单个值处理
+    }
+  }
+  return [raw]
+}
+
+const serializeMulti = (list: string[]) => (list.length ? JSON.stringify(list) : '')
+
+/** 单元格展示的 tag 列表（单选单值、多选多值） */
+const cellTags = (col: FieldDraft, value: unknown): string[] => {
+  if (col.type === 'radio') {
+    const raw = String(value ?? '')
+    return raw ? [raw] : []
+  }
+  if (col.type === 'multi') return parseMulti(value)
+  return []
+}
+
+/** 单选列自动列宽：取标题与所有选项 tag 宽度的较大者 */
+const autoChoiceColWidth = (col: FieldDraft, ci: number): string => {
+  const headerW = textWidthRpx(col.name, 24)
+  const tagWidth = (text: string) => textWidthRpx(text, 22) + 28
+  let contentW = 0
+  col.options.forEach((option) => {
+    if (option) contentW = Math.max(contentW, tagWidth(option))
+  })
+  rows.value.forEach((row) => {
+    cellTags(col, row[ci]).forEach((tag) => {
+      contentW = Math.max(contentW, tagWidth(tag))
+    })
+  })
+  return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, contentW) + COL_PADDING_W))}rpx`
+}
+
+/** 多选列自动列宽：参考文本规则——内容不超过 15 字按内容自适应，超过则换行并以 15 字宽封顶 */
+const autoMultiColWidth = (col: FieldDraft, ci: number): string => {
+  const headerW = textWidthRpx(col.name, 24)
+  const tagWidth = (text: string) => textWidthRpx(text, 22) + 28
+  const tagGap = 8
+  // 保证单个选项 tag 完整显示
+  let contentW = 0
+  col.options.forEach((option) => {
+    if (option) contentW = Math.max(contentW, tagWidth(option))
+  })
+  let maxChars = 0
+  rows.value.forEach((row) => {
+    const tags = cellTags(col, row[ci])
+    const text = cellText(col, row[ci])
+    if (text) maxChars = Math.max(maxChars, String(text).length)
+    if (tags.length) {
+      const lineW =
+        tags.reduce((sum, tag) => sum + tagWidth(tag), 0) + tagGap * (tags.length - 1)
+      contentW = Math.max(contentW, lineW)
+    }
+  })
+  if (maxChars > TEXT_WRAP_CHARS) {
+    const limitW = textWidthRpx('字'.repeat(TEXT_WRAP_CHARS), 22) + 28
+    return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, limitW) + COL_PADDING_W))}rpx`
+  }
+  return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, contentW) + COL_PADDING_W))}rpx`
+}
+
+/** 列宽按字段类型分配：日期列固定；数值/单选按内容自适应，多选参考文本规则；文本列不超过 15 字时按内容自适应，超过则换行并按 15 字宽封顶（横竖屏同一规则） */
+const colWidth = (col: FieldDraft, ci: number) => {
+  if (col.type === 'number') {
+    return autoColWidthWithTotal(col, ci)
+  }
+  if (col.type === 'date') return '150rpx'
+  if (col.type === 'multi') return autoMultiColWidth(col, ci)
+  if (col.type === 'radio') return autoChoiceColWidth(col, ci)
+  // 文本列
+  let maxChars = 0
+  rows.value.forEach((row) => {
+    const text = cellText(col, row[ci])
+    if (text) maxChars = Math.max(maxChars, String(text).length)
+  })
+  if (maxChars > TEXT_WRAP_CHARS) {
+    const headerW = textWidthRpx(col.name, 24)
+    const limitW = textWidthRpx('字'.repeat(TEXT_WRAP_CHARS), 26)
+    return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, limitW) + COL_PADDING_W))}rpx`
+  }
+  return autoColWidth(col, ci)
+}
+
+/** 数值列自动列宽：除单元格最大值外，还要容下合计行数值 */
+const autoColWidthWithTotal = (col: FieldDraft, ci: number): string => {
+  const headerW = textWidthRpx(col.name, 24)
+  let contentW = 0
+  rows.value.forEach((row) => {
+    const text = cellText(col, row[ci])
+    if (text) contentW = Math.max(contentW, textWidthRpx(text, 26))
+  })
+  const totalText = numberTotal(ci)
+  if (totalText) contentW = Math.max(contentW, textWidthRpx(totalText, 26))
+  return `${Math.max(MIN_COL_W, Math.ceil(Math.max(headerW, contentW) + COL_PADDING_W))}rpx`
+}
+/** 单元格显示文本：日期列统一 YY-MMDD（如 2026-01-09 → 26-0109），多选以顿号连接，其余原样 */
 const cellText = (col: FieldDraft, value: unknown): string => {
   const raw = String(value ?? '')
+  if (col.type === 'multi') return parseMulti(raw).join('、')
   if (!raw || col.type !== 'date') return raw
   const m = raw.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) || raw.match(/^(\d{4})(\d{2})(\d{2})$/)
-  if (m) return `${m[1].slice(2)}${pad(Number(m[2]))}${pad(Number(m[3]))}`
+  if (m) return `${m[1].slice(2)}-${pad(Number(m[2]))}${pad(Number(m[3]))}`
   return raw
 }
 /** 内容超过 15 字符才换行完整显示，否则保持单行不省略 */
@@ -503,7 +765,7 @@ const moveField = (ci: number, dir: -1 | 1) => {
 const setFieldType = (ci: number, next: NoteFieldType) => {
   const col = fieldDraft.value[ci]
   col.type = next
-  if (next === 'radio' && !col.options.length) col.options.push('')
+  if ((next === 'radio' || next === 'multi') && !col.options.length) col.options.push('')
 }
 
 const toggleFieldSecondary = (ci: number) => {
@@ -552,7 +814,7 @@ const validateFields = (drafts: FieldDraft[]): NoteColumn[] | null => {
   for (let i = 0; i < drafts.length; i++) {
     const col = drafts[i]
     const name = names[i]
-    if (col.type === 'radio') {
+    if (col.type === 'radio' || col.type === 'multi') {
       const options = cleanOptions(col.options)
       if (!options.length) {
         uni.showToast({ title: `「${name}」请填写选项`, icon: 'none' })
@@ -562,7 +824,7 @@ const validateFields = (drafts: FieldDraft[]): NoteColumn[] | null => {
         uni.showToast({ title: `「${name}」选项不能重复`, icon: 'none' })
         return null
       }
-      result.push({ name, type: 'radio', options, secondary: col.secondary === true })
+      result.push({ name, type: col.type, options, secondary: col.secondary === true })
     } else {
       result.push({ name, type: col.type, options: [], secondary: col.secondary === true })
     }
@@ -628,6 +890,16 @@ const clearDraft = (ci: number) => {
 
 const selectRadio = (ci: number, option: string) => {
   draft.value[ci] = draft.value[ci] === option ? '' : option
+}
+
+const multiSelected = (ci: number, option: string) => parseMulti(draft.value[ci]).includes(option)
+
+const toggleMulti = (ci: number, option: string) => {
+  const list = parseMulti(draft.value[ci])
+  const idx = list.indexOf(option)
+  if (idx >= 0) list.splice(idx, 1)
+  else list.push(option)
+  draft.value[ci] = serializeMulti(list)
 }
 
 const onPopupClose = () => {
@@ -769,6 +1041,11 @@ const onDelete = () => {
 
 <style lang="scss" scoped>
 .page {
+  // 导航栏高度：APP 端 = 状态栏占位 28px + 导航条 44px；H5 端无状态栏占位 = 44px
+  --nav-offset: 44px;
+  /* #ifdef APP-PLUS */
+  --nav-offset: 72px;
+  /* #endif */
   min-height: calc(100vh - 140rpx);
   padding: $commonPadding $commonPadding 120rpx;
   background: $color-bg;
@@ -782,7 +1059,7 @@ const onDelete = () => {
 /* ---------- 标题 / 正文卡片 ---------- */
 .editor {
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   padding: 10rpx 20rpx;
   box-shadow: $card-shadow;
 
@@ -866,7 +1143,7 @@ const onDelete = () => {
     color: $text-muted;
     background: $color-surface;
     border: 1rpx dashed $color-border;
-    border-radius: 20rpx;
+    border-radius: $smallRadius;
   }
 
   &__hint {
@@ -880,14 +1157,32 @@ const onDelete = () => {
 /* ---------- 数据表：横向滚动 + 首列固定 ---------- */
 .table-wrap {
   position: relative;
-  border-radius: 16rpx;
-  overflow: hidden;
+  border-radius: $smallRadius;
+  // 必须 visible，表头才能 sticky 吸附在页面滚动上
+  overflow: visible;
   box-shadow: $card-shadow;
+}
+
+/* 表头：滚动页面时吸附在导航栏下方，横向滚动与主体同步 */
+.table-head {
+  position: sticky;
+  top: var(--nav-offset, 44px);
+  z-index: 10;
+  border-radius: $smallRadius $smallRadius 0 0;
+  overflow: hidden;
+  background: $color-bg-muted;
+  box-shadow: 0 6rpx 12rpx rgba(17, 24, 39, 0.06);
 }
 
 .table-scroll {
   width: 100%;
   background: $color-surface;
+  border-radius: 0 0 $smallRadius $smallRadius;
+}
+
+.table-scroll--head {
+  border-radius: 0;
+  background: transparent;
 }
 
 .table {
@@ -1008,6 +1303,31 @@ const onDelete = () => {
     }
   }
 
+  // 单选 / 多选：彩色 tag 列表（多选自动换行）
+  &__tags {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8rpx;
+    padding: 10rpx 0;
+  }
+
+  &__tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 4rpx 14rpx;
+    border-radius: 8rpx;
+    font-size: 22rpx;
+    line-height: 1.4;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+  }
+
   &__sec-tag {
     margin-left: 6rpx;
     padding: 0 6rpx;
@@ -1070,7 +1390,7 @@ const onDelete = () => {
   font-weight: 500;
   color: $theme-color;
   background: $theme-soft;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
 }
 
 /* ---------- 编辑字段弹窗 ---------- */
@@ -1089,7 +1409,7 @@ const onDelete = () => {
   padding: 20rpx 22rpx 24rpx;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
 
   &__top {
     display: flex;
@@ -1154,7 +1474,7 @@ const onDelete = () => {
     margin-top: 16rpx;
     padding: 6rpx;
     background: $color-bg-muted;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
   }
 
   &__type {
@@ -1164,7 +1484,7 @@ const onDelete = () => {
     text-align: center;
     font-size: 24rpx;
     color: $text-secondary;
-    border-radius: 10rpx;
+    border-radius: $smallRadius;
 
     &--active {
       background: $theme-gradient;
@@ -1219,7 +1539,7 @@ const onDelete = () => {
     margin-top: 16rpx;
     padding: 16rpx 16rpx 8rpx;
     background: $color-surface;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     display: flex;
     flex-direction: column;
     gap: 12rpx;
@@ -1238,7 +1558,7 @@ const onDelete = () => {
     padding: 0 20rpx;
     background: $color-surface-soft;
     border: 1rpx solid $color-border;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     font-size: 25rpx;
     color: $text-body;
     box-sizing: border-box;
@@ -1281,7 +1601,7 @@ const onDelete = () => {
   color: $theme-color;
   background: $color-surface;
   border: 1rpx dashed rgba(var(--theme-color-rgb), 0.45);
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   box-sizing: border-box;
 }
 
@@ -1328,7 +1648,7 @@ const onDelete = () => {
     height: 76rpx;
     padding: 0 22rpx;
     background: $color-bg;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     font-size: 28rpx;
     color: $text-title;
     box-sizing: border-box;
@@ -1341,7 +1661,7 @@ const onDelete = () => {
     :deep(.number-wrap) {
       width: 100%;
       height: 76rpx;
-      border-radius: 14rpx;
+      border-radius: $smallRadius;
     }
   }
 
@@ -1364,7 +1684,7 @@ const onDelete = () => {
     justify-content: space-between;
     gap: 12rpx;
     background: $color-bg;
-    border-radius: 14rpx;
+    border-radius: $smallRadius;
     box-sizing: border-box;
 
     &--empty {
@@ -1419,10 +1739,8 @@ const onDelete = () => {
     border-radius: 32rpx;
 
     &--active {
-      background: $theme-gradient;
-      color: #ffffff;
       font-weight: 500;
-      box-shadow: 0 4rpx 12rpx rgba(var(--theme-color-rgb), 0.22);
+      box-shadow: 0 4rpx 12rpx rgba(17, 24, 39, 0.12);
     }
   }
 }
@@ -1456,9 +1774,9 @@ const onDelete = () => {
     width: 100%;
   }
 
-  // 各列平分剩余宽度；序号列/操作列固定
+  // 各列按 colWidth 计算出的宽度展示；序号列/操作列固定
   .table__cell {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-width: 96rpx;
 
     &--index,
@@ -1495,12 +1813,7 @@ const onDelete = () => {
   }
 
   // 表格容器：旋转 90° 铺满导航栏下方区域（导航栏不隐藏，也不留空隙）
-  // 导航栏高度：APP 端 = 状态栏占位 28px + 导航条 44px；H5 端无状态栏占位 = 44px
   .table-wrap {
-    --nav-offset: 44px;
-    /* #ifdef APP-PLUS */
-    --nav-offset: 72px;
-    /* #endif */
     position: fixed;
     top: 0;
     left: 0;
@@ -1512,34 +1825,53 @@ const onDelete = () => {
     background: $color-bg;
     border-radius: 0;
     box-shadow: none;
+    overflow: hidden;
   }
 
-  // 旋转坐标系内纵向滚动查看所有行
+  // 表头浮在滚动区域上方常驻：数据行从表头下方穿过，被不透明表头遮住
+  .table-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    border-radius: 0;
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  // 旋转坐标系内纵向滚动查看所有行：和原先一样占满容器高度
   .table-scroll {
     width: 100%;
     height: 100%;
+    border-radius: 0;
+  }
+
+  .table-scroll--head {
+    height: auto;
   }
 
   .table {
     display: flex;
     width: 100%;
     min-width: 100%;
+    // 顶部留出表头高度（68rpx 单元格 + 1rpx 边框）
+    padding-top: 69rpx;
+    box-sizing: border-box;
+  }
+
+  // 表头自身不需要顶部占位
+  .table--head {
+    padding-top: 0;
   }
 
   .table__row {
     width: 100%;
   }
 
-  // 表头吸顶：滚动时仍能看到列名与左上角切换按钮
-  .table__row--head {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-  }
-
-  // 各列平分剩余宽度；序号列/操作列固定
+  // 各列按 colWidth 计算出的宽度展示（横竖屏同一规则）；序号列/操作列固定
   .table__cell {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-width: 96rpx;
 
     &--index,

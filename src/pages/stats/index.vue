@@ -311,7 +311,7 @@ const goNotes = () => {
   align-items: center;
   padding: 28rpx 0;
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   box-shadow: $card-shadow;
 
   &__value {
@@ -331,7 +331,7 @@ const goNotes = () => {
   margin-bottom: 24rpx;
   padding: 28rpx 24rpx;
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   box-shadow: $card-shadow;
 
   &__head {

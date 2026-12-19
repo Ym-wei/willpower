@@ -65,6 +65,7 @@ import {
   type MeterItem,
   type MeterRecord,
 } from '@/shared/db'
+import { autoBackupMeter } from '@/shared/utils/meterSync'
 
 interface DraftRow {
   room: string
@@ -144,6 +145,8 @@ const onSubmit = async () => {
   }
   try {
     await addMeterRecord(getCurrentTime(true), items)
+    // 新增抄表记录后自动备份 meter.json
+    autoBackupMeter()
     uni.showToast({ title: '已保存', icon: 'success' })
     setTimeout(() => {
       uni.navigateBack()
@@ -181,7 +184,7 @@ const onSubmit = async () => {
 
 .card {
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 }
@@ -194,7 +197,7 @@ const onSubmit = async () => {
 
 .room-item {
   padding: 20rpx;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
 
@@ -210,7 +213,7 @@ const onSubmit = async () => {
     height: 44rpx;
     line-height: 44rpx;
     text-align: center;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     font-size: 22rpx;
     font-weight: 600;
     color: $theme-color;
@@ -250,7 +253,7 @@ const onSubmit = async () => {
     gap: 8rpx;
     height: 68rpx;
     padding: 0 14rpx;
-    border-radius: 12rpx;
+    border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
     box-sizing: border-box;
@@ -296,7 +299,7 @@ const onSubmit = async () => {
   color: #fff;
   font-size: 30rpx;
   font-weight: 500;
-  border-radius: 44rpx;
+  border-radius: $smallRadius;
   box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
 }
 </style>

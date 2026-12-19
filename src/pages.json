@@ -94,8 +94,7 @@
       "path": "pages/memo/edit/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "编辑笔记",
-        "pageOrientation": "auto"
+        "navigationBarTitleText": "编辑笔记"
       }
     },
     {

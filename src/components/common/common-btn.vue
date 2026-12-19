@@ -82,12 +82,12 @@ const btnClick = debounce(() => {
   justify-content: center;
   padding: 10rpx 20rpx;
   color: #fff;
-  border-radius: 30rpx;
+  border-radius: $smallRadius;
   border: 1px solid transparent;
   font-size: $fontSize-default;
 
   &.small-radius {
-    border-radius: 10rpx;
+    border-radius: $smallRadius;
   }
 
   &.full {

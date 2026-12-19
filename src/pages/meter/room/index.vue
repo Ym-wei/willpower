@@ -688,7 +688,7 @@ const goBack = () => {
     align-items: center;
     padding: 28rpx 0;
     background: $color-surface;
-    border-radius: 20rpx;
+    border-radius: $smallRadius;
     box-shadow: $card-shadow;
   }
 
@@ -737,7 +737,7 @@ const goBack = () => {
     flex-direction: column;
     align-items: center;
     padding: 18rpx 0;
-    border-radius: 16rpx;
+    border-radius: $smallRadius;
     background: $color-surface-soft;
   }
 
@@ -772,7 +772,7 @@ const goBack = () => {
 
 .card {
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 }

@@ -556,7 +556,7 @@ const goBack = () => {
     align-items: center;
     padding: 28rpx 0;
     background: $color-surface;
-    border-radius: 20rpx;
+    border-radius: $smallRadius;
     box-shadow: $card-shadow;
   }
 
@@ -575,7 +575,7 @@ const goBack = () => {
 
 .card {
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
   margin-bottom: 24rpx;
@@ -610,7 +610,7 @@ const goBack = () => {
     flex-direction: column;
     align-items: center;
     padding: 18rpx 0;
-    border-radius: 16rpx;
+    border-radius: $smallRadius;
     background: $color-surface-soft;
   }
 
@@ -726,14 +726,14 @@ const goBack = () => {
   display: flex;
   flex-direction: column;
   padding: 20rpx 18rpx;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
 
   &__badge {
     align-self: flex-start;
     padding: 4rpx 16rpx;
-    border-radius: 10rpx;
+    border-radius: $smallRadius;
     font-size: 26rpx;
     font-weight: 700;
   }
@@ -822,7 +822,7 @@ const goBack = () => {
 
 .income-row {
   padding: 18rpx 20rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   margin-bottom: 12rpx;
 

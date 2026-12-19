@@ -111,7 +111,7 @@ const onLogout = () => {
   display: flex;
   align-items: center;
   padding: 26rpx;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   background: $theme-soft;
   border: 1rpx solid $theme-line;
   margin-bottom: 24rpx;
@@ -119,7 +119,7 @@ const onLogout = () => {
   &__icon {
     width: 76rpx;
     height: 76rpx;
-    border-radius: 22rpx;
+    border-radius: $smallRadius;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -156,7 +156,7 @@ const onLogout = () => {
 
 .card {
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   padding: 26rpx;
   margin-bottom: 24rpx;
   box-shadow: $card-shadow;
@@ -189,7 +189,7 @@ const onLogout = () => {
   box-sizing: border-box;
   background: $color-bg;
   border: 1rpx solid $color-border;
-  border-radius: 18rpx;
+  border-radius: $smallRadius;
 
   &__input {
     flex: 1;
@@ -222,7 +222,7 @@ const onLogout = () => {
 .tips {
   margin: 20rpx 0 26rpx;
   padding: 18rpx 20rpx;
-  border-radius: 16rpx;
+  border-radius: $smallRadius;
   background: $color-surface-soft;
   font-size: 23rpx;
   color: $text-secondary;

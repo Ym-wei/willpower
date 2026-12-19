@@ -3,7 +3,7 @@ import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { watch } from 'vue'
 import { initAddToHome } from '@/shared/utils/addToHome'
 import { checkAppUpdate } from '@/shared/utils/wgtUpdate'
-import { initTheme } from '@/shared/theme'
+import { initTheme, checkAutoThemeSwitch } from '@/shared/theme'
 import { initPermission, roleRef } from '@/shared/permission'
 import { autoSyncMeterData } from '@/shared/utils/meterSync'
 
@@ -20,6 +20,8 @@ onLaunch(() => {
 
 // 受限权限（仅抄电表）进入应用时自动同步云端数据
 onShow(() => {
+  // 应用回到前台时检查一次自动切换主题
+  checkAutoThemeSwitch()
   autoSyncMeterData()
 })
 

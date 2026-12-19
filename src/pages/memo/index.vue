@@ -45,7 +45,7 @@
             @click="openNote(note)"
           >
             <view class="card__head">
-              <text class="card__title">{{ note.title || '未命名' }}</text>
+              <text v-if="note.title" class="card__title">{{ note.title }}</text>
               <text class="card__date">{{ formatDate(note.updatedAt) }}</text>
             </view>
             <template v-if="note.type === 'project'">
@@ -262,7 +262,7 @@ const openNote = (note: NoteItem) => {
 .card {
   position: relative;
   background: $color-surface;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
   overflow: hidden;
@@ -335,7 +335,7 @@ const openNote = (note: NoteItem) => {
   justify-content: center;
   gap: 12rpx;
   border: 2rpx dashed $theme-line;
-  border-radius: 20rpx;
+  border-radius: $smallRadius;
   background: rgba(var(--theme-color-rgb), 0.03);
 
   &:active {
@@ -360,7 +360,7 @@ const openNote = (note: NoteItem) => {
   padding: 4rpx 16rpx;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
-  border-radius: 14rpx;
+  border-radius: $smallRadius;
 
   &__record {
     display: flex;

@@ -244,7 +244,7 @@ defineExpose({ open, close })
     color: $text-body;
     background: $color-surface-soft;
     border: 1rpx solid $color-border;
-    border-radius: 16rpx;
+    border-radius: $smallRadius;
 
     &--on {
       color: $theme-color;
@@ -269,7 +269,7 @@ defineExpose({ open, close })
     font-size: 44rpx;
     color: $text-secondary;
     background: $color-surface-soft;
-    border-radius: 16rpx;
+    border-radius: $smallRadius;
   }
 
   &__month {
@@ -320,7 +320,7 @@ defineExpose({ open, close })
     height: 68rpx;
     line-height: 68rpx;
     text-align: center;
-    border-radius: 20rpx;
+    border-radius: $smallRadius;
     font-size: 28rpx;
     font-weight: 500;
     color: $text-body;
@@ -355,7 +355,7 @@ defineExpose({ open, close })
     text-align: center;
     font-size: 28rpx;
     font-weight: 500;
-    border-radius: 999rpx;
+    border-radius: $smallRadius;
 
     &--cancel {
       color: $text-secondary;

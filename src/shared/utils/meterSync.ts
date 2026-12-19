@@ -5,9 +5,16 @@
  * 自动拉取云端最新备份并更新本地数据。
  * 同步前先校验版本号：云端版本不高于本地已同步版本时不再导入。
  */
-import { getSyncedDataVersion, importBackup, setSyncedDataVersion } from '@/shared/db'
+import { exportMeterBackup, getSyncedDataVersion, importBackup, setSyncedDataVersion } from '@/shared/db'
 import { roleRef } from '@/shared/permission'
-import { fetchRepoFile, hasRepoBound, listRepoRoot } from '@/shared/utils/repoBackup'
+import {
+  DATA_FILE_PATH,
+  METER_FILE_PATH,
+  exportToRepo,
+  fetchRepoFile,
+  hasRepoBound,
+  listRepoRoot,
+} from '@/shared/utils/repoBackup'
 
 let syncing = false
 
@@ -49,6 +56,17 @@ const readCloudVersion = (text: string): number | null => {
   }
 }
 
+/** 抄表记录新增/删除后自动备份抄表数据（只上传 willpower-meter.json，静默失败不打扰） */
+export const autoBackupMeter = async () => {
+  if (!hasRepoBound()) return
+  try {
+    const data = await exportMeterBackup()
+    await exportToRepo(JSON.stringify(data), METER_FILE_PATH)
+  } catch (e) {
+    console.error('autoBackupMeter error:', e)
+  }
+}
+
 /** 拉取云端最新备份并更新本地数据；仅在角色为 meter 且已绑定仓库时执行 */
 export const autoSyncMeterData = async (): Promise<boolean> => {
   if (roleRef.value !== 'meter') return false
@@ -58,8 +76,11 @@ export const autoSyncMeterData = async (): Promise<boolean> => {
   try {
     const files = await listRepoRoot()
     if (!files.length) return false
-    // listRepoRoot 已按更新时间倒序，取最新一份
-    const latest = files[0]
+    // 仅抄表角色：优先只拉取抄表专用备份，其次主备份，最后取最新一份
+    const latest =
+      files.find((f) => f.name === METER_FILE_PATH || f.path === METER_FILE_PATH) ||
+      files.find((f) => f.name === DATA_FILE_PATH || f.path === DATA_FILE_PATH) ||
+      files[0]
     if (latest.sha && latest.sha === getSyncedSha()) return false
 
     const text = await fetchRepoFile(latest.path)

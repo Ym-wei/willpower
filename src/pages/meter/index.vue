@@ -179,7 +179,7 @@ const openDetail = (record: MeterRecord) => {
 
 .card {
   background: $color-surface;
-  border-radius: 24rpx;
+  border-radius: $smallRadius;
   padding: 24rpx;
   box-shadow: $card-shadow;
 }
@@ -303,7 +303,7 @@ const openDetail = (record: MeterRecord) => {
   color: #fff;
   font-size: 30rpx;
   font-weight: 500;
-  border-radius: 44rpx;
+  border-radius: $smallRadius;
   box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
 }
 </style>
