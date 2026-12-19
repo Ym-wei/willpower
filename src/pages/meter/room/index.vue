@@ -55,6 +55,32 @@
                 </view>
               </view>
 
+              <view v-if="entries.length && tpl" class="card fee-card">
+                <view class="fee-card__head">
+                  <text class="fee-card__title">电费与利润</text>
+                  <text class="fee-card__hint">电费成本 {{ ELECTRIC_COST_PER_KWH }} 元/度</text>
+                </view>
+                <view class="fee-summary">
+                  <view class="fee-summary__item">
+                    <text class="fee-summary__value">{{ formatAmount(electricIncome) }}</text>
+                    <text class="fee-summary__label">电费收入(元)</text>
+                  </view>
+                  <view class="fee-summary__item">
+                    <text class="fee-summary__value">{{ formatAmount(electricCost) }}</text>
+                    <text class="fee-summary__label">电费成本(元)</text>
+                  </view>
+                  <view class="fee-summary__item">
+                    <text class="fee-summary__value fee-summary__value--profit">{{ formatAmount(electricProfit) }}</text>
+                    <text class="fee-summary__label">电费利润(元)</text>
+                  </view>
+                </view>
+                <view v-if="baseFee > 0 || waterFee > 0 || electricPrice > 0" class="fee-config">
+                  <text v-if="baseFee > 0" class="fee-config__item">基础费用 ¥{{ formatAmount(baseFee) }}/月</text>
+                  <text v-if="waterFee > 0" class="fee-config__item">水费 ¥{{ formatAmount(waterFee) }}/月</text>
+                  <text v-if="electricPrice > 0" class="fee-config__item">电费单价 ¥{{ formatAmount(electricPrice) }}/度</text>
+                </view>
+              </view>
+
               <view v-if="entries.length" class="card chart-card">
                 <view class="chart-card__head">
                   <text class="chart-card__title">每月用量趋势</text>
@@ -117,21 +143,27 @@
                   <text class="list-card__hint">按时间倒序</text>
                 </view>
                 <view v-for="entry in entries" :key="entry.id" class="entry">
-                  <view class="entry__left">
-                    <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+                  <view class="entry__main">
+                    <view class="entry__left">
+                      <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+                    </view>
+                    <view class="entry__value-wrap">
+                      <text class="entry__value">{{ entry.value }}</text>
+                      <text class="entry__unit">度</text>
+                    </view>
+                    <text
+                      v-if="entry.diff !== null"
+                      class="entry__diff"
+                      :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
+                    >
+                      较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
+                    </text>
+                    <text v-else class="entry__diff entry__diff--none">—</text>
                   </view>
-                  <view class="entry__value-wrap">
-                    <text class="entry__value">{{ entry.value }}</text>
-                    <text class="entry__unit">度</text>
+                  <view v-if="entry.electric !== null" class="entry__fee">
+                    <text class="entry__fee-text">电费 ¥{{ formatAmount(entry.electric) }}</text>
+                    <text class="entry__fee-text">电费利润 ¥{{ formatAmount(entry.profit || 0) }}</text>
                   </view>
-                  <text
-                    v-if="entry.diff !== null"
-                    class="entry__diff"
-                    :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
-                  >
-                    较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
-                  </text>
-                  <text v-else class="entry__diff entry__diff--none">—</text>
                 </view>
               </view>
 
@@ -185,6 +217,32 @@
         <view class="overview__item">
           <text class="overview__value">{{ usage }}</text>
           <text class="overview__label">累计用量</text>
+        </view>
+      </view>
+
+      <view v-if="entries.length && tpl" class="card fee-card">
+        <view class="fee-card__head">
+          <text class="fee-card__title">电费与利润</text>
+          <text class="fee-card__hint">电费成本 {{ ELECTRIC_COST_PER_KWH }} 元/度</text>
+        </view>
+        <view class="fee-summary">
+          <view class="fee-summary__item">
+            <text class="fee-summary__value">{{ formatAmount(electricIncome) }}</text>
+            <text class="fee-summary__label">电费收入(元)</text>
+          </view>
+          <view class="fee-summary__item">
+            <text class="fee-summary__value">{{ formatAmount(electricCost) }}</text>
+            <text class="fee-summary__label">电费成本(元)</text>
+          </view>
+          <view class="fee-summary__item">
+            <text class="fee-summary__value fee-summary__value--profit">{{ formatAmount(electricProfit) }}</text>
+            <text class="fee-summary__label">电费利润(元)</text>
+          </view>
+        </view>
+        <view v-if="baseFee > 0 || waterFee > 0 || electricPrice > 0" class="fee-config">
+          <text v-if="baseFee > 0" class="fee-config__item">基础费用 ¥{{ formatAmount(baseFee) }}/月</text>
+          <text v-if="waterFee > 0" class="fee-config__item">水费 ¥{{ formatAmount(waterFee) }}/月</text>
+          <text v-if="electricPrice > 0" class="fee-config__item">电费单价 ¥{{ formatAmount(electricPrice) }}/度</text>
         </view>
       </view>
 
@@ -245,21 +303,27 @@
           <text class="list-card__hint">按时间倒序</text>
         </view>
         <view v-for="entry in entries" :key="entry.id" class="entry">
-          <view class="entry__left">
-            <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+          <view class="entry__main">
+            <view class="entry__left">
+              <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
+            </view>
+            <view class="entry__value-wrap">
+              <text class="entry__value">{{ entry.value }}</text>
+              <text class="entry__unit">度</text>
+            </view>
+            <text
+              v-if="entry.diff !== null"
+              class="entry__diff"
+              :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
+            >
+              较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
+            </text>
+            <text v-else class="entry__diff entry__diff--none">—</text>
           </view>
-          <view class="entry__value-wrap">
-            <text class="entry__value">{{ entry.value }}</text>
-            <text class="entry__unit">度</text>
+          <view v-if="entry.electric !== null" class="entry__fee">
+            <text class="entry__fee-text">电费 ¥{{ formatAmount(entry.electric) }}</text>
+            <text class="entry__fee-text">电费利润 ¥{{ formatAmount(entry.profit || 0) }}</text>
           </view>
-          <text
-            v-if="entry.diff !== null"
-            class="entry__diff"
-            :class="entry.diff > 0 ? 'entry__diff--up' : entry.diff < 0 ? 'entry__diff--down' : 'entry__diff--flat'"
-          >
-            较上次 {{ entry.diff > 0 ? '+' : '' }}{{ entry.diff }}
-          </text>
-          <text v-else class="entry__diff entry__diff--none">—</text>
         </view>
       </view>
 
@@ -276,11 +340,15 @@ import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
-import { getMeterRecords, type MeterRecord } from '@/shared/db'
+import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
+const template = ref<MeterTemplateItem[]>([])
 const room = ref('')
+
+/** 电费成本单价（元/度） */
+const ELECTRIC_COST_PER_KWH = 0.65
 
 /** 按房间号自然排序：301 < 302 < ... < 1001 */
 const roomCompare = (a: string, b: string) => {
@@ -340,14 +408,26 @@ const onSwiperChange = (event: any) => {
   uni.setNavigationBarTitle({ title: `房间 ${room.value} 记录` })
 }
 
+const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100
+const formatAmount = (value: number) => round2(value).toFixed(2)
+
+/** 当前房间的抄表模板配置（电费单价与各项固定费用） */
+const tpl = computed<MeterTemplateItem | undefined>(() =>
+  template.value.find((item) => item.room === room.value),
+)
+
 interface RoomEntry {
   id: number
   date: string
   value: number
   diff: number | null
+  /** 本期电费（用量 × 模板电费单价），无上期读数或未配置单价时为 null */
+  electric: number | null
+  /** 本期电费利润（用量 × 模板电费单价 - 用量 × 0.65） */
+  profit: number | null
 }
 
-/** 当前房间的所有记录（按时间倒序），并计算较上一条的变化 */
+/** 当前房间的所有记录（按时间倒序），并计算较上一条的变化、电费与电费利润 */
 const entries = computed<RoomEntry[]>(() => {
   const target = room.value
   if (!target) return []
@@ -356,13 +436,18 @@ const entries = computed<RoomEntry[]>(() => {
     const item = record.items.find((entry) => entry.room === target)
     if (item) list.push({ id: record.id, date: record.date, value: item.value })
   })
+  const price = Number(tpl.value?.price || 0)
   return list.map((entry, index) => {
     const prev = list[index + 1]
     const diff =
       prev && Number.isFinite(entry.value - prev.value)
-        ? Math.round((entry.value - prev.value) * 100) / 100
+        ? round2(entry.value - prev.value)
         : null
-    return { ...entry, diff }
+    const periodUsage = diff !== null && diff > 0 ? diff : 0
+    const electric = diff !== null && price > 0 ? round2(periodUsage * price) : null
+    const cost = diff !== null ? round2(periodUsage * ELECTRIC_COST_PER_KWH) : 0
+    const profit = electric !== null ? round2(electric - cost) : null
+    return { ...entry, diff, electric, profit }
   })
 })
 
@@ -373,8 +458,24 @@ const usage = computed(() => {
   if (list.length < 2) return 0
   const newest = list[0].value
   const oldest = list[list.length - 1].value
-  return Math.round((newest - oldest) * 100) / 100
+  return round2(newest - oldest)
 })
+
+/* ---------- 该房间费用与利润：电费成本 0.65 元/度 ---------- */
+const electricPrice = computed(() => round2(tpl.value?.price || 0))
+const waterFee = computed(() => round2(tpl.value?.water || 0))
+const baseFee = computed(() =>
+  round2(
+    Number(tpl.value?.rent || 0) +
+      Number(tpl.value?.garbage || 0) +
+      Number(tpl.value?.stairLight || 0) +
+      Number(tpl.value?.network || 0) +
+      Number(tpl.value?.manage || 0),
+  ),
+)
+const electricIncome = computed(() => round2(usage.value * electricPrice.value))
+const electricCost = computed(() => round2(usage.value * ELECTRIC_COST_PER_KWH))
+const electricProfit = computed(() => round2(electricIncome.value - electricCost.value))
 
 /* ---------- 折线图：每月用量（纯 SVG + CSS，三端通用） ---------- */
 interface MonthUsagePoint {
@@ -502,7 +603,9 @@ const formatEntryMonth = (value: string) => {
 }
 
 const load = async () => {
-  records.value = await getMeterRecords()
+  const [list, tplList] = await Promise.all([getMeterRecords(), getMeterTemplate()])
+  records.value = list
+  template.value = tplList
   currentIndex.value = Math.max(0, rooms.value.indexOf(room.value))
 }
 
@@ -668,6 +771,71 @@ const goBack = () => {
   }
 }
 
+.fee-card {
+  margin-bottom: 24rpx;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  &__title {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__hint {
+    font-size: 21rpx;
+    color: $text-muted;
+  }
+}
+
+.fee-summary {
+  display: flex;
+  gap: 16rpx;
+
+  &__item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18rpx 0;
+    border-radius: 16rpx;
+    background: $color-surface-soft;
+  }
+
+  &__value {
+    font-size: 32rpx;
+    font-weight: 700;
+    color: $theme-color;
+
+    &--profit {
+      color: $accent-orange;
+    }
+  }
+
+  &__label {
+    margin-top: 6rpx;
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+}
+
+.fee-config {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 24rpx;
+  margin-top: 14rpx;
+
+  &__item {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+}
+
 .card {
   background: $color-surface;
   border-radius: 20rpx;
@@ -822,13 +990,29 @@ const goBack = () => {
 }
 
 .entry {
-  display: flex;
-  align-items: center;
   padding: 20rpx 0;
   border-bottom: 1rpx solid $color-border;
 
   &:last-child {
     border-bottom: none;
+  }
+
+  &__main {
+    display: flex;
+    align-items: center;
+  }
+
+  &__fee {
+    display: flex;
+    align-items: center;
+    gap: 24rpx;
+    margin-top: 8rpx;
+    padding-left: 150rpx;
+  }
+
+  &__fee-text {
+    font-size: 22rpx;
+    color: $text-muted;
   }
 
   &__left {

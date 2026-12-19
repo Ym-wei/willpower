@@ -192,21 +192,23 @@ const waterInfoText = (item: MeterItem) => {
   return `水表读数 ${item.water} 吨 · 上月 ${prevText} 吨`
 }
 
-/** 各房间费用明细：合计 = 基础费用（房租+垃圾费+楼梯灯费）+ 水费 + 电费 */
+/** 各房间费用明细：合计 = 基础费用（房租+垃圾费+楼梯灯费+网费+管理费）+ 水费 + 电费 */
 const feesOf = (item: MeterItem) => {
   const tpl = roomTemplate(item.room)
   const rent = round2(tpl?.rent || 0)
   const price = Number(tpl?.price || 0)
   const garbage = round2(tpl?.garbage || 0)
   const stairLight = round2(tpl?.stairLight || 0)
-  const base = round2(rent + garbage + stairLight)
+  const network = round2(tpl?.network || 0)
+  const manage = round2(tpl?.manage || 0)
+  const base = round2(rent + garbage + stairLight + network + manage)
   const diff = diffValue(item)
   const usage = diff !== null && diff > 0 ? diff : 0
   const electric = round2(usage * price)
   const waterCopied = hasWaterMeter(item)
   const water = waterCopied ? round2(tpl?.water || 0) : 0
   const total = round2(base + water + electric)
-  return { rent, price, usage, electric, water, waterCopied, garbage, stairLight, base, total }
+  return { rent, price, usage, electric, water, waterCopied, garbage, stairLight, network, manage, base, total }
 }
 
 const feeRows = (item: MeterItem) => {
@@ -215,6 +217,8 @@ const feeRows = (item: MeterItem) => {
     { label: '房租', value: fee.rent },
     { label: '垃圾费', value: fee.garbage },
     { label: '楼梯灯费', value: fee.stairLight },
+    { label: '网费', value: fee.network },
+    { label: '管理费', value: fee.manage },
   ]
   const rows = baseItems
     .filter((entry) => entry.value > 0)

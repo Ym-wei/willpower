@@ -19,7 +19,7 @@ export interface DayMark {
   note: string
 }
 
-/** 抄表模板项：房间号 + 电费单价（元/度）+ 固定费用（房租/水费/垃圾费/楼梯灯费，不填为 0） */
+/** 抄表模板项：房间号 + 电费单价（元/度）+ 固定费用（房租/水费/垃圾费/楼梯灯费/网费/管理费，不填为 0） */
 export interface MeterTemplateItem {
   room: string
   /** 房租 */
@@ -32,6 +32,10 @@ export interface MeterTemplateItem {
   garbage: number
   /** 楼梯灯费 */
   stairLight: number
+  /** 网费 */
+  network: number
+  /** 管理费 */
+  manage: number
 }
 
 export interface MeterItem {
@@ -86,6 +90,8 @@ export const DEFAULT_METER_TEMPLATE: MeterTemplateItem[] = DEFAULT_METER_ROOMS.m
   garbage: 0,
   water: 0,
   stairLight: 0,
+  network: 0,
+  manage: 0,
 }))
 
 export interface BackupData {
@@ -209,12 +215,14 @@ const normalizeMeterTemplate = (raw: any): MeterTemplateItem[] => {
         garbage: normalizePrice(entry.garbage),
         water: normalizePrice(entry.water),
         stairLight: normalizePrice(entry.stairLight),
+        network: normalizePrice(entry.network),
+        manage: normalizePrice(entry.manage),
       })
       return
     }
     const room = String(entry ?? '').trim()
     if (!room || result.some((item) => item.room === room)) return
-    result.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0 })
+    result.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0, network: 0, manage: 0 })
   })
   return result
 }
@@ -553,7 +561,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
       )
       if (latest.length) {
         const rooms = normalizeRooms(parseMeterItems(latest[0].items).map((item) => item.room))
-        if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0 }))
+        if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0, network: 0, manage: 0 }))
       }
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
@@ -834,7 +842,7 @@ const createStorageDriver = (): Driver => {
         .slice()
         .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))[0]
       const rooms = normalizeRooms((latest?.items || []).map((item) => item.room))
-      if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0 }))
+      if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0, network: 0, manage: 0 }))
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
     async saveMeterTemplate(items) {

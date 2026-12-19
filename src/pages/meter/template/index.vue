@@ -6,7 +6,7 @@
       <view class="nav__space" />
     </view>
 
-    <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），房租、水费、垃圾费、楼梯灯费为该房间各项固定费用。</view>
+    <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），房租、水费、垃圾费、楼梯灯费、网费、管理费为该房间各项固定费用。</view>
 
     <view class="card">
       <view v-if="items.length" class="room-list">
@@ -59,7 +59,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
 import { getMeterTemplate, saveMeterTemplate, type MeterTemplateItem } from '@/shared/db'
 
-type FeeKey = 'rent' | 'price' | 'water' | 'garbage' | 'stairLight'
+type FeeKey = 'rent' | 'price' | 'water' | 'garbage' | 'stairLight' | 'network' | 'manage'
 
 interface FeeField {
   key: FeeKey
@@ -67,13 +67,15 @@ interface FeeField {
   unit: string
 }
 
-// 展示顺序：房租、电费、水费、垃圾费、楼梯灯费
+// 展示顺序：房租、电费、水费、垃圾费、楼梯灯费、网费、管理费
 const feeFields: FeeField[] = [
   { key: 'rent', label: '房租', unit: '元/月' },
   { key: 'price', label: '电费', unit: '元/度' },
   { key: 'water', label: '水费', unit: '元/月' },
   { key: 'garbage', label: '垃圾费', unit: '元/月' },
   { key: 'stairLight', label: '楼梯灯费', unit: '元/月' },
+  { key: 'network', label: '网费', unit: '元/月' },
+  { key: 'manage', label: '管理费', unit: '元/月' },
 ]
 
 const statusBarHeight = getStatusBarHeight()
@@ -112,7 +114,7 @@ const addRoom = () => {
     uni.showToast({ title: '房间已存在', icon: 'none' })
     return
   }
-  items.value.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0 })
+  items.value.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0, network: 0, manage: 0 })
   newRoom.value = ''
 }
 

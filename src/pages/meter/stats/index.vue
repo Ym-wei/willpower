@@ -80,6 +80,92 @@
       </view>
     </view>
 
+    <!-- 近一年收入：按抄表月份小计，电费成本按 0.65 元/度 -->
+    <view v-if="incomeTrend.hasData" class="card income-card">
+      <view class="card__head">
+        <text class="card__title">近一年收入</text>
+        <text class="card__hint">按月份小计 · 单位：元</text>
+      </view>
+
+      <view class="trend-summary">
+        <view class="trend-summary__item">
+          <text class="trend-summary__value">{{ incomeTrend.incomeTotalText }}</text>
+          <text class="trend-summary__label">近一年收入(元)</text>
+        </view>
+        <view class="trend-summary__item">
+          <text class="trend-summary__value">{{ incomeTrend.costTotalText }}</text>
+          <text class="trend-summary__label">电费成本(元)</text>
+        </view>
+        <view class="trend-summary__item">
+          <text class="trend-summary__value">{{ incomeTrend.profitTotalText }}</text>
+          <text class="trend-summary__label">电费利润(元)</text>
+        </view>
+      </view>
+
+      <view class="chart chart--income">
+        <view
+          v-for="line in incomeTrend.gridLines"
+          :key="'ig-' + line.key"
+          class="chart__grid"
+          :style="{ top: line.top + 'rpx' }"
+        >
+          <text class="chart__grid-label">{{ line.label }}</text>
+          <view class="chart__grid-line" />
+        </view>
+
+        <view
+          v-for="(seg, i) in incomeTrend.segments"
+          :key="'iseg-' + i"
+          class="chart__segment"
+          :style="seg.style"
+        />
+
+        <view
+          v-for="(pt, i) in incomeTrend.points"
+          :key="'ipt-' + i"
+          class="chart__point"
+          :style="{ left: pt.x + 'rpx', top: pt.y + 'rpx' }"
+        >
+          <view class="chart__dot" />
+          <text v-if="pt.valueText" class="chart__value">{{ pt.valueText }}</text>
+        </view>
+
+        <view
+          v-for="(pt, i) in incomeTrend.points"
+          :key="'im-' + i"
+          class="chart__month"
+          :class="{ 'chart__month--peak': i === incomeTrend.peakIndex }"
+          :style="{ left: pt.x + 'rpx' }"
+        >{{ pt.label }}</view>
+      </view>
+
+      <view class="income-detail">
+        <view class="income-detail__head">
+          <text class="income-detail__title">收入明细</text>
+          <text class="income-detail__hint">电费成本 {{ ELECTRIC_COST_PER_KWH }} 元/度</text>
+        </view>
+        <view
+          v-for="row in incomeTrend.detailRows"
+          :key="row.key"
+          class="income-row"
+        >
+          <view class="income-row__top">
+            <text class="income-row__month">{{ row.label }}</text>
+            <text class="income-row__total">¥{{ row.incomeText }}</text>
+          </view>
+          <view class="income-row__parts">
+            <text class="income-row__part">基础 ¥{{ row.baseText }}</text>
+            <text class="income-row__part">水费 ¥{{ row.waterText }}</text>
+            <text class="income-row__part">电费 ¥{{ row.electricText }}</text>
+          </view>
+          <view class="income-row__foot">
+            <text class="income-row__cost">电费成本 ¥{{ row.costText }}</text>
+            <text class="income-row__profit">电费利润 ¥{{ row.profitText }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
     <view v-if="roomStats.length" class="card">
       <view class="card__head">
         <text class="card__title">各房间用量</text>
@@ -115,10 +201,14 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getStatusBarHeight } from '@/shared'
 import { roomStyle } from '@/shared/utils/roomColors'
-import { getMeterRecords, type MeterRecord } from '@/shared/db'
+import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
 
 const statusBarHeight = getStatusBarHeight()
 const records = ref<MeterRecord[]>([])
+const template = ref<MeterTemplateItem[]>([])
+
+/** 电费成本单价（元/度） */
+const ELECTRIC_COST_PER_KWH = 0.65
 
 /** 按房间号自然排序：301 < 302 < 1001 < 1002 */
 const roomCompare = (a: string, b: string) => {
@@ -276,8 +366,169 @@ const yearTrend = computed(() => {
   }
 })
 
+/** 近 12 个自然月（含当月），key: YYYY-MM，label: M月 */
+const recentMonths = () => {
+  const now = new Date()
+  const list: { key: string; label: string }[] = []
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    list.push({
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      label: `${d.getMonth() + 1}月`,
+    })
+  }
+  return list
+}
+
+const formatAmount = (value: number) => round2(value).toFixed(2)
+
+/** 折线图 Y 轴刻度用紧凑写法：12500 -> 1.25万，1500 -> 1.5k */
+const formatAxisAmount = (value: number) => {
+  if (value >= 10000) return `${round2(value / 10000)}万`
+  if (value >= 1000) return `${round2(value / 1000)}k`
+  return String(round2(value))
+}
+
+/**
+ * 近一年收入：每条记录相对上一条的用电量按模板电费单价计电费，
+ * 加上基础费用（房租/垃圾费/楼梯灯费/网费/管理费）与水费，归属到本次抄表月份；
+ * 电费成本按 ELECTRIC_COST_PER_KWH 元/度计算。
+ */
+const incomeTrend = computed(() => {
+  const sorted = records.value.slice().sort((a, b) => {
+    const byDate = a.date.localeCompare(b.date)
+    return byDate !== 0 ? byDate : a.id - b.id
+  })
+  const tplMap = new Map(template.value.map((entry) => [entry.room, entry]))
+
+  interface IncomeBucket {
+    base: number
+    water: number
+    electric: number
+    cost: number
+  }
+  const monthMap = new Map<string, IncomeBucket>()
+
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i]
+    const prev = sorted[i - 1]
+    const key = recordMonth(cur.date)
+    const existing = monthMap.get(key)
+    const bucket: IncomeBucket = existing || { base: 0, water: 0, electric: 0, cost: 0 }
+    if (!existing) monthMap.set(key, bucket)
+    cur.items.forEach((item) => {
+      const tpl = tplMap.get(item.room)
+      if (!tpl) return
+      const prevItem = prev.items.find((entry) => entry.room === item.room)
+      const diff = prevItem ? item.value - prevItem.value : 0
+      const usage = Number.isFinite(diff) && diff > 0 ? diff : 0
+      const base = round2(
+        Number(tpl.rent || 0) +
+          Number(tpl.garbage || 0) +
+          Number(tpl.stairLight || 0) +
+          Number(tpl.network || 0) +
+          Number(tpl.manage || 0),
+      )
+      const waterCopied =
+        item.water !== undefined &&
+        item.water !== null &&
+        Number.isFinite(Number(item.water)) &&
+        Number(item.water) > 0
+      const water = waterCopied ? round2(tpl.water || 0) : 0
+      const electric = round2(usage * Number(tpl.price || 0))
+      const cost = round2(usage * ELECTRIC_COST_PER_KWH)
+      bucket.base = round2(bucket.base + base)
+      bucket.water = round2(bucket.water + water)
+      bucket.electric = round2(bucket.electric + electric)
+      bucket.cost = round2(bucket.cost + cost)
+    })
+  }
+
+  const months = recentMonths().map(({ key, label }) => {
+    const m = monthMap.get(key)
+    const base = m ? m.base : 0
+    const water = m ? m.water : 0
+    const electric = m ? m.electric : 0
+    const cost = m ? m.cost : 0
+    const income = round2(base + water + electric)
+    return { key, label, income, base, water, electric, cost, profit: round2(electric - cost) }
+  })
+
+  const totalIncome = round2(months.reduce((sum, item) => sum + item.income, 0))
+  const totalCost = round2(months.reduce((sum, item) => sum + item.cost, 0))
+  // 电费利润 = 电费收入 - 电费成本（用量 × 模板电费单价 - 用量 × 0.65）
+  const totalProfit = round2(months.reduce((sum, item) => sum + item.profit, 0))
+  const activeMonths = months.filter((item) => item.income > 0 || item.cost > 0)
+  const hasData = sorted.length > 1 && activeMonths.length > 0
+
+  const peakValue = Math.max(0, ...months.map((item) => item.income))
+  const peakIndex = months.findIndex((item) => item.income === peakValue && peakValue > 0)
+
+  const plotW = CHART.w - CHART.padL - CHART.padR
+  const plotH = CHART.h - CHART.padT - CHART.padB
+  const rawMax = Math.max(1, peakValue)
+  const step = rawMax <= 100 ? 50 : rawMax <= 1000 ? 500 : rawMax <= 5000 ? 1000 : Math.ceil(rawMax / 5000) * 1000
+  const maxV = Math.ceil(rawMax / step) * step
+
+  const points = months.map((item, index) => {
+    const x = round2(CHART.padL + (index * plotW) / (months.length - 1))
+    const y = round2(CHART.padT + plotH - (item.income / maxV) * plotH)
+    return {
+      x,
+      y,
+      label: item.label,
+      value: item.income,
+      valueText: item.income > 0 ? String(Math.round(item.income)) : '',
+    }
+  })
+
+  const segments = points.slice(0, -1).map((from, index) => {
+    const to = points[index + 1]
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    const len = round2(Math.sqrt(dx * dx + dy * dy))
+    const angle = round2((Math.atan2(dy, dx) * 180) / Math.PI)
+    return { style: `left:${from.x}rpx;top:${from.y}rpx;width:${len}rpx;transform:rotate(${angle}deg);` }
+  })
+
+  const gridLines = [0, 1, 2].map((level) => ({
+    key: level,
+    top: round2(CHART.padT + plotH - (level / 2) * plotH),
+    label: formatAxisAmount((maxV * level) / 2),
+  }))
+
+  const detailRows = months
+    .slice()
+    .reverse()
+    .filter((item) => item.income > 0 || item.cost > 0)
+    .map((item) => ({
+      key: item.key,
+      label: item.label,
+      incomeText: formatAmount(item.income),
+      baseText: formatAmount(item.base),
+      waterText: formatAmount(item.water),
+      electricText: formatAmount(item.electric),
+      costText: formatAmount(item.cost),
+      profitText: formatAmount(item.profit),
+    }))
+
+  return {
+    hasData,
+    incomeTotalText: formatAmount(totalIncome),
+    costTotalText: formatAmount(totalCost),
+    profitTotalText: formatAmount(totalProfit),
+    peakIndex,
+    points,
+    segments,
+    gridLines,
+    detailRows,
+  }
+})
+
 const load = async () => {
-  records.value = await getMeterRecords()
+  const [list, tpl] = await Promise.all([getMeterRecords(), getMeterTemplate()])
+  records.value = list
+  template.value = tpl
 }
 
 onShow(load)
@@ -559,5 +810,109 @@ const goBack = () => {
 
 .empty-wrap {
   padding-top: 60rpx;
+}
+
+/* ===== 近一年收入卡片 ===== */
+.chart--income {
+  .chart__segment {
+    background: $accent-orange;
+  }
+
+  .chart__dot {
+    background: $accent-orange;
+  }
+
+  .chart__value {
+    color: $accent-orange;
+  }
+
+  .chart__month--peak {
+    color: $accent-orange;
+  }
+}
+
+.income-detail {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid $color-border;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  &__title {
+    font-size: 26rpx;
+    font-weight: 500;
+    color: $text-secondary;
+  }
+
+  &__hint {
+    font-size: 20rpx;
+    color: $text-weak;
+  }
+}
+
+.income-row {
+  padding: 18rpx 20rpx;
+  border-radius: 16rpx;
+  background: $color-surface-soft;
+  margin-bottom: 12rpx;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__month {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__total {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: $accent-orange;
+  }
+
+  &__parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8rpx 24rpx;
+    margin-top: 10rpx;
+  }
+
+  &__part {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10rpx;
+    padding-top: 10rpx;
+    border-top: 1rpx dashed $color-border;
+  }
+
+  &__cost {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__profit {
+    font-size: 22rpx;
+    font-weight: 600;
+    color: $theme-color;
+  }
 }
 </style>

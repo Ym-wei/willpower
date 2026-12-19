@@ -7,7 +7,8 @@
     <view class="nav">
       <view class="nav__back" @click="goBack">‹</view>
       <view class="nav__title">{{ pageTitle }}</view>
-      <view class="nav__space" />
+      <view v-if="isEdit" class="nav__del" @click="onDelete">删除</view>
+      <view v-else class="nav__space" />
     </view>
 
     <!-- 标题（文本笔记附带正文） -->
@@ -18,6 +19,8 @@
         :placeholder="isProject ? '项目标题（选填）' : '标题'"
         placeholder-class="editor__placeholder"
         maxlength="50"
+        :adjust-position="false"
+        cursor-spacing="40"
       />
       <template v-if="!isProject">
         <textarea
@@ -27,6 +30,8 @@
           placeholder-class="editor__placeholder"
           :maxlength="-1"
           auto-height
+          :adjust-position="false"
+          cursor-spacing="40"
         />
         <view class="editor__hint">一行一条记录，会按行展示；也可以写普通段落文本。</view>
       </template>
@@ -66,7 +71,6 @@
                 {{ item.col.name }}
                 <text v-if="item.col.secondary" class="table__sec-tag">次</text>
               </view>
-              <view class="table__cell table__cell--op table__cell--head"></view>
             </view>
             <!-- 数据行：倒序展示（最新在前），保留原始索引供编辑/删除 -->
             <view v-for="entry in displayRows" :key="entry.ri" class="table__row" @click="openEditRecord(entry.ri)">
@@ -84,11 +88,8 @@
                     'table__value--wrap': shouldWrap(entry.row[item.ci]),
                   }"
                 >
-                  {{ entry.row[item.ci] || '—' }}
+                  {{ cellText(item.col, entry.row[item.ci]) || '—' }}
                 </text>
-              </view>
-              <view class="table__cell table__cell--op">
-                <text class="table__del" @click.stop="removeRow(entry.ri)">×</text>
               </view>
             </view>
           </view>
@@ -101,13 +102,7 @@
         {{ showSecondary ? '收起次要字段' : `展开其余 ${secondaryCount} 个字段 ▾` }}
       </view>
 
-      <view class="records__hint">左右滑动查看全部列 · 点整行修改 · × 删除</view>
-    </view>
-
-    <view v-if="isEdit" class="footer-bar">
-      <common-btn type="danger" plain full :height="isLandscape ? '72rpx' : '88rpx'" @click="onDelete">
-        删除笔记
-      </common-btn>
+      <view class="records__hint">左右滑动查看全部列 · 点整行修改、删除</view>
     </view>
 
     <!-- 添加记录悬浮按钮（横屏沉浸看表时隐藏） -->
@@ -193,11 +188,25 @@
       ref="recordPopupRef"
       :title="recordEditIndex > -1 ? '编辑记录' : '添加记录'"
       :height="popupHeight"
-      btn-name="保存"
       show-bottom
-      @submit="onSubmitRecord"
       @close="onPopupClose"
     >
+      <template #bottom>
+        <view class="record-actions">
+          <common-btn
+            v-if="recordEditIndex > -1"
+            type="danger"
+            plain
+            height="88rpx"
+            @click="removeCurrentRow"
+          >
+            删除此行
+          </common-btn>
+          <common-btn type="primary" height="88rpx" @click="onSubmitRecord">
+            保存
+          </common-btn>
+        </view>
+      </template>
       <view class="record-form">
         <view v-for="(col, ci) in columns" :key="ci" class="record-form__row">
           <text class="record-form__label">{{ col.name }}</text>
@@ -331,16 +340,24 @@ const visibleColumns = computed(() =>
 )
 /** 展示用倒序行：最新添加的记录排最前；保留原始索引 ri 供编辑/删除，不改底层 rows 顺序 */
 const displayRows = computed(() => rows.value.map((row, ri) => ({ row, ri })).reverse())
-/** 列宽按字段类型分配：日期/单选窄，文本宽 */
+/** 列宽按字段类型分配：日期列固定宽度（YYMMDD 六位），文本列加宽容纳约 15 字，单选窄 */
 const colWidth = (col: FieldDraft) => {
   // 横屏：不设固定宽度，交给 CSS flex 均分铺满整屏
   if (isLandscape.value) return ''
-  if (col.type === 'date') return '190rpx'
+  if (col.type === 'date') return '150rpx'
   if (col.type === 'radio') return '150rpx'
-  return '220rpx'
+  return '440rpx'
 }
-/** 内容超过 20 字符才换行完整显示，否则保持单行不省略 */
-const shouldWrap = (value: unknown) => String(value ?? '').length > 20
+/** 单元格显示文本：日期列统一 YYMMDD（如 2026-01-09 → 260109），其余原样 */
+const cellText = (col: FieldDraft, value: unknown): string => {
+  const raw = String(value ?? '')
+  if (!raw || col.type !== 'date') return raw
+  const m = raw.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) || raw.match(/^(\d{4})(\d{2})(\d{2})$/)
+  if (m) return `${m[1].slice(2)}${pad(Number(m[2]))}${pad(Number(m[3]))}`
+  return raw
+}
+/** 内容超过 15 字符才换行完整显示，否则保持单行不省略 */
+const shouldWrap = (value: unknown) => String(value ?? '').length > 15
 const popupHeight = computed(() => {
   return `90vh`
 })
@@ -574,8 +591,20 @@ const onSubmitRecord = () => {
   recordPopupRef.value?.close()
 }
 
-const removeRow = (ri: number) => {
-  rows.value.splice(ri, 1)
+/** 在编辑弹窗中删除当前记录行 */
+const removeCurrentRow = () => {
+  const ri = recordEditIndex.value
+  if (ri < 0) return
+  uni.showModal({
+    title: '删除记录',
+    content: '确定删除这条记录吗？',
+    success: (res) => {
+      if (!res.confirm) return
+      rows.value.splice(ri, 1)
+      recordEditIndex.value = -1
+      recordPopupRef.value?.close()
+    },
+  })
 }
 
 /* ---------- 自动保存 ---------- */
@@ -683,7 +712,7 @@ const onDelete = () => {
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 0 $commonPadding 220rpx;
+  padding: 0 $commonPadding 120rpx;
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -711,6 +740,24 @@ const onDelete = () => {
     font-size: 34rpx;
     font-weight: 600;
     color: $text-title;
+  }
+
+  &__del {
+    width: 64rpx;
+    height: 64rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: $color-surface;
+    box-shadow: $card-shadow;
+    flex-shrink: 0;
+    font-size: 22rpx;
+    color: $accent-orange;
+
+    &:active {
+      opacity: 0.7;
+    }
   }
 
   &__space {
@@ -915,7 +962,7 @@ const onDelete = () => {
       color: $text-weak;
     }
 
-    // 超过 20 字符：换行完整显示，不用省略号
+    // 超过 15 字符：换行完整显示，不用省略号
     &--wrap {
       white-space: normal;
       overflow: visible;
@@ -1185,6 +1232,16 @@ const onDelete = () => {
 }
 
 /* ---------- 记录弹窗表单 ---------- */
+.record-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+
+  .btn {
+    flex: 1;
+  }
+}
+
 .record-form {
   padding-bottom: 8rpx;
 
@@ -1222,6 +1279,7 @@ const onDelete = () => {
     color: $text-title;
     box-sizing: border-box;
   }
+
 
   &__date {
     flex: 1;
@@ -1304,30 +1362,23 @@ const onDelete = () => {
   }
 }
 
-.footer-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  display: flex;
-  gap: 20rpx;
-  padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
-}
-
 /* ===== 横屏：表格铺满整屏，一屏看全所有列 ===== */
 .page--landscape {
-  padding-bottom: 130rpx;
+  padding-bottom: 24rpx;
 
   .nav {
     padding: 12rpx 0;
 
     &__back,
+    &__del,
     &__space {
       width: 52rpx;
       height: 52rpx;
       line-height: 48rpx;
+    }
+
+    &__del {
+      font-size: 18rpx;
     }
 
     &__title {
@@ -1386,15 +1437,6 @@ const onDelete = () => {
     display: none;
   }
 
-  .footer-bar {
-    padding-top: 12rpx;
-    padding-bottom: 12rpx;
-  }
-
-  .delete-btn {
-    height: 72rpx;
-    line-height: 70rpx;
-  }
 }
 
 /* ===== 项目笔记横屏（CSS 旋转模拟，不调用系统方向）：表格旋转 90° 铺满全屏 ===== */
@@ -1404,8 +1446,7 @@ const onDelete = () => {
   .editor,
   .section-head,
   .secondary-toggle,
-  .records__hint,
-  .footer-bar {
+  .records__hint {
     display: none;
   }
 
