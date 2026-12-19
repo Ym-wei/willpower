@@ -17,7 +17,7 @@
             android:launchMode="singleTask"
             android:hardwareAccelerated="true"
             android:theme="@style/TranslucentTheme"
-            android:screenOrientation="user"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -29,7 +29,7 @@
             android:launchMode="singleTask"
             android:configChanges="orientation|keyboardHidden|screenSize|mcc|mnc|fontScale|keyboard|smallestScreenSize|screenLayout|screenSize"
             android:hardwareAccelerated="true"
-            android:screenOrientation="user"
+            android:screenOrientation="portrait"
             android:theme="@style/DCloudTheme"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
