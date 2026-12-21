@@ -112,6 +112,20 @@
       }
     },
     {
+      "path": "pages/weather/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "天气"
+      }
+    },
+    {
+      "path": "pages/weather/calendar/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "未来45天"
+      }
+    },
+    {
       "path": "pages/settings/index",
       "style": {
         "navigationStyle": "custom",

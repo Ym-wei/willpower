@@ -30,7 +30,7 @@
       </view>
 
       <template v-if="repoBound">
-        <view class="hint">备份会上传两个文件：全量数据 willpower-data.json、抄电表数据 willpower-meter.json。拉取时选择对应文件即可。</view>
+        <view class="hint">备份和拉取时可选择范围：全量数据（willpower-data.json）或仅抄电表（willpower-meter.json）。</view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
       </template>
       <view v-else class="cell cell--full" @click="onBindRepo">
@@ -53,6 +53,7 @@ import { exportBackup, importBackup } from '@/shared/db'
 import { roleRef } from '@/shared/permission'
 import {
   clearRepoConfig,
+  DATA_FILE_PATH,
   exportToRepo,
   fetchRepoFile,
   getRepoConfig,
@@ -79,6 +80,20 @@ onShow(() => {
   repoName.value = c.repo || ''
 })
 
+// ==================== 数据范围选择 ====================
+
+type BackupScope = 'full' | 'meter'
+
+/** 让用户选择备份/恢复的数据范围 */
+const pickScope = (): Promise<BackupScope | ''> =>
+  new Promise((resolve) => {
+    uni.showActionSheet({
+      itemList: ['全量数据（打卡、笔记等）', '仅抄电表数据'],
+      success: (res) => resolve(res.tapIndex === 0 ? 'full' : 'meter'),
+      fail: () => resolve(''),
+    })
+  })
+
 const confirmImport = (text: string) => {
   let data: any
   try {
@@ -102,6 +117,8 @@ const confirmImport = (text: string) => {
   let content: string
   if (!partialOnly) {
     content = `检测到 ${optionCount} 个选项、${recordCount} 条记录${noteCount ? `、${noteCount} 篇笔记` : ''}。导入会覆盖当前全部数据，确定继续吗？`
+  } else if (data?.scope === 'meter') {
+    content = `检测到 ${meterCount} 条抄表记录。将整体替换当前抄表数据与模板，打卡、笔记等其他数据不受影响。确定继续吗？`
   } else {
     content = `检测到 ${parts.join('、')}。将合并导入，已有的数据不受影响。确定继续吗？`
   }
@@ -199,27 +216,31 @@ const onUnbindRepo = () => {
 }
 
 const onExportCloud = async () => {
+  const scope = await pickScope()
+  if (!scope) return
   uni.showLoading({ title: '生成备份中', mask: true })
   try {
     const data = await exportBackup()
-    const json = JSON.stringify(data)
-    // 抄电表数据单独备份到新 JSON 文件
-    const meterJson = JSON.stringify({
-      version: data.version,
-      scope: 'meter',
-      dataVersion: data.dataVersion,
-      exportedAt: data.exportedAt,
-      meters: data.meters || [],
-      meterTemplate: data.meterTemplate || [],
-    })
+    const isMeter = scope === 'meter'
+    // 仅抄电表：单独上传抄表文件；全量：上传完整数据文件
+    const json = isMeter
+      ? JSON.stringify({
+          version: data.version,
+          scope: 'meter',
+          dataVersion: data.dataVersion,
+          exportedAt: data.exportedAt,
+          meters: data.meters || [],
+          meterTemplate: data.meterTemplate || [],
+        })
+      : JSON.stringify(data)
+    const filePath = isMeter ? METER_FILE_PATH : DATA_FILE_PATH
     uni.hideLoading()
     uni.showLoading({ title: '上传到 Gitee', mask: true })
-    const result = await exportToRepo(json)
-    const meterResult = await exportToRepo(meterJson, METER_FILE_PATH)
+    const result = await exportToRepo(json, filePath)
     uni.hideLoading()
     uni.showModal({
       title: result.isUpdate ? '云端已更新' : '云端备份成功',
-      content: `时间：${result.updatedAt}\n\n主备份：${result.htmlUrl}\n\n电表备份：${meterResult.htmlUrl}`,
+      content: `${isMeter ? '仅抄电表' : '全量数据'}\n时间：${result.updatedAt}\n\n文件：${result.htmlUrl}`,
       showCancel: false,
     })
   } catch (e: any) {
@@ -250,14 +271,31 @@ const onImportCloud = async () => {
     return
   }
 
-  // mama 角色（仅抄电表）：只拉取抄表专用备份
+  // mama 角色（仅抄电表）固定拉取抄表备份；其他角色先选范围
+  let scope: BackupScope | ''
   if (roleRef.value === 'meter') {
-    const meterFile = files.find((f) => f.name === METER_FILE_PATH || f.path === METER_FILE_PATH)
+    scope = 'meter'
+  } else {
+    scope = await pickScope()
+    if (!scope) return
+  }
+
+  const findFile = (path: string) => files.find((f) => f.name === path || f.path === path)
+
+  if (scope === 'meter') {
+    const meterFile = findFile(METER_FILE_PATH)
     if (!meterFile) {
       uni.showToast({ title: '仓库里还没有抄表备份文件', icon: 'none' })
       return
     }
     files = [meterFile]
+  } else {
+    const fullFiles = files.filter((f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH)
+    if (!fullFiles.length) {
+      uni.showToast({ title: '仓库里还没有全量备份文件', icon: 'none' })
+      return
+    }
+    files = fullFiles
   }
 
   const pickFile = (): Promise<string> =>

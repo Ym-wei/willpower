@@ -126,7 +126,7 @@ export interface DailyTotal {
 }
 
 const DEFAULT_OPTIONS = [
-  { name: '自慰', color: '#ffb300', icon: 'icon-zhijin' },
+  { name: '费纸巾', color: '#ffb300', icon: 'icon-zhijin' },
   { name: '做爱', color: '#5f27cd', icon: 'icon-keaide' },
   { name: '运动', color: '#10ac84', icon: 'icon-yundong-' },
 ]

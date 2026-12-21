@@ -209,7 +209,7 @@ const loadMarks = async () => {
 }
 
 const loadStreak = async () => {
-  streakDays.value = await getDaysSinceOption('自慰')
+  streakDays.value = await getDaysSinceOption('费纸巾')
 }
 
 watch(selectedDate, (date) => {

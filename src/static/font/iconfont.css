@@ -1,8 +1,8 @@
 @font-face {
   font-family: "iconfont"; /* Project id 5259584 */
-  src: url('https://at.alicdn.com/t/c/font_5259584_rixucqa51ik.woff2?t=1797668425146') format('woff2'),
-  url('https://at.alicdn.com/t/c/font_5259584_rixucqa51ik.woff?t=1797668425146') format('woff'),
-  url('https://at.alicdn.com/t/c/font_5259584_rixucqa51ik.ttf?t=1797668425146') format('truetype');
+  src: url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.woff2?t=1797838531003') format('woff2'),
+  url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.woff?t=1797838531003') format('woff'),
+  url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.ttf?t=1797838531003') format('truetype');
 }
 
 .iconfont {
@@ -11,6 +11,42 @@
   font-style: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-qingtian:before {
+  content: "\e637";
+}
+
+.icon-zhongyu:before {
+  content: "\e60f";
+}
+
+.icon-dabaoyuzhuantedabaoyu:before {
+  content: "\e6e9";
+}
+
+.icon-xiaoyu:before {
+  content: "\e618";
+}
+
+.icon-dayu:before {
+  content: "\e619";
+}
+
+.icon-_duoyun:before {
+  content: "\e652";
+}
+
+.icon-yintian:before {
+  content: "\e6b9";
+}
+
+.icon-leizhenyu:before {
+  content: "\e684";
+}
+
+.icon-tianqi:before {
+  content: "\e694";
 }
 
 .icon-xiazai_xiazai:before {

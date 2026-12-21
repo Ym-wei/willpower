@@ -39,7 +39,16 @@ export default defineConfig({
         target,
         changeOrigin: true,
         rewrite: (p: any) => p.replace(/^\/api/, ''),
-      }
+      },
+      // 天气接口代理：浏览器不允许自定义 Referer，由 dev server 补上
+      '/weather-api': {
+        target: 'http://d1.weather.com.cn',
+        changeOrigin: true,
+        headers: {
+          Referer: 'http://www.weather.com.cn/',
+        },
+        rewrite: (p: any) => p.replace(/^\/weather-api/, ''),
+      },
     },
   },
 })

@@ -5,7 +5,6 @@
     </template>
   </common-nav-bar>
   <view class="page" :style="[themeVarsRef]">
-
     <template v-if="record">
       <view class="detail">
         <view class="detail__meta">
@@ -66,12 +65,20 @@
       <common-empty title="找不到这条抄表记录" small />
     </view>
 
+    <!-- #ifdef APP-PLUS -->
+    <view v-if="record" class="share-bar" @click="onShare">
+      <text class="share-bar__text">发送到微信</text>
+    </view>
+    <!-- #endif -->
+
+    <!-- 生成分享图片用的离屏画布 -->
+    <canvas canvas-id="meter-share" class="share-canvas" :style="{ width: canvasW + 'px', height: canvasH + 'px' }" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { roomStyle } from '@/shared/utils/roomColors'
 import {
@@ -229,10 +236,211 @@ const feeRows = (item: MeterItem) => {
       text: fee.waterCopied ? `¥${formatAmount(fee.water)}` : '未抄水表，不计费',
       className: fee.waterCopied ? '' : 'fee-row__value--muted',
     },
-    { label: '电费', text: `¥${formatAmount(fee.electric)}`, className: '' },
+    { label: '电费', text: `¥${formatAmount(fee.electric)}`, className: '' }
   )
   return rows
 }
+/** 当前滑动到的房间 */
+const currentItem = computed(() => record.value?.items[activeIndex.value] || null)
+
+/** 分享图片画布尺寸与状态 */
+const canvasW = ref(700)
+const canvasH = ref(900)
+const sharing = ref(false)
+
+/** 生成当前房间的抄表单据图片，调起系统分享 */
+const onShare = () => {
+  const current = record.value
+  const item = currentItem.value
+  if (!current || !item || sharing.value) return
+  sharing.value = true
+  uni.showLoading({ title: '生成图片…', mask: true })
+  const rows = feeRows(item)
+  const fee = feesOf(item)
+  canvasW.value = 700
+  // 420 为明细区起始 y，54 为每行高度，150 为合计区高度与底部留白
+  canvasH.value = 420 + rows.length * 54 + 150
+  nextTick(() => {
+    drawShareCanvas(current, item, rows, fee)
+  })
+}
+
+const drawShareCanvas = (
+  current: MeterRecord,
+  item: MeterItem,
+  rows: { label: string; text: string; className: string }[],
+  fee: ReturnType<typeof feesOf>
+) => {
+  const width = canvasW.value
+  const height = canvasH.value
+  const pad = 40
+  const ctx: any = uni.createCanvasContext('meter-share')
+
+  // 背景
+  ctx.setFillStyle('#ffffff')
+  ctx.fillRect(0, 0, width, height)
+
+  // 顶部标题
+  ctx.setFillStyle('#eef4ff')
+  ctx.fillRect(0, 0, width, 140)
+  ctx.setFillStyle('#1f2d3d')
+  ctx.setFontSize(36)
+  ctx.fillText('抄表明细', pad, 62)
+  ctx.setFillStyle('#7b8794')
+  ctx.setFontSize(22)
+  ctx.fillText(formatRecordTime(current.date), pad, 104)
+
+  // 房号
+  ctx.setFillStyle('#2f6bff')
+  ctx.fillRect(width - pad - 140, 44, 140, 60)
+  ctx.setFillStyle('#ffffff')
+  ctx.setFontSize(28)
+  ctx.setTextAlign('center')
+  ctx.fillText(item.room, width - pad - 70, 84)
+  ctx.setTextAlign('left')
+
+  // 本月 / 上月 / 差额
+  const cols = [
+    { label: currentMonthLabel.value, value: String(item.value) },
+    { label: prevMonthLabel.value, value: prevValue(item) },
+    { label: '差额', value: diffText(item) },
+  ]
+  const colW = (width - pad * 2) / 3
+  cols.forEach((col, index) => {
+    const cx = pad + colW * index + colW / 2
+    ctx.setTextAlign('center')
+    ctx.setFillStyle('#8a97a6')
+    ctx.setFontSize(22)
+    ctx.fillText(col.label, cx, 198)
+    ctx.setFillStyle(index === 2 ? '#2f6bff' : '#1f2d3d')
+    ctx.setFontSize(34)
+    ctx.fillText(col.value, cx, 244)
+  })
+  ctx.setTextAlign('left')
+
+  // 水表说明
+  ctx.setFillStyle('#f5f7fa')
+  ctx.fillRect(pad, 282, width - pad * 2, 58)
+  ctx.setFillStyle('#5b6774')
+  ctx.setFontSize(22)
+  ctx.fillText(waterInfoText(item), pad + 18, 318)
+
+  // 分隔线
+  ctx.setStrokeStyle('#e8ecf1')
+  ctx.setLineWidth(1)
+  ctx.beginPath()
+  ctx.moveTo(pad, 368)
+  ctx.lineTo(width - pad, 368)
+  ctx.stroke()
+
+  // 费用明细
+  let y = 412
+  rows.forEach((row) => {
+    ctx.setFillStyle('#4a5568')
+    ctx.setFontSize(24)
+    ctx.fillText(row.label, pad, y)
+    ctx.setTextAlign('right')
+    ctx.setFillStyle(row.className ? '#9aa5b1' : '#1f2d3d')
+    ctx.setFontSize(26)
+    ctx.fillText(row.text, width - pad, y)
+    ctx.setTextAlign('left')
+    y += 54
+  })
+
+  // 合计
+  const totalTop = y + 10
+  ctx.setFillStyle('#eef4ff')
+  ctx.fillRect(pad, totalTop, width - pad * 2, 96)
+  ctx.setFillStyle('#2f6bff')
+  ctx.setFontSize(28)
+  ctx.fillText('合计', pad + 24, totalTop + 60)
+  ctx.setTextAlign('right')
+  ctx.setFontSize(36)
+  ctx.fillText(`¥${formatAmount(fee.total)}`, width - pad - 24, totalTop + 62)
+  ctx.setTextAlign('left')
+
+  ctx.draw(false, () => {
+    setTimeout(() => exportShareImage(), 120)
+  })
+}
+
+const exportShareImage = () => {
+  uni.canvasToTempFilePath({
+    canvasId: 'meter-share',
+    width: canvasW.value,
+    height: canvasH.value,
+    destWidth: canvasW.value * 2,
+    destHeight: canvasH.value * 2,
+    success: (res) => shareImage(res.tempFilePath),
+    fail: () => {
+      uni.hideLoading()
+      sharing.value = false
+      uni.showToast({ title: '生成图片失败', icon: 'none' })
+    },
+  })
+}
+
+/** 用系统 Intent 分享图片，避免依赖未打包的 Share 模块 */
+const shareViaIntent = (absolutePath: string): boolean => {
+  try {
+    const main = plus.android.runtimeMainActivity()
+    const File = plus.android.importClass('java.io.File')
+    const file = new File(absolutePath)
+    const FileProvider = plus.android.importClass('io.dcloud.common.util.DCloud_FileProvider')
+    const authority = `${main.getPackageName()}.dc.fileprovider`
+    const uri = FileProvider.getUriForFile(main, authority, file)
+    const Intent = plus.android.importClass('android.content.Intent')
+    const intent = new Intent(Intent.ACTION_SEND)
+    intent.setType('image/*')
+    intent.putExtra(Intent.EXTRA_STREAM, uri)
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    main.startActivity(Intent.createChooser(intent, '分享到'))
+    return true
+  } catch (e) {
+    console.error('share via intent error:', e)
+    return false
+  }
+}
+
+const shareImage = (path: string) => {
+  // #ifdef APP-PLUS
+  uni.hideLoading()
+  sharing.value = false
+  const absolute = plus.io.convertLocalFileSystemURL(path)
+  // 优先用 plus.share（需打包 Share 模块），不可用时退回系统 Intent
+  if (plus.share) {
+    try {
+      plus.share.sendWithSystem(
+        { type: 'image', pictures: [absolute] },
+        () => {},
+        () => {
+          uni.showToast({ title: '已取消分享', icon: 'none' })
+        },
+      )
+      return
+    } catch (e) {
+      console.error('plus.share error:', e)
+    }
+  }
+  if (shareViaIntent(absolute)) return
+  // 兜底：保存到相册，由用户手动在微信发送
+  plus.gallery.save(
+    absolute,
+    () => {
+      uni.showToast({ title: '已保存到相册，请在微信中发送', icon: 'none', duration: 2500 })
+    },
+    () => {
+      uni.showToast({ title: '保存图片失败', icon: 'none' })
+    },
+  )
+  // #endif
+  // #ifndef APP-PLUS
+  uni.hideLoading()
+  sharing.value = false
+  uni.showToast({ title: '请在 App 内使用分享', icon: 'none' })
+  // #endif
+}
+
 const formatRecordTime = (value: string) => {
   const [datePart, timePart = ''] = String(value || '').split(' ')
   const [year, month, day] = datePart.split('-')
@@ -285,6 +493,9 @@ const onDelete = () => {
   padding: $commonPadding $commonPadding 20rpx;
   background: $color-bg;
   box-sizing: border-box;
+  /* #ifdef APP-PLUS */
+  padding-bottom: 130rpx;
+  /* #endif */
 }
 
 .detail {
@@ -486,9 +697,34 @@ const onDelete = () => {
   }
 }
 
-
 .empty-wrap {
   padding-top: 80rpx;
 }
 
+.share-bar {
+  position: fixed;
+  left: $commonPadding;
+  right: $commonPadding;
+  bottom: calc(20rpx + env(safe-area-inset-bottom));
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: $smallRadius;
+  background: $theme-color;
+  z-index: 20;
+
+  &__text {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #ffffff;
+  }
+}
+
+.share-canvas {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  pointer-events: none;
+}
 </style>

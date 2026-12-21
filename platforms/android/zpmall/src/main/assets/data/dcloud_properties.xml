@@ -34,6 +34,7 @@
 		<feature name="Geolocation" value="io.dcloud.js.geolocation.GeolocationFeatureImpl"/>
 		<feature name="Stream" value="io.dcloud.appstream.js.StreamAppFeatureImpl"/>
 		<feature name="Sqlite" value="io.dcloud.feature.sqlite.DataBaseFeature"/>
+		<feature name="Share" value="io.dcloud.share.ShareFeatureImpl"/>
     <feature name="plugintest" value="com.example.H5PlusPlugin.PGPlugintest"/>
 		<feature name="Bluetooth" value="io.dcloud.feature.bluetooth.BluetoothFeature"/>
     <feature name="Payment" value="io.dcloud.feature.payment.PaymentFeatureImpl"><module name="Payment-Weixin" value="io.dcloud.feature.payment.weixin.WeiXinPay"/></feature>

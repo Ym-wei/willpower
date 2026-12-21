@@ -1,0 +1,911 @@
+<template>
+  <common-nav-bar title="天气" />
+  <view class="page" :style="[themeVarsRef]">
+    <!-- 整页天气背景动画 -->
+    <view
+      class="weather-bg"
+      :class="[animClass, tempClass, animClass === 'anim-rain' || animClass === 'anim-storm' ? rainLevel : '']"
+    >
+      <view v-if="animClass === 'anim-sunny'" class="sun-glow" />
+      <template v-if="animClass === 'anim-night'">
+        <view class="moon-glow" />
+        <view v-for="(star, i) in stars" :key="'star' + i" class="star" :style="star" />
+      </template>
+      <template v-if="animClass === 'anim-cloudy' || animClass === 'anim-storm'">
+        <view class="cloud cloud--1" />
+        <view class="cloud cloud--2" />
+      </template>
+      <template v-if="animClass === 'anim-fog'">
+        <view class="fog-band fog-band--1" />
+        <view class="fog-band fog-band--2" />
+      </template>
+      <template v-if="animClass === 'anim-rain' || animClass === 'anim-storm'">
+        <view v-for="(drop, i) in rainDrops.slice(0, rainCount)" :key="'rain' + i" class="rain-drop" :style="drop" />
+      </template>
+      <template v-if="animClass === 'anim-snow'">
+        <view v-for="(flake, i) in snowFlakes" :key="'snow' + i" class="snow-flake" :style="flake" />
+      </template>
+      <view v-if="animClass === 'anim-storm'" class="storm-flash" />
+    </view>
+
+    <view v-if="loading && !data" class="state">正在获取天气…</view>
+
+    <view v-else-if="error && !data" class="state">
+      <text class="state__text">{{ error }}</text>
+      <view class="state__btn" @click="load(true)">重新获取</view>
+    </view>
+
+    <template v-else>
+      <!-- 实况 -->
+      <view v-if="now" class="now-card" :class="tempClass">
+        <view class="now-card__head">
+          <view class="now-card__place">
+            <image
+              v-if="now.iconUrl && !failedIcons.now"
+              class="now-card__icon-img"
+              :src="now.iconUrl"
+              mode="aspectFit"
+              @error="onIconError('now')"
+            />
+            <text v-else class="iconfont icon-tianqi now-card__icon" />
+            <view class="now-card__texts">
+              <text class="now-card__city">广州 · 白云</text>
+              <text class="now-card__time">{{ now.date }} {{ now.time }} 更新</text>
+            </view>
+          </view>
+          <text class="now-card__temp">{{ now.temp }}°</text>
+        </view>
+        <view class="now-card__body">
+          <text class="now-card__weather">{{ now.weather || '—' }}</text>
+          <view class="now-card__meta">
+            <text class="now-card__meta-item">{{ now.wind || '—' }}</text>
+            <text class="now-card__meta-item">湿度 {{ now.humidity || '—' }}</text>
+            <text class="now-card__meta-item">AQI {{ now.aqi || '—' }}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 未来 24 小时 -->
+      <view v-if="hours.length" class="card">
+        <view class="card__head">
+          <text class="card__title">未来 24 小时</text>
+          <text class="card__hint">逐小时预报</text>
+        </view>
+        <scroll-view class="hour-scroll" scroll-x :show-scrollbar="false">
+          <view
+            v-for="(hour, index) in hours"
+            :key="hour.time"
+            class="hour-item"
+            :class="{ 'hour-item--now': index === 0 }"
+          >
+            <text class="hour-item__time">{{ index === 0 ? '现在' : hour.time }}</text>
+            <image
+              v-if="hour.iconUrl && !failedIcons[hour.time]"
+              class="hour-item__icon-img"
+              :src="hour.iconUrl"
+              mode="aspectFit"
+              @error="onIconError(hour.time)"
+            />
+            <text
+              v-else
+              class="hour-item__icon iconfont"
+              :class="hour.icon"
+              :style="{ color: weatherIconColor(hour.icon) }"
+            />
+            <text class="hour-item__temp">{{ hour.temp }}°</text>
+            <text class="hour-item__weather">{{ hour.weather || '—' }}</text>
+            <text class="hour-item__wind">{{ hour.wind }}</text>
+            <text class="hour-item__rain">{{ hour.rain || '0' }}mm</text>
+          </view>
+        </scroll-view>
+      </view>
+
+      <!-- 未来 15 天逐日预报 -->
+      <view v-if="detailedDays.length" class="card">
+        <view class="card__head">
+          <text class="card__title">未来 15 天</text>
+          <text class="card__hint">逐日预报</text>
+        </view>
+        <view class="day-list">
+          <view v-for="day in detailedDays" :key="day.date" class="day-row">
+            <view class="day-row__when">
+              <text class="day-row__date">{{ formatWeatherDate(day.date) }}</text>
+              <text class="day-row__week">{{ formatWeek(day.week) }}</text>
+            </view>
+            <view class="day-row__desc">
+              <image
+                v-if="dayIconUrl(day) && !failedIcons[day.date]"
+                class="day-row__icon"
+                :src="dayIconUrl(day)"
+                mode="aspectFit"
+                @error="onIconError(day.date)"
+              />
+              <text v-else class="iconfont icon-tianqi day-row__icon-fallback" />
+              <view class="day-row__desc-texts">
+                <text class="day-row__weather">{{ day.weather || '—' }}</text>
+                <text class="day-row__wind">{{ day.wind || '—' }}</text>
+              </view>
+            </view>
+            <view class="day-row__rain">
+              <text class="day-row__rain-prob">{{ day.rainProb || '—' }}</text>
+              <text v-if="rainText(day)" class="day-row__rain-mm">{{ rainText(day) }}</text>
+            </view>
+            <text class="day-row__temp">{{ day.min }}° / {{ day.max }}°</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="calendar-entry" @click="goCalendar">
+        <text class="iconfont icon-riqi calendar-entry__icon" />
+        <text class="calendar-entry__text">查看未来 45 天日历</text>
+        <text class="calendar-entry__arrow">›</text>
+      </view>
+
+      <view class="footer">
+        <text class="footer__text">数据来源：中国天气网（中央气象台），16 天后为趋势预报</text>
+        <text class="footer__refresh" @click="refresh">刷新</text>
+      </view>
+    </template>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { themeVarsRef } from '@/shared'
+import {
+  formatWeatherDate,
+  formatWeek,
+  getWeather,
+  weatherIconUrlByText,
+  type WeatherData,
+  type WeatherDay,
+} from '@/shared/utils/weather'
+
+const data = ref<WeatherData | null>(null)
+const loading = ref(true)
+const error = ref('')
+
+const now = computed(() => data.value?.now || null)
+const hours = computed(() => data.value?.hours || [])
+
+/** 动画类型：按天气现象决定 */
+const isNight = () => {
+  const hour = new Date().getHours()
+  return hour < 6 || hour >= 19
+}
+
+const animClass = computed(() => {
+  const weather = now.value?.weather || ''
+  if (weather.includes('雷')) return 'anim-storm'
+  if (weather.includes('雨')) return 'anim-rain'
+  if (weather.includes('雪')) return 'anim-snow'
+  if (weather.includes('雾') || weather.includes('霾')) return 'anim-fog'
+  if (weather.includes('晴')) return isNight() ? 'anim-night' : 'anim-sunny'
+  if (weather.includes('云') || weather.includes('阴')) return 'anim-cloudy'
+  return ''
+})
+
+/** 雨量等级：影响雨滴数量和速度 */
+const rainLevel = computed(() => {
+  const weather = now.value?.weather || ''
+  if (weather.includes('暴雨')) return 'rain-heavy'
+  if (weather.includes('大雨') || weather.includes('雷')) return 'rain-mid'
+  return 'rain-light'
+})
+
+const rainCount = computed(() => {
+  if (rainLevel.value === 'rain-heavy') return 40
+  if (rainLevel.value === 'rain-mid') return 30
+  return 18
+})
+
+/** 温度配色 */
+const tempClass = computed(() => {
+  const temp = Number(now.value?.temp)
+  if (!Number.isFinite(temp)) return ''
+  if (temp >= 30) return 'temp-hot'
+  if (temp >= 15) return ''
+  if (temp >= 5) return 'temp-cool'
+  return 'temp-cold'
+})
+
+/** 雨滴 / 雪花 / 星星粒子（进入页面时生成一次） */
+const rainDrops = Array.from({ length: 40 }, () => ({
+  left: `${Math.floor(Math.random() * 100)}%`,
+  animationDelay: `${(Math.random() * 1.6).toFixed(2)}s`,
+  opacity: (0.25 + Math.random() * 0.35).toFixed(2),
+}))
+
+const stars = Array.from({ length: 26 }, () => {
+  const size = 2 + Math.floor(Math.random() * 4)
+  return {
+    left: `${Math.floor(Math.random() * 100)}%`,
+    top: `${Math.floor(Math.random() * 55)}%`,
+    width: `${size}rpx`,
+    height: `${size}rpx`,
+    animationDelay: `${(Math.random() * 4).toFixed(2)}s`,
+    animationDuration: `${(2.4 + Math.random() * 3).toFixed(2)}s`,
+  }
+})
+
+const snowFlakes = Array.from({ length: 20 }, () => {
+  const size = 6 + Math.floor(Math.random() * 8)
+  return {
+    left: `${Math.floor(Math.random() * 100)}%`,
+    width: `${size}rpx`,
+    height: `${size}rpx`,
+    animationDelay: `${(Math.random() * 6).toFixed(2)}s`,
+    animationDuration: `${(5 + Math.random() * 4).toFixed(2)}s`,
+  }
+})
+const detailedDays = computed(() => (data.value?.days || []).filter(day => day.detailed))
+
+const load = async (force = false) => {
+  loading.value = true
+  error.value = ''
+  try {
+    data.value = await getWeather(force)
+  } catch (e: any) {
+    error.value = String(e?.message || e || '获取天气失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+const refresh = () => load(true)
+
+const goCalendar = () => {
+  uni.navigateTo({ url: '/pages/weather/calendar/index' })
+}
+
+/** 天气图标配色：晴黄、多云灰蓝、阴灰、降水蓝 */
+const weatherIconColor = (icon: string) => {
+  if (icon === 'icon-qingtian') return '#ffb300'
+  if (icon === 'icon-_duoyun') return '#8fa6bf'
+  if (icon === 'icon-yintian') return '#8c9aa8'
+  return '#2f8ef2'
+}
+
+/** Meteocons 加载失败时回退 iconfont */
+const failedIcons = ref<Record<string, boolean>>({})
+const onIconError = (key: string) => {
+  failedIcons.value[key] = true
+}
+
+const dayIconUrl = (day: WeatherDay) => weatherIconUrlByText(day.weather)
+
+/** 白天/夜间降水量文案，如「白3.1/夜1.9mm」 */
+const rainText = (day: WeatherDay) => {
+  const parts: string[] = []
+  if (Number(day.rainDay) > 0) parts.push(`白${day.rainDay}`)
+  if (Number(day.rainNight) > 0) parts.push(`夜${day.rainNight}`)
+  return parts.length ? `${parts.join('/')}mm` : ''
+}
+
+onShow(() => {
+  load()
+})
+</script>
+
+<style lang="scss" scoped>
+.page {
+  position: relative;
+  min-height: calc(100vh - 140rpx);
+  padding: $commonPadding $commonPadding 80rpx;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.weather-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  background: $color-bg;
+
+  &.temp-hot {
+    background: linear-gradient(160deg, #fff2e0 0%, $color-bg 55%);
+  }
+
+  &.temp-cool {
+    background: linear-gradient(160deg, #e8f4ff 0%, $color-bg 55%);
+  }
+
+  &.temp-cold {
+    background: linear-gradient(160deg, #e8ecff 0%, $color-bg 55%);
+  }
+}
+
+.now-card,
+.card,
+.calendar-entry,
+.footer,
+.state {
+  position: relative;
+  z-index: 1;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+  padding: 120rpx 0;
+  color: $text-muted;
+  font-size: 26rpx;
+
+  &__btn {
+    padding: 16rpx 48rpx;
+    border-radius: $smallRadius;
+    background: $theme-gradient;
+    color: #ffffff;
+    font-size: 26rpx;
+  }
+}
+
+.now-card {
+  position: relative;
+  overflow: hidden;
+  background: $color-surface;
+  border-radius: $smallRadius;
+  padding: $commonPadding;
+  margin-bottom: 24rpx;
+  box-shadow: $card-shadow;
+
+  &--hot,
+  &.temp-hot {
+    background: linear-gradient(155deg, #fff5e8 0%, #ffffff 62%);
+  }
+
+  &--cool,
+  &.temp-cool {
+    background: linear-gradient(155deg, #eef7ff 0%, #ffffff 62%);
+  }
+
+  &--cold,
+  &.temp-cold {
+    background: linear-gradient(155deg, #eef1ff 0%, #ffffff 62%);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__place {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+  }
+
+  &__icon {
+    font-size: 56rpx;
+    color: $theme-color;
+  }
+
+  &__icon-img {
+    width: 64rpx;
+    height: 64rpx;
+  }
+
+  &__texts {
+    display: flex;
+    flex-direction: column;
+    gap: 4rpx;
+  }
+
+  &__city {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__time {
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+
+  &__temp {
+    font-size: 76rpx;
+    font-weight: 600;
+    line-height: 1;
+    color: $theme-color;
+  }
+
+  &__body {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 20rpx;
+    padding-top: 20rpx;
+    border-top: 1rpx solid $color-border;
+  }
+
+  &__weather {
+    font-size: 30rpx;
+    font-weight: 500;
+    color: $text-title;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 20rpx;
+  }
+
+  &__meta-item {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+}
+
+.now-card__head,
+.now-card__body {
+  position: relative;
+  z-index: 1;
+}
+
+.sun-glow {
+  position: absolute;
+  top: -140rpx;
+  right: -120rpx;
+  width: 460rpx;
+  height: 460rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 186, 64, 0.32) 0%, rgba(255, 186, 64, 0) 68%);
+  animation: wp-sun-pulse 6s ease-in-out infinite;
+}
+
+@keyframes wp-sun-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.moon-glow {
+  position: absolute;
+  top: -120rpx;
+  right: -100rpx;
+  width: 400rpx;
+  height: 400rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(210, 225, 255, 0.28) 0%, rgba(210, 225, 255, 0) 70%);
+  animation: wp-sun-pulse 8s ease-in-out infinite;
+}
+
+.star {
+  position: absolute;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.15;
+  animation: wp-star-twinkle ease-in-out infinite;
+}
+
+@keyframes wp-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.15);
+  }
+}
+
+.fog-band {
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  height: 140rpx;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+  filter: blur(18rpx);
+  animation: wp-fog-drift 26s linear infinite;
+
+  &--1 {
+    top: 22%;
+  }
+
+  &--2 {
+    top: 55%;
+    height: 180rpx;
+    opacity: 0.7;
+    animation-duration: 38s;
+    animation-delay: -8s;
+  }
+}
+
+@keyframes wp-fog-drift {
+  from {
+    transform: translateX(-8%);
+  }
+  to {
+    transform: translateX(8%);
+  }
+}
+
+.cloud {
+  position: absolute;
+  top: 180rpx;
+  left: -260rpx;
+  width: 240rpx;
+  height: 64rpx;
+  border-radius: 40rpx;
+  background: rgba(122, 163, 214, 0.14);
+  animation: wp-cloud-move 26s linear infinite;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    background: inherit;
+  }
+
+  &::before {
+    width: 100rpx;
+    height: 100rpx;
+    left: 30rpx;
+    top: -44rpx;
+  }
+
+  &::after {
+    width: 70rpx;
+    height: 70rpx;
+    right: 30rpx;
+    top: -28rpx;
+  }
+
+  &--2 {
+    top: 420rpx;
+    width: 180rpx;
+    height: 48rpx;
+    opacity: 0.7;
+    animation-duration: 36s;
+    animation-delay: -12s;
+  }
+}
+
+@keyframes wp-cloud-move {
+  from {
+    left: -260rpx;
+  }
+  to {
+    left: 108%;
+  }
+}
+
+.rain-drop {
+  position: absolute;
+  top: -30rpx;
+  width: 2rpx;
+  height: 46rpx;
+  border-radius: 2rpx;
+  background: linear-gradient(to bottom, rgba(94, 156, 255, 0), rgba(94, 156, 255, 0.75));
+  animation: wp-rain-fall 1s linear infinite;
+}
+
+.rain-light .rain-drop {
+  animation-duration: 1.1s;
+}
+
+.rain-mid .rain-drop {
+  animation-duration: 0.75s;
+}
+
+.rain-heavy .rain-drop {
+  animation-duration: 0.5s;
+}
+
+@keyframes wp-rain-fall {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(120vh);
+    opacity: 0;
+  }
+}
+
+.snow-flake {
+  position: absolute;
+  top: -20rpx;
+  border-radius: 50%;
+  background: rgba(160, 200, 255, 0.9);
+  animation: wp-snow-fall linear infinite;
+}
+
+@keyframes wp-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(20rpx, 60vh, 0);
+  }
+  100% {
+    transform: translate3d(-16rpx, 115vh, 0);
+    opacity: 0;
+  }
+}
+
+.storm-flash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #ffffff;
+  opacity: 0;
+  animation: wp-storm-flash 8s ease-in-out infinite;
+}
+
+@keyframes wp-storm-flash {
+  0%,
+  90%,
+  100% {
+    opacity: 0;
+  }
+  91% {
+    opacity: 0.22;
+  }
+  92% {
+    opacity: 0;
+  }
+  93% {
+    opacity: 0.16;
+  }
+  94% {
+    opacity: 0;
+  }
+}
+
+.card {
+  background: $color-surface;
+  border-radius: $smallRadius;
+  padding: $commonPadding;
+  margin-bottom: 24rpx;
+  box-shadow: $card-shadow;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8rpx;
+  }
+
+  &__title {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__hint {
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+}
+
+.day-row {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid $color-border;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__when {
+    width: 110rpx;
+    display: flex;
+    flex-direction: column;
+    gap: 2rpx;
+  }
+
+  &__date {
+    font-size: 26rpx;
+    color: $text-title;
+  }
+
+  &__week {
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+
+  &__desc {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12rpx;
+  }
+
+  &__icon {
+    width: 48rpx;
+    height: 48rpx;
+    flex-shrink: 0;
+  }
+
+  &__icon-fallback {
+    font-size: 40rpx;
+    color: $theme-color;
+    flex-shrink: 0;
+  }
+
+  &__desc-texts {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2rpx;
+  }
+
+  &__weather {
+    font-size: 26rpx;
+    color: $text-title;
+  }
+
+  &__wind {
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+
+  &__rain {
+    width: 170rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2rpx;
+    flex-shrink: 0;
+  }
+
+  &__rain-prob {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__rain-mm {
+    font-size: 18rpx;
+    color: $theme-color;
+    white-space: nowrap;
+  }
+
+  &__temp {
+    width: 150rpx;
+    text-align: right;
+    font-size: 26rpx;
+    font-weight: 500;
+    color: $text-title;
+  }
+}
+
+.hour-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.hour-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  width: 112rpx;
+  padding: 16rpx 0;
+  margin-right: 8rpx;
+  border-radius: $smallRadius;
+  border: 2rpx solid transparent;
+  background: $color-surface-soft;
+
+  &--now {
+    background: $theme-soft;
+    border-color: $theme-line;
+  }
+
+  &__time {
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+
+  &__icon {
+    font-size: 48rpx;
+    line-height: 1.2;
+  }
+
+  &__icon-img {
+    width: 56rpx;
+    height: 56rpx;
+  }
+
+  &__temp {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__weather {
+    font-size: 18rpx;
+    color: $text-muted;
+  }
+
+  &__wind {
+    font-size: 18rpx;
+    color: $text-muted;
+  }
+
+  &__rain {
+    font-size: 18rpx;
+    color: $theme-color;
+  }
+}
+
+.calendar-entry {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: $color-surface;
+  border-radius: $smallRadius;
+  padding: 24rpx $commonPadding;
+  margin-bottom: 24rpx;
+  box-shadow: $card-shadow;
+
+  &__icon {
+    font-size: 40rpx;
+    color: $theme-color;
+  }
+
+  &__text {
+    flex: 1;
+    font-size: 26rpx;
+    color: $text-title;
+  }
+
+  &__arrow {
+    font-size: 32rpx;
+    color: $text-weak;
+  }
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  padding: 8rpx 0 24rpx;
+
+  &__text {
+    font-size: 20rpx;
+    color: $text-muted;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  &__refresh {
+    font-size: 24rpx;
+    color: $theme-color;
+    padding: 8rpx 32rpx;
+    border: 2rpx solid $theme-line;
+    border-radius: $smallRadius;
+  }
+}
+</style>

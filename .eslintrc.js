@@ -35,13 +35,23 @@ module.exports = {
     'no-case-declarations': 1,
     '@typescript-eslint/no-explicit-any': 0,
     // 'arrow-parens': ['error', 'as-needed'], // 当它们只有一个参数时，箭头函数可以省略括号  always 需要括号
+    // 与 .prettierrc.js 的 arrowParens: 'always' 保持一致，避免规则冲突
     'arrow-parens': [
       'error',
-      'as-needed',
+      'always',
       {
         requireForBlockBody: true,
       },
     ],
     semi: 0,
   },
+  overrides: [
+    {
+      // uni-app 页面统一以 index.vue 命名，不适用多单词组件名规则
+      files: ['src/pages/**/*.vue'],
+      rules: {
+        'vue/multi-word-component-names': 'off',
+      },
+    },
+  ],
 }

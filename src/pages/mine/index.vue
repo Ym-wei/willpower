@@ -248,6 +248,10 @@ const goBackup = () => {
   uni.navigateTo({ url: '/pages/backup/index' })
 }
 
+const goWeather = () => {
+  uni.navigateTo({ url: '/pages/weather/index' })
+}
+
 const goTheme = () => {
   uni.navigateTo({ url: '/pages/theme/index' })
 }
@@ -436,6 +440,17 @@ const allGroups = [
         action: goMemo,
         plusAction: goMemoAdd,
         showPlus: true,
+      },
+      {
+        key: 'weather',
+        title: '天气预报',
+        desc: '白云 15 天预报与 40 天趋势',
+        icon: 'icon-tianqi',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
+        action: goWeather,
+        plusAction: goWeather,
+        showPlus: false,
       },
     ],
   },
