@@ -49,6 +49,12 @@ export default defineConfig({
         },
         rewrite: (p: any) => p.replace(/^\/weather-api/, ''),
       },
+      // 彩云天气代理：浏览器直连会被 CORS 拦截
+      '/caiyun-api': {
+        target: 'https://api.caiyunapp.com',
+        changeOrigin: true,
+        rewrite: (p: any) => p.replace(/^\/caiyun-api/, ''),
+      },
     },
   },
 })

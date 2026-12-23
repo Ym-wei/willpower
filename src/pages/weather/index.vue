@@ -28,6 +28,11 @@
       <view v-if="animClass === 'anim-storm'" class="storm-flash" />
     </view>
 
+    <view v-if="loading && data" class="refresh-tip">
+      <view class="refresh-tip__spinner" />
+      <text class="refresh-tip__text">正在更新…</text>
+    </view>
+
     <view v-if="loading && !data" class="state">正在获取天气…</view>
 
     <view v-else-if="error && !data" class="state">
@@ -63,6 +68,29 @@
             <text class="now-card__meta-item">AQI {{ now.aqi || '—' }}</text>
           </view>
         </view>
+      </view>
+
+      <!-- 未来两小时降雨（彩云分钟级） -->
+      <view v-if="nowcast && nowcast.points.length" class="card nowcast">
+        <view class="card__head">
+          <text class="card__title">未来两小时</text>
+          <text class="card__hint nowcast__desc">{{ nowcast.description || '暂无降水' }}</text>
+        </view>
+        <view class="nowcast__chart">
+          <view v-for="point in nowcast.points" :key="point.time" class="nowcast__col">
+            <view
+              class="nowcast__bar"
+              :class="nowcastBarClass(point.mm)"
+              :style="{ height: nowcastBarHeight(point.mm) }"
+            />
+          </view>
+        </view>
+        <view class="nowcast__axis">
+          <text>现在</text>
+          <text>1 小时</text>
+          <text>2 小时</text>
+        </view>
+        <text class="nowcast__source">数据由彩云天气提供</text>
       </view>
 
       <!-- 未来 24 小时 -->
@@ -107,7 +135,12 @@
           <text class="card__hint">逐日预报</text>
         </view>
         <view class="day-list">
-          <view v-for="day in detailedDays" :key="day.date" class="day-row">
+          <view
+            v-for="day in detailedDays"
+            :key="day.date"
+            class="day-row"
+            :class="{ 'day-row--weekend': isWeekend(day.week) }"
+          >
             <view class="day-row__when">
               <text class="day-row__date">{{ formatWeatherDate(day.date) }}</text>
               <text class="day-row__week">{{ formatWeek(day.week) }}</text>
@@ -127,10 +160,22 @@
               </view>
             </view>
             <view class="day-row__rain">
-              <text class="day-row__rain-prob">{{ day.rainProb || '—' }}</text>
+              <view class="day-row__rain-prob">
+                <text class="day-row__rain-tag">降水</text>
+                <text class="day-row__rain-value">{{ day.rainProb || '—' }}</text>
+              </view>
               <text v-if="rainText(day)" class="day-row__rain-mm">{{ rainText(day) }}</text>
             </view>
-            <text class="day-row__temp">{{ day.min }}° / {{ day.max }}°</text>
+            <view class="day-row__temp-box">
+              <text class="day-row__temp">{{ day.min }}° / {{ day.max }}°</text>
+              <text
+                v-if="trends[day.date]"
+                class="day-row__trend"
+                :class="`day-row__trend--${trends[day.date].type}`"
+              >
+                {{ trends[day.date].text }}
+              </text>
+            </view>
           </view>
         </view>
       </view>
@@ -151,18 +196,21 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import {
   formatWeatherDate,
   formatWeek,
+  getRainNowcast,
   getWeather,
   weatherIconUrlByText,
+  type RainNowcast,
   type WeatherData,
   type WeatherDay,
 } from '@/shared/utils/weather'
 
 const data = ref<WeatherData | null>(null)
+const nowcast = ref<RainNowcast | null>(null)
 const loading = ref(true)
 const error = ref('')
 
@@ -239,7 +287,29 @@ const snowFlakes = Array.from({ length: 20 }, () => {
     animationDuration: `${(5 + Math.random() * 4).toFixed(2)}s`,
   }
 })
-const detailedDays = computed(() => (data.value?.days || []).filter(day => day.detailed))
+const detailedDays = computed(() => (data.value?.days || []).filter((day) => day.detailed))
+
+/** 升降温提醒：最高温/最低温任一变幅达到 4 度即提醒，取变幅较大的显示 */
+const trends = computed(() => {
+  const map: Record<string, { type: string; text: string }> = {}
+  const currentTemp = now.value && now.value.temp ? Number(now.value.temp) : null
+  detailedDays.value.forEach((day, index) => {
+    const prev = index > 0 ? detailedDays.value[index - 1] : null
+    const prevMax = prev ? prev.max : Number.isFinite(currentTemp) ? currentTemp : null
+    const prevMin = prev ? prev.min : Number.isFinite(currentTemp) ? currentTemp : null
+    const diffs: number[] = []
+    if (day.max !== null && prevMax !== null) diffs.push(Math.round(day.max - prevMax))
+    if (day.min !== null && prevMin !== null) diffs.push(Math.round(day.min - prevMin))
+    if (!diffs.length) return
+    const diff = diffs.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))
+    if (Math.abs(diff) < 4) return
+    map[day.date] = {
+      type: diff > 0 ? 'up' : 'down',
+      text: `${diff > 0 ? '↑' : '↓'}${Math.abs(diff)}°`,
+    }
+  })
+  return map
+})
 
 const load = async (force = false) => {
   loading.value = true
@@ -251,6 +321,7 @@ const load = async (force = false) => {
   } finally {
     loading.value = false
   }
+  nowcast.value = await getRainNowcast(force)
 }
 
 const refresh = () => load(true)
@@ -275,6 +346,24 @@ const onIconError = (key: string) => {
 
 const dayIconUrl = (day: WeatherDay) => weatherIconUrlByText(day.weather)
 
+/** 周六 / 周日 */
+const isWeekend = (week: string) => week === '六' || week === '日'
+
+/** 未来两小时降雨柱状图 */
+const nowcastMax = computed(() => {
+  const list = nowcast.value?.points || []
+  return Math.max(0.1, ...list.map((point) => point.mm))
+})
+
+const nowcastBarHeight = (mm: number) =>
+  `${Math.max(mm > 0 ? 8 : 3, Math.round((mm / nowcastMax.value) * 100))}%`
+
+const nowcastBarClass = (mm: number) => {
+  if (mm >= 2) return 'nowcast__bar--heavy'
+  if (mm > 0) return 'nowcast__bar--light'
+  return 'nowcast__bar--none'
+}
+
 /** 白天/夜间降水量文案，如「白3.1/夜1.9mm」 */
 const rainText = (day: WeatherDay) => {
   const parts: string[] = []
@@ -285,6 +374,11 @@ const rainText = (day: WeatherDay) => {
 
 onShow(() => {
   load()
+})
+
+onPullDownRefresh(async () => {
+  await load(true)
+  uni.stopPullDownRefresh()
 })
 </script>
 
@@ -708,27 +802,32 @@ onShow(() => {
 .day-row {
   display: flex;
   align-items: center;
-  padding: 18rpx 0;
+  padding: 28rpx 0;
   border-bottom: 1rpx solid $color-border;
 
   &:last-child {
     border-bottom: none;
   }
 
+  &--weekend {
+    background: rgba(var(--theme-color-rgb), 0.03);
+  }
+
   &__when {
-    width: 110rpx;
+    width: 112rpx;
     display: flex;
     flex-direction: column;
-    gap: 2rpx;
+    gap: 6rpx;
   }
 
   &__date {
-    font-size: 26rpx;
+    font-size: 32rpx;
+    font-weight: 500;
     color: $text-title;
   }
 
   &__week {
-    font-size: 20rpx;
+    font-size: 24rpx;
     color: $text-muted;
   }
 
@@ -738,17 +837,17 @@ onShow(() => {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 12rpx;
+    gap: 10rpx;
   }
 
   &__icon {
-    width: 48rpx;
-    height: 48rpx;
+    width: 72rpx;
+    height: 72rpx;
     flex-shrink: 0;
   }
 
   &__icon-fallback {
-    font-size: 40rpx;
+    font-size: 60rpx;
     color: $theme-color;
     flex-shrink: 0;
   }
@@ -758,45 +857,165 @@ onShow(() => {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2rpx;
+    gap: 6rpx;
   }
 
   &__weather {
-    font-size: 26rpx;
+    font-size: 30rpx;
     color: $text-title;
   }
 
   &__wind {
-    font-size: 20rpx;
+    font-size: 24rpx;
     color: $text-muted;
   }
 
   &__rain {
-    width: 170rpx;
+    width: 158rpx;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 2rpx;
+    gap: 6rpx;
     flex-shrink: 0;
   }
 
   &__rain-prob {
-    font-size: 22rpx;
+    display: flex;
+    align-items: center;
+    gap: 6rpx;
+  }
+
+  &__rain-tag {
+    font-size: 18rpx;
+    line-height: 1.4;
+    color: $text-muted;
+    background: $color-surface-soft;
+    padding: 2rpx 6rpx;
+    border-radius: 4rpx;
+  }
+
+  &__rain-value {
+    font-size: 26rpx;
     color: $text-muted;
   }
 
   &__rain-mm {
-    font-size: 18rpx;
+    font-size: 22rpx;
     color: $theme-color;
     white-space: nowrap;
   }
 
-  &__temp {
+  &__temp-box {
     width: 150rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4rpx;
+    flex-shrink: 0;
+  }
+
+  &__temp {
+    font-size: 32rpx;
+    font-weight: 600;
     text-align: right;
-    font-size: 26rpx;
-    font-weight: 500;
     color: $text-title;
+  }
+
+  &__trend {
+    font-size: 24rpx;
+    font-weight: 600;
+
+    &--up {
+      color: #e2543a;
+    }
+
+    &--down {
+      color: #2f8ef2;
+    }
+  }
+}
+
+.nowcast {
+  &__desc {
+    max-width: 72%;
+    text-align: right;
+  }
+
+  &__chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 2rpx;
+    height: 160rpx;
+    padding-top: 16rpx;
+  }
+
+  &__col {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+  }
+
+  &__bar {
+    width: 100%;
+    border-radius: 4rpx 4rpx 0 0;
+
+    &--none {
+      background: rgba(140, 154, 168, 0.18);
+    }
+
+    &--light {
+      background: #7fb6ff;
+    }
+
+    &--heavy {
+      background: #2f8ef2;
+    }
+  }
+
+  &__axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10rpx;
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+
+  &__source {
+    margin-top: 8rpx;
+    font-size: 20rpx;
+    color: $text-weak;
+  }
+}
+
+.refresh-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 0 0 16rpx;
+
+  &__spinner {
+    width: 24rpx;
+    height: 24rpx;
+    border: 3rpx solid rgba(var(--theme-color-rgb), 0.25);
+    border-top-color: $theme-color;
+    border-radius: 50%;
+    animation: wp-refresh-spin 0.8s linear infinite;
+  }
+
+  &__text {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+}
+
+@keyframes wp-refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 

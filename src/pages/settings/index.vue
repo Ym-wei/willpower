@@ -41,6 +41,35 @@
         <common-btn type="primary" full height="88rpx" @click="onSave">保存权限</common-btn>
       </view>
 
+      <!-- 彩云天气 token -->
+      <view class="card">
+        <view class="card__head">
+          <text class="card__title">彩云天气</text>
+          <text class="card__sub">分钟级降雨</text>
+        </view>
+
+        <view class="field">
+          <input
+            v-model="caiyunToken"
+            class="field__input"
+            placeholder="粘贴彩云 API token"
+            placeholder-class="field__ph"
+            maxlength="64"
+            confirm-type="done"
+            @confirm="onSaveToken"
+          />
+          <view v-if="caiyunToken" class="field__clear" @click="caiyunToken = ''">
+            <text class="iconfont icon-guanbi" />
+          </view>
+        </view>
+
+        <view class="tips">
+          用于天气页「未来两小时」分钟级降雨。不填则隐藏该模块；token 仅保存在本机，不写入备份。
+        </view>
+
+        <common-btn type="primary" full height="88rpx" @click="onSaveToken">保存 token</common-btn>
+      </view>
+
       <view v-if="roleRef !== 'none'" class="card logout-card">
         <common-btn type="danger" plain full height="88rpx" @click="onLogout">退出登录（清除本机权限）</common-btn>
       </view>
@@ -54,8 +83,10 @@
 import { computed, ref } from 'vue'
 import { themeVarsRef } from '@/shared'
 import { resetRole, roleRef, setAccessByCode } from '@/shared/permission'
+import { getCaiyunToken, saveCaiyunToken } from '@/shared/utils/weather'
 
 const code = ref('')
+const caiyunToken = ref(getCaiyunToken())
 
 const roleText = computed(() => {
   if (roleRef.value === 'all') return '全部功能'
@@ -79,6 +110,12 @@ const onSave = () => {
   }
   code.value = ''
   uni.showToast({ title: result.message, icon: 'success' })
+}
+
+const onSaveToken = () => {
+  const token = caiyunToken.value.trim()
+  saveCaiyunToken(token)
+  uni.showToast({ title: token ? '已保存' : '已清空', icon: 'none' })
 }
 
 const onLogout = () => {

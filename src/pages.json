@@ -115,7 +115,9 @@
       "path": "pages/weather/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "天气"
+        "navigationBarTitleText": "天气",
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
       }
     },
     {

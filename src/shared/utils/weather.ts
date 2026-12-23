@@ -78,6 +78,108 @@ export interface WeatherData {
 
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
 
+/** 彩云天气：分钟级降水（未来 2 小时，每 5 分钟一个点） */
+export interface RainNowcastPoint {
+  /** HH:mm */
+  time: string
+  /** 该 5 分钟降水量 mm */
+  mm: number
+}
+
+export interface RainNowcast {
+  /** 彩云给出的文字描述，如「23分钟后小雨」 */
+  description: string
+  points: RainNowcastPoint[]
+}
+
+const CAIYUN_TOKEN = ((import.meta as any).env?.VITE_CAIYUN_TOKEN as string) || ''
+const CAIYUN_TOKEN_KEY = 'caiyun_token'
+const CAIYUN_CACHE_KEY = 'wp_caiyun_minutely'
+const CAIYUN_CACHE_TTL = 30 * 60 * 1000
+/** 广州白云区 */
+const CAIYUN_LOCATION = '113.27,23.16'
+// #ifdef H5
+/** H5 走 dev server 代理，浏览器直连彩云会被 CORS 拦截 */
+const CAIYUN_BASE = '/caiyun-api'
+// #endif
+// #ifndef H5
+const CAIYUN_BASE = 'https://api.caiyunapp.com'
+// #endif
+
+/** 彩云 token：设置页保存的优先，其次环境变量 */
+export const getCaiyunToken = () => {
+  const stored = uni.getStorageSync(CAIYUN_TOKEN_KEY)
+  return String(stored || '') || CAIYUN_TOKEN
+}
+
+/** 保存彩云 token，并清掉旧的分钟级缓存 */
+export const saveCaiyunToken = (token: string) => {
+  uni.setStorageSync(CAIYUN_TOKEN_KEY, String(token || '').trim())
+  uni.removeStorageSync(CAIYUN_CACHE_KEY)
+}
+
+/** 免费数据是否预示近期有雨；有雨才值得消耗彩云额度 */
+const freeDataHasRain = (): boolean => {
+  try {
+    const raw = uni.getStorageSync(CACHE_KEY)
+    if (!raw) return true
+    const cached: WeatherData = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (cached.now && /雨|雷|雪/.test(cached.now.weather || '')) return true
+    if ((cached.hours || []).some((hour) => Number(hour.rain) > 0 || /雨|雷|雪/.test(hour.weather || ''))) {
+      return true
+    }
+    const today = (cached.days || [])[0]
+    // 只看白天降水量，夜间不需要触发
+    if (today && Number(today.rainDay) > 0) return true
+    return false
+  } catch (e) {
+    // 读取失败时不拦截，避免误判导致永远不请求
+    return true
+  }
+}
+
+export const getRainNowcast = (force = false): Promise<RainNowcast | null> => {
+  const token = getCaiyunToken()
+  if (!token) return Promise.resolve(null)
+  // 免费数据判断近期没雨时，跳过彩云节省额度
+  if (!freeDataHasRain()) return Promise.resolve(null)
+  const cached = uni.getStorageSync(CAIYUN_CACHE_KEY)
+  if (!force && cached && cached.time && Date.now() - cached.time < CAIYUN_CACHE_TTL) {
+    return Promise.resolve(cached.data as RainNowcast)
+  }
+  return new Promise((resolve) => {
+    uni.request({
+      url: `${CAIYUN_BASE}/v2.6/${token}/${CAIYUN_LOCATION}/weather.json?lang=zh_CN&alert=true`,
+      method: 'GET',
+      timeout: 8000,
+      success: (res) => {
+        try {
+          const minutely = (res.data as any)?.result?.minutely
+          if (!minutely || minutely.status !== 'ok') {
+            resolve(null)
+            return
+          }
+          const list: number[] = Array.isArray(minutely.precipitation_2h) ? minutely.precipitation_2h : []
+          const base = Date.now()
+          const points = list.map((mm, index) => {
+            const date = new Date(base + index * 5 * 60 * 1000)
+            return { time: `${pad(date.getHours())}:${pad(date.getMinutes())}`, mm: Number(mm) || 0 }
+          })
+          const data: RainNowcast = {
+            description: String(minutely.description || ''),
+            points,
+          }
+          uni.setStorageSync(CAIYUN_CACHE_KEY, { time: Date.now(), data })
+          resolve(data)
+        } catch (e) {
+          resolve(null)
+        }
+      },
+      fail: () => resolve(null),
+    })
+  })
+}
+
 /** 天气现象代码 */
 const WEATHER_CODES: Record<string, string> = {
   '00': '晴',
