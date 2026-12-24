@@ -98,6 +98,34 @@ const CAIYUN_TOKEN = ((import.meta as any).env?.VITE_CAIYUN_TOKEN as string) || 
 const CAIYUN_TOKEN_KEY = 'caiyun_token'
 const CAIYUN_CACHE_KEY = 'wp_caiyun_minutely'
 const CAIYUN_CACHE_TTL = 30 * 60 * 1000
+/** 彩云限流/额度用尽后的冷却标记，冷却期内直接走中国天气网 */
+const CAIYUN_COOLDOWN_KEY = 'wp_caiyun_cooldown'
+const CAIYUN_COOLDOWN_TTL = 30 * 60 * 1000
+
+/** 天气数据源 */
+export type WeatherSource = 'caiyun' | 'weathercn'
+const SOURCE_KEY = 'wp_weather_source'
+
+/** 用户当前选择的天气数据源，默认彩云 */
+export const getWeatherSource = (): WeatherSource => {
+  const value = uni.getStorageSync(SOURCE_KEY)
+  return value === 'weathercn' ? 'weathercn' : 'caiyun'
+}
+
+export const saveWeatherSource = (source: WeatherSource) => {
+  uni.setStorageSync(SOURCE_KEY, source)
+}
+
+/** 最近一次彩云失败原因，便于界面提示排查 */
+const CAIYUN_ERROR_KEY = 'wp_caiyun_last_error'
+
+export const getCaiyunLastError = (): string => {
+  try {
+    return String(uni.getStorageSync(CAIYUN_ERROR_KEY) || '')
+  } catch (e) {
+    return ''
+  }
+}
 /** 广州白云区 */
 const CAIYUN_LOCATION = '113.27,23.16'
 // #ifdef H5
@@ -118,6 +146,23 @@ export const getCaiyunToken = () => {
 export const saveCaiyunToken = (token: string) => {
   uni.setStorageSync(CAIYUN_TOKEN_KEY, String(token || '').trim())
   uni.removeStorageSync(CAIYUN_CACHE_KEY)
+  // 换了 token 立即解除限流冷却
+  uni.removeStorageSync(CAIYUN_COOLDOWN_KEY)
+}
+
+const inCaiyunCooldown = () => {
+  const until = Number(uni.getStorageSync(CAIYUN_COOLDOWN_KEY) || 0)
+  return Number.isFinite(until) && until > Date.now()
+}
+
+/** 限流或额度用尽时进入冷却，避免每次刷新都白跑一次请求 */
+const markCaiyunCooldown = () => {
+  uni.setStorageSync(CAIYUN_COOLDOWN_KEY, Date.now() + CAIYUN_COOLDOWN_TTL)
+}
+
+/** 用户手动重试彩云时解除冷却，保证真的发一次请求 */
+export const resetCaiyunCooldown = () => {
+  uni.removeStorageSync(CAIYUN_COOLDOWN_KEY)
 }
 
 /** 读取缓存中的分钟级降雨（彩云默认数据源时，随 weather.json 一起写入） */
@@ -134,6 +179,8 @@ export const getCachedRainNowcast = (): RainNowcast | null => {
 export const getRainNowcast = (force = false): Promise<RainNowcast | null> => {
   const token = getCaiyunToken()
   if (!token) return Promise.resolve(null)
+  // 限流冷却期内不再请求，避免持续报错
+  if (inCaiyunCooldown()) return Promise.resolve(null)
   const cached = uni.getStorageSync(CAIYUN_CACHE_KEY)
   if (!force && cached && cached.time && Date.now() - cached.time < CAIYUN_CACHE_TTL) {
     return Promise.resolve(cached.data as RainNowcast)
@@ -145,7 +192,9 @@ export const getRainNowcast = (force = false): Promise<RainNowcast | null> => {
       timeout: 8000,
       success: (res) => {
         try {
-          const minutely = (res.data as any)?.result?.minutely
+          const body = res.data as any
+          if (body?.status === 'failed') markCaiyunCooldown()
+          const minutely = body?.result?.minutely
           if (!minutely || minutely.status !== 'ok') {
             resolve(null)
             return
@@ -558,8 +607,17 @@ const caiyunRequest = (token: string) =>
 const fetchCaiyunWeather = async (): Promise<WeatherData> => {
   const token = getCaiyunToken()
   if (!token) throw new Error('未配置彩云 token')
-  const result = (await caiyunRequest(token))?.result
+  if (inCaiyunCooldown()) throw new Error('彩云天气限流中，暂用中国天气网')
+  const body = await caiyunRequest(token)
+  if (body?.status === 'failed') {
+    markCaiyunCooldown()
+    const reason = String(body?.error || '请求失败')
+    uni.setStorageSync(CAIYUN_ERROR_KEY, reason)
+    throw new Error(reason)
+  }
+  const result = body?.result
   if (!result) throw new Error('彩云天气返回异常')
+  uni.removeStorageSync(CAIYUN_ERROR_KEY)
 
   // 分钟级降雨与 weather.json 同一次返回，缓存下来避免天气页重复请求
   try {
@@ -724,25 +782,32 @@ const writeCache = (data: WeatherData) => {
   }
 }
 
-/** 获取白云区天气；force 为 true 时忽略缓存 */
-export const getWeather = async (force = false): Promise<WeatherData> => {
+/** 获取白云区天气；force 为 true 时忽略缓存，source 指定数据源 */
+export const getWeather = async (
+  force = false,
+  source: WeatherSource = getWeatherSource()
+): Promise<WeatherData> => {
   const cached = readCache()
-  // 旧缓存可能没有小时数据，需重新拉取
-  const cacheUsable = !!cached && Array.isArray(cached.hours)
+  // 缓存必须来自同一数据源，且旧缓存可能没有小时数据
+  const cacheUsable = !!cached && Array.isArray(cached.hours) && cached.source === source
   if (!force && cached && cacheUsable && Date.now() - cached.updatedAt < CACHE_TTL) {
     return cached
   }
   try {
-    // 默认彩云天气；未配置 token 或请求失败时回退中国天气网
-    let data: WeatherData
-    try {
-      data = await fetchCaiyunWeather()
-    } catch (e) {
-      data = await fetchWeather()
-    }
+    const data = source === 'weathercn' ? await fetchWeather() : await fetchCaiyunWeather()
     writeCache(data)
     return data
   } catch (e) {
+    // 彩云不可用（限流/无 token）时自动降级到中国天气网
+    if (source === 'caiyun') {
+      try {
+        const data = await fetchWeather()
+        writeCache(data)
+        return data
+      } catch (err) {
+        // 继续走缓存兜底
+      }
+    }
     if (cached) return cached
     throw e
   }

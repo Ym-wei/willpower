@@ -43,6 +43,7 @@
             'day--today': cell && cell.date === today,
             'day--active': cell && cell.date === selectedDate,
             'day--future': cell && cell.date > today,
+            'day--weekend': cell && isWeekendDate(cell.date),
           }"
           @click="cell && selectDate(cell.date)"
         >
@@ -65,7 +66,10 @@
         </view>
       </view>
 
-      <view class="calendar__summary">本月已记录 {{ monthDayCount }} 天 · 共 {{ monthRecordCount }} 次</view>
+      <view class="calendar__summary">
+        <text class="calendar__stat">已记录 <text class="calendar__stat-num">{{ monthDayCount }}</text> 天</text>
+        <text class="calendar__stat">共 <text class="calendar__stat-num">{{ monthRecordCount }}</text> 次</text>
+      </view>
       <view v-if="periodTip" class="calendar__period">{{ periodTip }}</view>
     </view>
 
@@ -336,6 +340,13 @@ const selectDate = (date: string) => {
 
 const hasNote = (date: string) => !!(marks.value[date]?.note || '')
 
+/** 周六 / 周日单独着色 */
+const isWeekendDate = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number)
+  const weekday = new Date(year, (month || 1) - 1, day || 1).getDay()
+  return weekday === 0 || weekday === 6
+}
+
 const markedOptions = (date: string) =>
   (records.value[date] || [])
     .map((optionId) => options.value.find((option) => option.id === optionId))
@@ -456,7 +467,8 @@ const saveNote = async () => {
     await loadMarks()
   }
 }
-const loadPeriods = () => {
+
+const loadPeriods = () => {
   periods.value = listPeriods()
   periodSettings.value = getPeriodSettings()
   periodLength.value = periodSettings.value.length
@@ -517,59 +529,59 @@ const checkPeriodRemind = () => {
 
 .header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  padding: 48rpx 8rpx 28rpx;
+  padding: 40rpx 8rpx 32rpx;
 
   &__left {
     display: flex;
     align-items: center;
+    gap: 16rpx;
   }
 
   &__back {
-    width: 64rpx;
-    height: 64rpx;
-    margin-right: 8rpx;
-    line-height: 60rpx;
+    width: 68rpx;
+    height: 68rpx;
+    line-height: 64rpx;
     text-align: center;
     border-radius: 50%;
     background: $color-surface;
     color: $text-secondary;
-    font-size: 40rpx;
+    font-size: 38rpx;
     box-shadow: $card-shadow;
   }
 
   &__title {
-    font-size: 48rpx;
+    font-size: 44rpx;
     font-weight: 700;
     color: $text-title;
-    letter-spacing: 2rpx;
+    letter-spacing: 1rpx;
   }
 
   &__sub {
-    margin-top: 10rpx;
-    font-size: 24rpx;
+    margin-top: 6rpx;
+    font-size: 22rpx;
     color: $text-muted;
   }
 
   &__right {
     display: flex;
     align-items: center;
-    gap: 20rpx;
+    gap: 12rpx;
   }
 
   &__entry {
     display: flex;
     align-items: center;
-    padding: 10rpx 20rpx;
+    padding: 12rpx 22rpx;
     background: $theme-soft;
-    border-radius: 28rpx;
+    border-radius: 24rpx;
   }
 
   &__entry-text {
     font-size: 24rpx;
     color: $theme-color;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   &__entry-arrow {
@@ -582,24 +594,30 @@ const checkPeriodRemind = () => {
 .streak {
   display: flex;
   flex-direction: column;
-  padding: 8rpx 0;
+  align-items: center;
+  padding: 10rpx 22rpx;
+  border-radius: 24rpx;
+  background: $color-surface;
+  box-shadow: $card-shadow;
 
   &__label {
-    font-size: 22rpx;
+    font-size: 20rpx;
     color: $text-muted;
-    margin-right: 8rpx;
   }
 
   &__value {
-    font-size: 44rpx;
+    display: flex;
+    align-items: baseline;
+    font-size: 40rpx;
     font-weight: 700;
     color: $theme-color;
-    line-height: 1;
+    line-height: 1.1;
   }
 
   &__unit {
-    margin-left: 6rpx;
-    font-size: 22rpx;
+    margin-left: 4rpx;
+    font-size: 20rpx;
+    font-weight: 500;
     color: $text-muted;
   }
 }
@@ -615,6 +633,7 @@ const checkPeriodRemind = () => {
   flex: 1;
   display: flex;
   flex-direction: column;
+  padding: 24rpx 20rpx 20rpx;
 
   & + & {
     margin-top: 24rpx;
@@ -625,54 +644,57 @@ const checkPeriodRemind = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8rpx 8rpx 20rpx;
+  padding: 4rpx 4rpx 16rpx;
 
   &__title {
-    font-size: 32rpx;
-    font-weight: 600;
+    font-size: 34rpx;
+    font-weight: 700;
     color: $text-title;
+    letter-spacing: 1rpx;
   }
 
   &__btn {
-    width: 64rpx;
-    height: 64rpx;
-    line-height: 60rpx;
+    width: 56rpx;
+    height: 56rpx;
+    line-height: 52rpx;
     text-align: center;
     border-radius: 50%;
-    background: $color-bg;
+    background: $color-bg-muted;
     color: $text-secondary;
-    font-size: 40rpx;
+    font-size: 34rpx;
   }
 }
 
 .week-row {
   display: flex;
+  padding-bottom: 8rpx;
 
   &__item {
     flex: 1;
     text-align: center;
     font-size: 22rpx;
     color: $text-muted;
-    padding: 8rpx 0 16rpx;
+    letter-spacing: 1rpx;
   }
 }
 
 .days {
-  display: flex;
-  flex-wrap: wrap;
   flex: 1;
-  align-content: stretch;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 1fr;
 }
 
 .day {
   position: relative;
-  width: 14.2857%;
-  min-height: 108rpx;
+  min-height: 112rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  border-radius: $smallRadius;
+  justify-content: flex-start;
+  padding: 30rpx 0 16rpx;
+  margin-bottom: $commonPadding;
+  border-radius: $borderRadius;
 
   &--empty {
     opacity: 0;
@@ -680,8 +702,8 @@ const checkPeriodRemind = () => {
 
   &__note-dot {
     position: absolute;
-    top: 10rpx;
-    right: 12rpx;
+    top: 16rpx;
+    right: 18rpx;
     z-index: 2;
     width: 12rpx;
     height: 12rpx;
@@ -694,36 +716,47 @@ const checkPeriodRemind = () => {
   &__num {
     position: relative;
     z-index: 1;
-    font-size: 28rpx;
-    color: $text-body;
+    font-size: 34rpx;
+    line-height: 1.2;
+    font-weight: 500;
+    color: $text-title;
   }
 
   &__icons {
     position: relative;
     z-index: 1;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    height: 34rpx;
-    margin-top: 2rpx;
+    gap: 2rpx;
+    margin-top: 10rpx;
   }
 
   &__icon {
-    font-size: 28rpx;
-    line-height: 34rpx;
-    margin: 0 2rpx;
+    font-size: 38rpx;
+    line-height: 40rpx;
+  }
+
+  &--weekend:not(.day--active):not(.day--today) .day__num {
+    color: $text-muted;
   }
 
   &--today:not(.day--active) {
-    background: rgba(var(--theme-color-rgb), 0.08);
+    background: rgba(var(--theme-color-rgb), 0.07);
 
     .day__num {
       color: $theme-color;
-      font-weight: 700;
     }
   }
 
-  &--future .day__num {
-    color: $text-weak;
+  &--future {
+    .day__num {
+      color: $text-weak;
+    }
+
+    .day__icons {
+      opacity: 0.45;
+    }
   }
 
   /* 经期标记：日期底部色条，实际日深红、预测日浅红 */
@@ -731,9 +764,9 @@ const checkPeriodRemind = () => {
     position: absolute;
     left: 50%;
     bottom: 10rpx;
-    width: 35rpx;
+    width: 28rpx;
     height: 4rpx;
-    margin-left: -17.5rpx;
+    margin-left: -14rpx;
     border-radius: 2rpx;
     background: #e0485f;
     z-index: 2;
@@ -745,7 +778,8 @@ const checkPeriodRemind = () => {
 
   &--active {
     background: $theme-color;
-    box-shadow: 0 8rpx 16rpx rgba(var(--theme-color-rgb), 0.28);
+    border-color: transparent;
+    box-shadow: 0 10rpx 22rpx rgba(var(--theme-color-rgb), 0.3);
 
     .day__num {
       color: #ffffff;
@@ -755,16 +789,40 @@ const checkPeriodRemind = () => {
     .day__icon {
       color: #ffffff !important;
     }
+
+    .day__period-bar {
+      background: rgba(255, 255, 255, 0.75);
+
+      &--next {
+        background: rgba(255, 255, 255, 0.4);
+      }
+    }
+
+    .day__note-dot {
+      border-color: rgba(255, 255, 255, 0.9);
+    }
   }
 }
 
 .calendar__summary {
-  margin-top: 20rpx;
-  padding-top: 20rpx;
-  border-top: 1rpx solid $color-border;
-  text-align: center;
-  font-size: 24rpx;
+  display: flex;
+  justify-content: center;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.calendar__stat {
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: $color-bg-muted;
+  font-size: 22rpx;
   color: $text-muted;
+}
+
+.calendar__stat-num {
+  margin: 0 2rpx;
+  font-weight: 700;
+  color: $theme-color;
 }
 
 .calendar__period {
@@ -830,19 +888,20 @@ const checkPeriodRemind = () => {
   position: fixed;
   left: $commonPadding;
   right: $commonPadding;
-  bottom: calc(20rpx + env(safe-area-inset-bottom));
+  bottom: calc(24rpx + env(safe-area-inset-bottom));
   z-index: 20;
 
   &__btn {
-    height: 92rpx;
-    line-height: 92rpx;
+    height: 96rpx;
+    line-height: 96rpx;
     text-align: center;
-    border-radius: $smallRadius;
-    background: $theme-color;
+    border-radius: 48rpx;
+    background: $theme-gradient;
     color: #ffffff;
     font-size: 30rpx;
     font-weight: 600;
-    box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
+    letter-spacing: 2rpx;
+    box-shadow: 0 14rpx 30rpx rgba(var(--theme-color-rgb), 0.32);
   }
 }
 

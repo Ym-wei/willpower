@@ -1,5 +1,19 @@
 <template>
-  <common-nav-bar title="天气" />
+  <common-nav-bar title="天气">
+    <template #right>
+      <view class="source-tabs">
+        <view
+          v-for="tab in sourceTabs"
+          :key="tab.value"
+          class="source-tabs__item"
+          :class="{ 'source-tabs__item--on': source === tab.value }"
+          @click="switchSource(tab.value)"
+        >
+          {{ tab.label }}
+        </view>
+      </view>
+    </template>
+  </common-nav-bar>
   <view class="page" :style="[themeVarsRef]">
     <!-- 整页天气背景动画 -->
     <view
@@ -204,17 +218,55 @@ import {
   formatWeatherDate,
   formatWeek,
   getCachedRainNowcast,
+  getCaiyunLastError,
   getRainNowcast,
   getWeather,
+  getWeatherSource,
+  resetCaiyunCooldown,
+  saveWeatherSource,
   weatherIconUrlByText,
   type RainNowcast,
   type WeatherData,
   type WeatherDay,
+  type WeatherSource,
 } from '@/shared/utils/weather'
 
 const data = ref<WeatherData | null>(null)
 const nowcast = ref<RainNowcast | null>(null)
 const loading = ref(true)
+
+/** 数据源切换 */
+const source = ref<WeatherSource>(getWeatherSource())
+const sourceTabs: Array<{ label: string; value: WeatherSource }> = [
+  { label: '彩云', value: 'caiyun' },
+  { label: '天气网', value: 'weathercn' },
+]
+
+/** 彩云异常降级后，把数据源标记回天气网 */
+const syncSourceWith = (fetched: WeatherData | null) => {
+  if (source.value === 'caiyun' && fetched?.source === 'weathercn') {
+    source.value = 'weathercn'
+    saveWeatherSource('weathercn')
+  }
+}
+
+const switchSource = async (next: WeatherSource) => {
+  if (next === source.value) return
+  source.value = next
+  saveWeatherSource(next)
+  // 手动切到彩云视为主动重试，解除冷却，确保真的发一次请求
+  if (next === 'caiyun') resetCaiyunCooldown()
+  nowcast.value = null
+  await load(true)
+  // 彩云不可用（无 token / 限流）时会自动降级，明确提示原因
+  if (next === 'caiyun' && data.value?.source === 'weathercn') {
+    uni.showModal({
+      title: '彩云天气不可用',
+      content: getCaiyunLastError() || '未配置 token、网络异常或请求超时，已使用中国天气网',
+      showCancel: false,
+    })
+  }
+}
 const error = ref('')
 
 const now = computed(() => data.value?.now || null)
@@ -318,14 +370,17 @@ const load = async (force = false) => {
   loading.value = true
   error.value = ''
   try {
-    data.value = await getWeather(force)
+    const fetched = await getWeather(force, source.value)
+    data.value = fetched
+    syncSourceWith(fetched)
   } catch (e: any) {
     error.value = String(e?.message || e || '获取天气失败')
   } finally {
     loading.value = false
   }
-  // 彩云模式下雨量随天气一起缓存，优先直接读取，避免重复请求
-  nowcast.value = getCachedRainNowcast() || (await getRainNowcast(false))
+  // 彩云模式下雨量随天气一起缓存，优先直接读取；中国天气网没有分钟级数据
+  nowcast.value =
+    source.value === 'caiyun' ? getCachedRainNowcast() || (await getRainNowcast(false)) : null
 }
 
 const refresh = () => load(true)
@@ -333,12 +388,14 @@ const refresh = () => load(true)
 /** 已有数据时静默拉取最新预报，失败则保留当前展示，不打断阅读 */
 const refreshSilently = async () => {
   try {
-    const fresh = await getWeather(true)
+    const fresh = await getWeather(true, source.value)
     data.value = fresh
+    syncSourceWith(fresh)
   } catch (e) {
     return
   }
-  nowcast.value = getCachedRainNowcast() || (await getRainNowcast(false))
+  nowcast.value =
+    source.value === 'caiyun' ? getCachedRainNowcast() || (await getRainNowcast(false)) : null
 }
 
 /** 数据实际获取时间，用于判断是否真的刷新过 */
@@ -1023,6 +1080,28 @@ onPullDownRefresh(async () => {
     margin-top: 8rpx;
     font-size: 20rpx;
     color: $text-weak;
+  }
+}
+
+.source-tabs {
+  display: flex;
+  align-items: center;
+  padding: 4rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+
+  &__item {
+    padding: 8rpx 20rpx;
+    border-radius: 999rpx;
+    font-size: 22rpx;
+    color: rgba(255, 255, 255, 0.92);
+
+    &--on {
+      color: $theme-color;
+      font-weight: 600;
+      background: #ffffff;
+      box-shadow: 0 4rpx 10rpx rgba(0, 0, 0, 0.08);
+    }
   }
 }
 
