@@ -74,6 +74,8 @@ export interface WeatherData {
   hours: WeatherHour[]
   days: WeatherDay[]
   updatedAt: number
+  /** 数据来源 */
+  source?: 'caiyun' | 'weathercn'
 }
 
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
@@ -118,31 +120,20 @@ export const saveCaiyunToken = (token: string) => {
   uni.removeStorageSync(CAIYUN_CACHE_KEY)
 }
 
-/** 免费数据是否预示近期有雨；有雨才值得消耗彩云额度 */
-const freeDataHasRain = (): boolean => {
+/** 读取缓存中的分钟级降雨（彩云默认数据源时，随 weather.json 一起写入） */
+export const getCachedRainNowcast = (): RainNowcast | null => {
   try {
-    const raw = uni.getStorageSync(CACHE_KEY)
-    if (!raw) return true
-    const cached: WeatherData = typeof raw === 'string' ? JSON.parse(raw) : raw
-    if (cached.now && /雨|雷|雪/.test(cached.now.weather || '')) return true
-    if ((cached.hours || []).some((hour) => Number(hour.rain) > 0 || /雨|雷|雪/.test(hour.weather || ''))) {
-      return true
-    }
-    const today = (cached.days || [])[0]
-    // 只看白天降水量，夜间不需要触发
-    if (today && Number(today.rainDay) > 0) return true
-    return false
+    const cached = uni.getStorageSync(CAIYUN_CACHE_KEY)
+    if (!cached || !cached.time || !cached.data) return null
+    return cached.data as RainNowcast
   } catch (e) {
-    // 读取失败时不拦截，避免误判导致永远不请求
-    return true
+    return null
   }
 }
 
 export const getRainNowcast = (force = false): Promise<RainNowcast | null> => {
   const token = getCaiyunToken()
   if (!token) return Promise.resolve(null)
-  // 免费数据判断近期没雨时，跳过彩云节省额度
-  if (!freeDataHasRain()) return Promise.resolve(null)
   const cached = uni.getStorageSync(CAIYUN_CACHE_KEY)
   if (!force && cached && cached.time && Date.now() - cached.time < CAIYUN_CACHE_TTL) {
     return Promise.resolve(cached.data as RainNowcast)
@@ -371,6 +362,8 @@ const requestText = (url: string) =>
       header: {
         Referer: REFERER,
         'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36',
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
       },
       timeout: 12000,
       dataType: 'text',
@@ -395,6 +388,9 @@ const extractJson = (text: string) => {
   const raw = (start >= 0 ? text.slice(start + 1) : text).trim().replace(/;\s*$/, '')
   return JSON.parse(raw)
 }
+
+/** 追加时间戳，避免 CDN / WebView 命中旧缓存导致预报不更新 */
+const withBust = (url: string) => `${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`
 
 const toNumber = (value: any): number | null => {
   if (value === '' || value === null || value === undefined) return null
@@ -511,21 +507,201 @@ const parseHours = (text: string): WeatherHour[] => {
   }
 }
 
+/** 彩云 skycon → 中文天气现象 */
+const CAIYUN_SKYCON_TEXT: Record<string, string> = {
+  CLEAR_DAY: '晴',
+  CLEAR_NIGHT: '晴',
+  PARTLY_CLOUDY_DAY: '多云',
+  PARTLY_CLOUDY_NIGHT: '多云',
+  CLOUDY: '阴',
+  LIGHT_HAZE: '霾',
+  MODERATE_HAZE: '霾',
+  HEAVY_HAZE: '霾',
+  LIGHT_RAIN: '小雨',
+  MODERATE_RAIN: '中雨',
+  HEAVY_RAIN: '大雨',
+  STORM_RAIN: '暴雨',
+  FOG: '雾',
+  LIGHT_SNOW: '小雪',
+  MODERATE_SNOW: '中雪',
+  HEAVY_SNOW: '大雪',
+  STORM_SNOW: '暴雪',
+  DUST: '浮尘',
+  SAND: '扬沙',
+  WIND: '大风',
+}
+
+const caiyunText = (skycon: any) => CAIYUN_SKYCON_TEXT[String(skycon || '').toUpperCase()] || ''
+
+/** 角度 → 风向文字 */
+const windDirText = (deg: any) => {
+  const d = Number(deg)
+  if (!Number.isFinite(d)) return ''
+  const dirs = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风']
+  return dirs[Math.round((((d % 360) + 360) % 360) / 45) % 8]
+}
+
+const WEEK_CHARS = ['日', '一', '二', '三', '四', '五', '六']
+
+const caiyunRequest = (token: string) =>
+  new Promise<any>((resolve, reject) => {
+    uni.request({
+      url: `${CAIYUN_BASE}/v2.6/${token}/${CAIYUN_LOCATION}/weather.json?lang=zh_CN&alert=true`,
+      method: 'GET',
+      timeout: 10000,
+      success: (res) => resolve(res.data),
+      fail: (err: any) => reject(new Error(String(err?.errMsg || '彩云天气请求失败'))),
+    })
+  })
+
+/** 彩云天气：实况 + 24 小时 + 15 天；分钟级降雨顺手写缓存 */
+const fetchCaiyunWeather = async (): Promise<WeatherData> => {
+  const token = getCaiyunToken()
+  if (!token) throw new Error('未配置彩云 token')
+  const result = (await caiyunRequest(token))?.result
+  if (!result) throw new Error('彩云天气返回异常')
+
+  // 分钟级降雨与 weather.json 同一次返回，缓存下来避免天气页重复请求
+  try {
+    const minutely = result?.minutely
+    if (minutely && minutely.status === 'ok') {
+      const list: number[] = Array.isArray(minutely.precipitation_2h) ? minutely.precipitation_2h : []
+      const base = Date.now()
+      const points = list.map((mm: number, index: number) => {
+        const date = new Date(base + index * 5 * 60 * 1000)
+        return { time: `${pad(date.getHours())}:${pad(date.getMinutes())}`, mm: Number(mm) || 0 }
+      })
+      const data: RainNowcast = { description: String(minutely.description || ''), points }
+      uni.setStorageSync(CAIYUN_CACHE_KEY, { time: Date.now(), data })
+    }
+  } catch (e) {
+    // 缓存失败不影响主流程
+  }
+
+  const realtime = result?.realtime
+  const nowDate = new Date()
+  const now: WeatherNow | null =
+    !realtime || realtime.temperature === undefined || realtime.temperature === null
+      ? null
+      : (() => {
+          const skycon = String(realtime.skycon || '')
+          const humidity = Number(realtime.humidity)
+          const aqi = Number(realtime?.air?.aqi?.value ?? realtime?.aqi)
+          const speed = Number(realtime?.wind?.speed)
+          return {
+            temp: String(Math.round(Number(realtime.temperature))),
+            weather: caiyunText(skycon),
+            wind: `${windDirText(realtime?.wind?.direction)}${Number.isFinite(speed) && speed > 0 ? `${Math.round(speed)}km/h` : ''}`,
+            humidity: Number.isFinite(humidity) ? `${Math.round(humidity * 100)}%` : '',
+            aqi: Number.isFinite(aqi) && aqi > 0 ? String(Math.round(aqi)) : '',
+            date: `${nowDate.getFullYear()}${pad(nowDate.getMonth() + 1)}${pad(nowDate.getDate())}`,
+            time: `${pad(nowDate.getHours())}:${pad(nowDate.getMinutes())}`,
+            iconUrl: weatherIconUrlByText(caiyunText(skycon), /NIGHT/i.test(skycon)),
+          }
+        })()
+
+  // 24 小时
+  const hourly = result?.hourly || {}
+  const hTemp: any[] = Array.isArray(hourly.temperature) ? hourly.temperature : []
+  const hSky: any[] = Array.isArray(hourly.skycon) ? hourly.skycon : []
+  const hRain: any[] = Array.isArray(hourly.precipitation) ? hourly.precipitation : []
+  const skyMap = new Map<string, string>(
+    hSky.map((item) => [String(item?.time || ''), String(item?.value || '')] as [string, string])
+  )
+  const rainMap = new Map<string, number>(
+    hRain.map((item) => [String(item?.time || ''), Number(item?.value) || 0] as [string, number])
+  )
+  const threshold = Date.now() - 30 * 60 * 1000
+  const hours: WeatherHour[] = []
+  for (const item of hTemp) {
+    const timeText = String(item?.time || '')
+    const stamp = new Date(`${timeText.replace(' ', 'T')}:00`).getTime()
+    if (!Number.isFinite(stamp) || stamp < threshold) continue
+    const hour = new Date(stamp).getHours()
+    const skycon = skyMap.get(timeText) || ''
+    const text = caiyunText(skycon)
+    hours.push({
+      time: `${pad(hour)}:00`,
+      temp: String(Math.round(Number(item?.value))),
+      weather: text,
+      wind: '',
+      icon: 'icon-tianqi',
+      iconUrl: weatherIconUrlByText(text, /NIGHT/i.test(skycon)),
+      rain: String(Math.round((rainMap.get(timeText) || 0) * 10) / 10),
+    })
+    if (hours.length >= 24) break
+  }
+
+  // 15 天
+  const daily = result?.daily || {}
+  const dTemp: any[] = Array.isArray(daily.temperature) ? daily.temperature : []
+  const dSky: any[] = Array.isArray(daily.skycon) ? daily.skycon : []
+  const daySky = new Map<string, string>(
+    dSky.map((item) => [String(item?.date || ''), String(item?.value || '')] as [string, string])
+  )
+  const rainListMap = (key: string) => {
+    const list = daily[key]
+    if (!Array.isArray(list)) return null
+    return new Map<string, number>(
+      list.map((item: any) => [String(item?.date || ''), Number(item?.value)] as [string, number])
+    )
+  }
+  const rain08 = rainListMap('precipitation_08h_20h')
+  const rain20 = rainListMap('precipitation_20h_32h')
+  const probMap = new Map<string, number>(
+    (Array.isArray(daily.precipitation) ? daily.precipitation : []).map(
+      (item: any) => [String(item?.date || ''), Number(item?.probability)] as [string, number]
+    )
+  )
+  const today = todayKey()
+  const days: WeatherDay[] = []
+  const decimal = (value: number | undefined) => (Number.isFinite(value as number) ? String(Math.round((value as number) * 10) / 10) : '')
+  for (const item of dTemp) {
+    const rawDate = String(item?.date || '')
+    const date = rawDate.replace(/-/g, '')
+    if (!/^\d{8}$/.test(date) || date < today) continue
+    const max = toNumber(item?.max)
+    const min = toNumber(item?.min)
+    if (max === null || min === null) continue
+    const skycon = daySky.get(rawDate) || ''
+    const prob = probMap.get(rawDate)
+    const dayOfWeek = new Date(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6, 8))).getDay()
+    days.push({
+      date,
+      week: WEEK_CHARS[dayOfWeek] || '',
+      weather: caiyunText(skycon),
+      wind: '',
+      max: Math.round(max),
+      min: Math.round(min),
+      rainProb: Number.isFinite(prob as number)
+        ? `${Math.round((prob as number) > 1 ? (prob as number) : (prob as number) * 100)}%`
+        : '',
+      rainDay: decimal(rain08?.get(rawDate)),
+      rainNight: decimal(rain20?.get(rawDate)),
+      detailed: days.length < 15,
+    })
+    if (days.length >= 15) break
+  }
+  if (!days.length) throw new Error('彩云天气暂无预报')
+
+  return { now, hours, days, updatedAt: Date.now(), source: 'caiyun' }
+}
+
 const fetchWeather = async (): Promise<WeatherData> => {
   const monthRequests = monthKeys().map((key) => {
     const year = key.slice(0, 4)
-    return requestText(`${BASE_URL}/calendar_new/${year}/${CITY_CODE}_${key}.html`)
+    return requestText(withBust(`${BASE_URL}/calendar_new/${year}/${CITY_CODE}_${key}.html`))
       .then(extractJson)
       .catch(() => [] as any[])
   })
   const [nowText, hourText] = await Promise.all([
-    requestText(`${BASE_URL}/sk_2d/${CITY_CODE}.html`).catch(() => ''),
-    requestText(`${BASE_URL}/wap_180h/${CITY_CODE}.html?_=${Date.now()}`).catch(() => ''),
+    requestText(withBust(`${BASE_URL}/sk_2d/${CITY_CODE}.html`)).catch(() => ''),
+    requestText(withBust(`${BASE_URL}/wap_180h/${CITY_CODE}.html`)).catch(() => ''),
   ])
   const monthLists = await Promise.all(monthRequests)
   const days = parseDays(monthLists)
   if (!days.length) throw new Error('天气数据解析失败')
-  return { now: parseNow(nowText), hours: parseHours(hourText), days, updatedAt: Date.now() }
+  return { now: parseNow(nowText), hours: parseHours(hourText), days, updatedAt: Date.now(), source: 'weathercn' }
 }
 
 const readCache = (): WeatherData | null => {
@@ -557,7 +733,13 @@ export const getWeather = async (force = false): Promise<WeatherData> => {
     return cached
   }
   try {
-    const data = await fetchWeather()
+    // 默认彩云天气；未配置 token 或请求失败时回退中国天气网
+    let data: WeatherData
+    try {
+      data = await fetchCaiyunWeather()
+    } catch (e) {
+      data = await fetchWeather()
+    }
     writeCache(data)
     return data
   } catch (e) {
@@ -585,7 +767,7 @@ export const getCalendarDays = async (): Promise<CalendarDay[]> => {
   const lists = await Promise.all(
     monthKeys().map((key) => {
       const year = key.slice(0, 4)
-      return requestText(`${BASE_URL}/calendar_new/${year}/${CITY_CODE}_${key}.html`)
+      return requestText(withBust(`${BASE_URL}/calendar_new/${year}/${CITY_CODE}_${key}.html`))
         .then(extractJson)
         .catch(() => [] as any[])
     }),

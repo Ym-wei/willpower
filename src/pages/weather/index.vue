@@ -56,6 +56,8 @@
             <view class="now-card__texts">
               <text class="now-card__city">广州 · 白云</text>
               <text class="now-card__time">{{ now.date }} {{ now.time }} 更新</text>
+              <text v-if="fetchedAtText" class="now-card__fetched">数据获取于 {{ fetchedAtText }}</text>
+              <text v-if="data?.source" class="now-card__fetched">数据来源：{{ data.source === 'caiyun' ? '彩云天气' : '中国天气网' }}</text>
             </view>
           </view>
           <text class="now-card__temp">{{ now.temp }}°</text>
@@ -201,6 +203,7 @@ import { themeVarsRef } from '@/shared'
 import {
   formatWeatherDate,
   formatWeek,
+  getCachedRainNowcast,
   getRainNowcast,
   getWeather,
   weatherIconUrlByText,
@@ -321,10 +324,35 @@ const load = async (force = false) => {
   } finally {
     loading.value = false
   }
-  nowcast.value = await getRainNowcast(force)
+  // 彩云模式下雨量随天气一起缓存，优先直接读取，避免重复请求
+  nowcast.value = getCachedRainNowcast() || (await getRainNowcast(false))
 }
 
 const refresh = () => load(true)
+
+/** 已有数据时静默拉取最新预报，失败则保留当前展示，不打断阅读 */
+const refreshSilently = async () => {
+  try {
+    const fresh = await getWeather(true)
+    data.value = fresh
+  } catch (e) {
+    return
+  }
+  nowcast.value = getCachedRainNowcast() || (await getRainNowcast(false))
+}
+
+/** 数据实际获取时间，用于判断是否真的刷新过 */
+const fetchedAtText = computed(() => {
+  const time = data.value?.updatedAt
+  if (!time) return ''
+  const date = new Date(time)
+  const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`)
+  const today = new Date()
+  const sameDay = date.toDateString() === today.toDateString()
+  const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+  // 跨天时带上日期，避免只看到时间误以为是今天的
+  return sameDay ? clock : `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${clock}`
+})
 
 const goCalendar = () => {
   uni.navigateTo({ url: '/pages/weather/calendar/index' })
@@ -373,7 +401,12 @@ const rainText = (day: WeatherDay) => {
 }
 
 onShow(() => {
-  load()
+  if (!data.value) {
+    load()
+    return
+  }
+  // 已有数据时静默刷新，避免每次进入都停留在半小时前的缓存
+  refreshSilently()
 })
 
 onPullDownRefresh(async () => {
@@ -503,6 +536,11 @@ onPullDownRefresh(async () => {
   &__time {
     font-size: 20rpx;
     color: $text-muted;
+  }
+
+  &__fetched {
+    font-size: 20rpx;
+    color: $text-weak;
   }
 
   &__temp {

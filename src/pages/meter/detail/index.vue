@@ -14,48 +14,50 @@
         <swiper
           v-if="record.items.length"
           class="detail__swiper"
-          circular
           :current="activeIndex"
+          :duration="260"
           @change="onSwiperChange"
         >
-          <swiper-item v-for="item in record.items" :key="item.room">
-            <view class="room-card">
-              <view class="room-card__head">
-                <view class="room-cell" :style="roomStyle(item.room)">{{ item.room }}</view>
-                <text class="room-card__sub">房号</text>
-              </view>
-
-              <view class="room-card__readings">
-                <view class="reading">
-                  <text class="reading__label">{{ currentMonthLabel }}</text>
-                  <text class="reading__value">{{ item.value }}</text>
+          <swiper-item v-for="item in record.items" :key="item.room" class="detail__swiper-item">
+            <scroll-view scroll-y class="detail__scroll" :show-scrollbar="false">
+              <view class="room-card">
+                <view class="room-card__head">
+                  <view class="room-cell" :style="roomStyle(item.room)">{{ item.room }}</view>
+                  <text class="room-card__sub">房号</text>
                 </view>
-                <view class="reading">
-                  <text class="reading__label">{{ prevMonthLabel }}</text>
-                  <text class="reading__value">{{ prevValue(item) }}</text>
-                </view>
-                <view class="reading reading--diff">
-                  <text class="reading__label">差额</text>
-                  <text class="reading__value" :class="diffClass(item)">{{ diffText(item) }}</text>
-                </view>
-              </view>
 
-              <view class="water-info" :class="{ 'water-info--none': !feesOf(item).waterCopied }">
-                <text class="water-info__text">{{ waterInfoText(item) }}</text>
-              </view>
+                <view class="room-card__readings">
+                  <view class="reading">
+                    <text class="reading__label">{{ currentMonthLabel }}</text>
+                    <text class="reading__value">{{ item.value }}</text>
+                  </view>
+                  <view class="reading">
+                    <text class="reading__label">{{ prevMonthLabel }}</text>
+                    <text class="reading__value">{{ prevValue(item) }}</text>
+                  </view>
+                  <view class="reading reading--diff">
+                    <text class="reading__label">差额</text>
+                    <text class="reading__value" :class="diffClass(item)">{{ diffText(item) }}</text>
+                  </view>
+                </view>
 
-              <view class="fee-list">
-                <view v-for="fee in feeRows(item)" :key="fee.label" class="fee-row">
-                  <text class="fee-row__label">{{ fee.label }}</text>
-                  <text class="fee-row__value" :class="fee.className">{{ fee.text }}</text>
+                <view class="water-info" :class="{ 'water-info--none': !feesOf(item).waterCopied }">
+                  <text class="water-info__text">{{ waterInfoText(item) }}</text>
+                </view>
+
+                <view class="fee-list">
+                  <view v-for="fee in feeRows(item)" :key="fee.label" class="fee-row">
+                    <text class="fee-row__label">{{ fee.label }}</text>
+                    <text class="fee-row__value" :class="fee.className">{{ fee.text }}</text>
+                  </view>
+                </view>
+
+                <view class="fee-total">
+                  <text class="fee-total__label">合计</text>
+                  <text class="fee-total__value">¥{{ formatAmount(feesOf(item).total) }}</text>
                 </view>
               </view>
-
-              <view class="fee-total">
-                <text class="fee-total__label">合计</text>
-                <text class="fee-total__value">¥{{ formatAmount(feesOf(item).total) }}</text>
-              </view>
-            </view>
+            </scroll-view>
           </swiper-item>
         </swiper>
       </view>
@@ -380,21 +382,76 @@ const exportShareImage = () => {
   })
 }
 
-/** 用系统 Intent 分享图片，避免依赖未打包的 Share 模块 */
-const shareViaIntent = (absolutePath: string): boolean => {
+/** 微信包名 */
+const WECHAT_PACKAGE = 'com.tencent.mm'
+
+/** 生成分享用的 content:// URI，文件不存在或为空时返回 null */
+const createImageUri = (absolutePath: string): any => {
   try {
     const main = plus.android.runtimeMainActivity()
     const File = plus.android.importClass('java.io.File')
     const file = new File(absolutePath)
+    if (!file.exists() || file.length() <= 0) return null
     const FileProvider = plus.android.importClass('io.dcloud.common.util.DCloud_FileProvider')
     const authority = `${main.getPackageName()}.dc.fileprovider`
-    const uri = FileProvider.getUriForFile(main, authority, file)
+    return FileProvider.getUriForFile(main, authority, file)
+  } catch (e) {
+    console.error('create image uri error:', e)
+    return null
+  }
+}
+
+/** 组装带读取授权的 ACTION_SEND 图片 Intent（ClipData 供分享面板读取缩略图） */
+const createImageIntent = (uri: any): any => {
+  const main = plus.android.runtimeMainActivity()
+  const Intent = plus.android.importClass('android.content.Intent')
+  const ClipData = plus.android.importClass('android.content.ClipData')
+  const intent = new Intent(Intent.ACTION_SEND)
+  intent.setType('image/png')
+  intent.putExtra(Intent.EXTRA_STREAM, uri)
+  intent.setClipData(ClipData.newUri(main.getContentResolver(), 'meter-share', uri))
+  intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  return intent
+}
+
+/** 逐个目标应用授予读权限，部分 ROM 不会自动传递导致缩略图变占位图 */
+const grantImageUri = (intent: any, uri: any) => {
+  try {
+    const main = plus.android.runtimeMainActivity()
     const Intent = plus.android.importClass('android.content.Intent')
-    const intent = new Intent(Intent.ACTION_SEND)
-    intent.setType('image/*')
-    intent.putExtra(Intent.EXTRA_STREAM, uri)
-    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    main.startActivity(Intent.createChooser(intent, '分享到'))
+    const targets = main.getPackageManager().queryIntentActivities(intent, 0)
+    const count = targets.size()
+    for (let i = 0; i < count; i++) {
+      const info = targets.get(i)
+      main.grantUriPermission(info.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+  } catch (e) {
+    console.warn('grant uri permission failed:', e)
+  }
+}
+
+/**
+ * 用系统 Intent 分享图片：优先直达微信（跳过系统选择面板），
+ * 微信未安装或不可用时回退到系统分享面板。
+ */
+const shareViaIntent = (absolutePath: string): boolean => {
+  try {
+    const uri = createImageUri(absolutePath)
+    if (!uri) return false
+    const main = plus.android.runtimeMainActivity()
+    const Intent = plus.android.importClass('android.content.Intent')
+
+    const wechatIntent = createImageIntent(uri)
+    wechatIntent.setPackage(WECHAT_PACKAGE)
+    grantImageUri(wechatIntent, uri)
+    if (wechatIntent.resolveActivity(main.getPackageManager())) {
+      main.startActivity(wechatIntent)
+      return true
+    }
+
+    const chooserIntent = createImageIntent(uri)
+    grantImageUri(chooserIntent, uri)
+    main.startActivity(Intent.createChooser(chooserIntent, '分享到'))
     return true
   } catch (e) {
     console.error('share via intent error:', e)
@@ -407,7 +464,9 @@ const shareImage = (path: string) => {
   uni.hideLoading()
   sharing.value = false
   const absolute = plus.io.convertLocalFileSystemURL(path)
-  // 优先用 plus.share（需打包 Share 模块），不可用时退回系统 Intent
+  // 先直达微信，微信不可用时自动回到系统分享面板
+  if (shareViaIntent(absolute)) return
+  // 其次用 plus.share（需打包 Share 模块）
   if (plus.share) {
     try {
       plus.share.sendWithSystem(
@@ -422,7 +481,6 @@ const shareImage = (path: string) => {
       console.error('plus.share error:', e)
     }
   }
-  if (shareViaIntent(absolute)) return
   // 兜底：保存到相册，由用户手动在微信发送
   plus.gallery.save(
     absolute,
@@ -530,12 +588,21 @@ const onDelete = () => {
 
   &__swiper {
     flex: 1;
+    height: 0;
     min-height: 0;
+  }
+
+  &__swiper-item {
+    height: 100%;
+  }
+
+  &__scroll {
+    width: 100%;
+    height: 100%;
   }
 }
 
 .room-card {
-  height: 100%;
   box-sizing: border-box;
   padding: 24rpx;
   border-radius: $smallRadius;

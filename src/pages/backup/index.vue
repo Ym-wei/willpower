@@ -20,6 +20,31 @@
       </view>
     </view>
 
+    <!-- 备份 / 拉取范围 -->
+    <view class="scope">
+      <view v-if="!meterOnlyRole" class="scope__item" @click="toggleScope('basic')">
+        <view :class="['scope__box', scopes.basic ? 'scope__box--on' : '']">
+          <text v-if="scopes.basic" class="scope__tick">✓</text>
+        </view>
+        <view class="scope__body">
+          <text class="scope__title">基础数据</text>
+          <text class="scope__desc">打卡选项、记录、备注、笔记</text>
+        </view>
+      </view>
+      <view
+        :class="['scope__item', meterOnlyRole ? 'scope__item--last' : '']"
+        @click="toggleScope('meter')"
+      >
+        <view :class="['scope__box', scopes.meter ? 'scope__box--on' : '']">
+          <text v-if="scopes.meter" class="scope__tick">✓</text>
+        </view>
+        <view class="scope__body">
+          <text class="scope__title">抄表数据</text>
+          <text class="scope__desc">每月抄表记录与房间模板</text>
+        </view>
+      </view>
+    </view>
+
     <!-- Gitee 云端仓库绑定信息 -->
     <view class="group">
       <view class="group__head">
@@ -30,7 +55,13 @@
       </view>
 
       <template v-if="repoBound">
-        <view class="hint">备份和拉取时可选择范围：全量数据（willpower-data.json）或仅抄电表（willpower-meter.json）。</view>
+        <view class="hint">
+          {{
+            meterOnlyRole
+              ? '当前为仅抄表权限，只会备份 / 恢复抄表数据（willpower-meter.json）。'
+              : '上面勾选的类型会一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json。'
+          }}
+        </view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
       </template>
       <view v-else class="cell cell--full" @click="onBindRepo">
@@ -47,9 +78,9 @@
 
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { exportBackup, importBackup } from '@/shared/db'
+import { exportBackup, exportBasicBackup, exportMeterBackup, importBackup } from '@/shared/db'
 import { roleRef } from '@/shared/permission'
 import {
   clearRepoConfig,
@@ -69,6 +100,9 @@ const repoBound = ref(hasRepoBound())
 const repoOwner = ref(getRepoConfig().owner || '')
 const repoName = ref(getRepoConfig().repo || '')
 
+/** 抄表角色只能备份/恢复抄表数据 */
+const meterOnlyRole = computed(() => roleRef.value === 'meter')
+
 const goBack = () => {
   uni.navigateBack()
 }
@@ -78,57 +112,79 @@ onShow(() => {
   const c = getRepoConfig()
   repoOwner.value = c.owner || ''
   repoName.value = c.repo || ''
+  // 抄表角色下强制只保留抄表数据
+  if (meterOnlyRole.value) scopes.value = { basic: false, meter: true }
 })
 
 // ==================== 数据范围选择 ====================
 
-type BackupScope = 'full' | 'meter'
+/** 勾选的类型：基础数据 / 抄表数据 */
+const scopes = ref({ basic: true, meter: true })
 
-/** 让用户选择备份/恢复的数据范围 */
-const pickScope = (): Promise<BackupScope | ''> =>
-  new Promise((resolve) => {
-    uni.showActionSheet({
-      itemList: ['全量数据（打卡、笔记等）', '仅抄电表数据'],
-      success: (res) => resolve(res.tapIndex === 0 ? 'full' : 'meter'),
-      fail: () => resolve(''),
-    })
-  })
+const toggleScope = (key: 'basic' | 'meter') => {
+  const next = { ...scopes.value, [key]: !scopes.value[key] }
+  if (!next.basic && !next.meter) {
+    uni.showToast({ title: '至少选择一项', icon: 'none' })
+    return
+  }
+  scopes.value = next
+}
 
-const confirmImport = (text: string) => {
-  let data: any
+const confirmImport = (text: string, selected: { basic: boolean; meter: boolean }) => {
+  let payload: any
   try {
-    data = JSON.parse(text)
+    payload = JSON.parse(text)
   } catch {
     uni.showToast({ title: '备份内容无效', icon: 'none' })
     return
   }
-  const optionCount = Array.isArray(data?.options) ? data.options.length : 0
-  const meterCount = Array.isArray(data?.meters) ? data.meters.length : 0
-  const noteCount = Array.isArray(data?.notes) ? data.notes.length : 0
-  if (!optionCount && !meterCount && !noteCount) {
-    uni.showToast({ title: '备份内容无效', icon: 'none' })
+  const meters = Array.isArray(payload?.meters) ? payload.meters : []
+  const optionCount = Array.isArray(payload?.options) ? payload.options.length : 0
+  const recordCount = Array.isArray(payload?.records) ? payload.records.length : 0
+  const noteCount = Array.isArray(payload?.notes) ? payload.notes.length : 0
+  const basicCount = optionCount + recordCount + noteCount
+  if (selected.basic && !basicCount) {
+    uni.showToast({ title: '备份里没有基础数据', icon: 'none' })
     return
   }
-  const recordCount = Array.isArray(data?.records) ? data.records.length : 0
-  const partialOnly = !optionCount
-  const parts: string[] = []
-  if (meterCount) parts.push(`${meterCount} 条抄表记录`)
-  if (noteCount) parts.push(`${noteCount} 篇笔记`)
-  let content: string
-  if (!partialOnly) {
-    content = `检测到 ${optionCount} 个选项、${recordCount} 条记录${noteCount ? `、${noteCount} 篇笔记` : ''}。导入会覆盖当前全部数据，确定继续吗？`
-  } else if (data?.scope === 'meter') {
-    content = `检测到 ${meterCount} 条抄表记录。将整体替换当前抄表数据与模板，打卡、笔记等其他数据不受影响。确定继续吗？`
-  } else {
-    content = `检测到 ${parts.join('、')}。将合并导入，已有的数据不受影响。确定继续吗？`
+  if (selected.meter && !meters.length) {
+    uni.showToast({ title: '备份里没有抄表数据', icon: 'none' })
+    return
   }
+  // 按勾选裁剪，避免恢复时动到没选中的数据
+  if (!selected.meter) {
+    delete payload.meters
+    delete payload.meterTemplate
+    payload.scope = 'basic'
+  } else if (!selected.basic) {
+    payload = {
+      version: payload.version,
+      scope: 'meter',
+      dataVersion: payload.dataVersion,
+      exportedAt: payload.exportedAt,
+      meters,
+      meterTemplate: payload.meterTemplate || [],
+    }
+  }
+
+  const parts: string[] = []
+  if (selected.basic) {
+    parts.push(`${optionCount} 个选项 / ${recordCount} 条记录${noteCount ? ` / ${noteCount} 篇笔记` : ''}`)
+  }
+  if (selected.meter) parts.push(`${meters.length} 条抄表记录`)
+  const content =
+    selected.basic && selected.meter
+      ? `检测到 ${parts.join('、')}。导入会覆盖当前全部数据，确定继续吗？`
+      : selected.basic
+        ? `检测到 ${parts.join('')}。将覆盖打卡、选项、备注与笔记，抄表数据不受影响。确定继续吗？`
+        : `检测到 ${parts.join('')}。将整体替换抄表记录与模板，其他数据不受影响。确定继续吗？`
   uni.showModal({
-    title: partialOnly ? '导入部分数据' : '导入备份',
+    title: '导入备份',
     content,
     success: async (result) => {
       if (!result.confirm) return
       try {
-        await importBackup(text)
+        await importBackup(JSON.stringify(payload))
         uni.showToast({ title: '导入成功', icon: 'success' })
       } catch (e) {
         console.error('import backup error:', e)
@@ -216,31 +272,30 @@ const onUnbindRepo = () => {
 }
 
 const onExportCloud = async () => {
-  const scope = await pickScope()
-  if (!scope) return
+  const { basic, meter } = scopes.value
   uni.showLoading({ title: '生成备份中', mask: true })
   try {
-    const data = await exportBackup()
-    const isMeter = scope === 'meter'
-    // 仅抄电表：单独上传抄表文件；全量：上传完整数据文件
-    const json = isMeter
-      ? JSON.stringify({
-          version: data.version,
-          scope: 'meter',
-          dataVersion: data.dataVersion,
-          exportedAt: data.exportedAt,
-          meters: data.meters || [],
-          meterTemplate: data.meterTemplate || [],
-        })
-      : JSON.stringify(data)
-    const filePath = isMeter ? METER_FILE_PATH : DATA_FILE_PATH
+    let json = ''
+    let filePath = DATA_FILE_PATH
+    let label = ''
+    if (basic && meter) {
+      json = JSON.stringify(await exportBackup())
+      label = '基础数据 + 抄表数据'
+    } else if (basic) {
+      json = JSON.stringify(await exportBasicBackup())
+      label = '仅基础数据'
+    } else {
+      json = JSON.stringify(await exportMeterBackup())
+      filePath = METER_FILE_PATH
+      label = '仅抄表数据'
+    }
     uni.hideLoading()
     uni.showLoading({ title: '上传到 Gitee', mask: true })
     const result = await exportToRepo(json, filePath)
     uni.hideLoading()
     uni.showModal({
       title: result.isUpdate ? '云端已更新' : '云端备份成功',
-      content: `${isMeter ? '仅抄电表' : '全量数据'}\n时间：${result.updatedAt}\n\n文件：${result.htmlUrl}`,
+      content: `${label}\n时间：${result.updatedAt}\n\n文件：${result.htmlUrl}`,
       showCancel: false,
     })
   } catch (e: any) {
@@ -271,18 +326,13 @@ const onImportCloud = async () => {
     return
   }
 
-  // mama 角色（仅抄电表）固定拉取抄表备份；其他角色先选范围
-  let scope: BackupScope | ''
-  if (roleRef.value === 'meter') {
-    scope = 'meter'
-  } else {
-    scope = await pickScope()
-    if (!scope) return
-  }
+  // mama 角色（仅抄电表）固定拉取抄表备份；其他角色按勾选判断
+  const meterOnly = roleRef.value === 'meter' || (!scopes.value.basic && scopes.value.meter)
+  const selected = meterOnly ? { basic: false, meter: true } : { ...scopes.value }
 
   const findFile = (path: string) => files.find((f) => f.name === path || f.path === path)
 
-  if (scope === 'meter') {
+  if (meterOnly) {
     const meterFile = findFile(METER_FILE_PATH)
     if (!meterFile) {
       uni.showToast({ title: '仓库里还没有抄表备份文件', icon: 'none' })
@@ -290,12 +340,16 @@ const onImportCloud = async () => {
     }
     files = [meterFile]
   } else {
-    const fullFiles = files.filter((f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH)
-    if (!fullFiles.length) {
-      uni.showToast({ title: '仓库里还没有全量备份文件', icon: 'none' })
-      return
+    const dataFile = findFile(DATA_FILE_PATH)
+    if (dataFile) {
+      files = [dataFile]
+    } else {
+      files = files.filter((f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH)
+      if (!files.length) {
+        uni.showToast({ title: '仓库里还没有数据备份文件', icon: 'none' })
+        return
+      }
     }
-    files = fullFiles
   }
 
   const pickFile = (): Promise<string> =>
@@ -320,7 +374,7 @@ const onImportCloud = async () => {
   try {
     const text = await fetchRepoFile(filePath)
     uni.hideLoading()
-    confirmImport(text)
+    confirmImport(text, selected)
   } catch (e: any) {
     uni.hideLoading()
     uni.showModal({ title: '下载失败', content: String(e?.message || e), showCancel: false })
@@ -420,6 +474,66 @@ const onRestoreTap = () => {
       color: $text-muted;
       opacity: 1;
     }
+  }
+}
+
+.scope {
+  background: $color-surface;
+  border-radius: $smallRadius;
+  box-shadow: $card-shadow;
+  padding: 4rpx 24rpx;
+  margin: 0 0 24rpx;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 20rpx;
+    padding: 22rpx 0;
+    border-bottom: 1rpx solid $color-border;
+
+    &--last {
+      border-bottom: none;
+    }
+  }
+
+  &__box {
+    width: 40rpx;
+    height: 40rpx;
+    border-radius: 10rpx;
+    border: 2rpx solid $color-border;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s, border-color 0.15s;
+
+    &--on {
+      background: $theme-color;
+      border-color: $theme-color;
+    }
+  }
+
+  &__tick {
+    font-size: 26rpx;
+    line-height: 1;
+    color: #ffffff;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: 4rpx;
+  }
+
+  &__title {
+    font-size: 28rpx;
+    font-weight: 500;
+    color: $text-title;
+  }
+
+  &__desc {
+    font-size: 22rpx;
+    color: $text-muted;
   }
 }
 

@@ -22,7 +22,7 @@
       </view>
     </view>
 
-    <view class="card calendar">
+    <view class="card calendar" @touchstart="onTouchStart" @touchend="onTouchEnd">
       <view class="month-bar">
         <view class="month-bar__btn" @click="changeMonth(-1)">‹</view>
         <view class="month-bar__title" @click="goToday">{{ monthTitle }}</view>
@@ -58,58 +58,20 @@
                 :style="{ color: option.color }"
               />
             </view>
+            <!-- 经期：实际日深红条，预测日浅红条 -->
+            <view v-if="periodActualDays.has(cell.date)" class="day__period-bar" />
+            <view v-else-if="periodPredictedDays.has(cell.date)" class="day__period-bar day__period-bar--next" />
           </template>
         </view>
       </view>
 
       <view class="calendar__summary">本月已记录 {{ monthDayCount }} 天 · 共 {{ monthRecordCount }} 次</view>
+      <view v-if="periodTip" class="calendar__period">{{ periodTip }}</view>
     </view>
 
-    <view class="card panel">
-      <view class="panel__head">
-        <view class="panel__date">
-          {{ selectedTitle }}
-          <text v-if="selectedDate === today" class="panel__today">今天</text>
-        </view>
-        <view class="panel__hint">长按选项可删除</view>
-      </view>
-
-      <view class="panel-body">
-        <view class="panel-content" :class="{ 'panel-content--locked': isPastDate && !unlocked }">
-          <view class="options">
-            <view
-              v-for="option in options"
-              :key="option.id"
-              class="option"
-              :class="{ 'option--on': isChecked(selectedDate, option.id) }"
-              :style="optionStyle(option)"
-              @click="onToggle(option)"
-              @longpress="onDeleteOption(option)"
-            >
-              <text class="iconfont option__icon" :class="option.icon" :style="{ color: option.color }" />
-              <text class="option__name">{{ option.name }}</text>
-              <text class="option__check">{{ isChecked(selectedDate, option.id) ? '✓' : '' }}</text>
-            </view>
-            <view class="option option--add" @click="openAddOption">＋ 新增选项</view>
-          </view>
-
-          <view class="note">
-            <textarea
-              v-model="noteDraft"
-              class="note__input"
-              placeholder="添加备注..."
-              maxlength="100"
-              auto-height
-              @blur="saveNote"
-            />
-          </view>
-        </view>
-
-        <view v-if="isPastDate && !unlocked" class="lock" @click="unlockPastDate">
-          <text class="iconfont icon-suo lock__icon" />
-          <text class="lock__text">点击解锁编辑</text>
-        </view>
-      </view>
+    <!-- 底部记录入口：未来日期不展示，过去日期为编辑并需确认 -->
+    <view v-if="selectedDate <= today" class="record-bar">
+      <view class="record-bar__btn" @click="openRecordPopup">{{ isPastDate ? '编辑记录' : '新增记录' }}</view>
     </view>
 
     <common-popup
@@ -135,12 +97,64 @@
         </view>
       </view>
     </common-popup>
+
+    <common-popup ref="recordPopupRef" :title="recordPopupTitle" height="70vh" @close="saveNote">
+      <view class="record-form">
+        <view class="record-form__tip">{{ recordPopupTip }}</view>
+        <view v-if="!options.length" class="record-form__empty">还没有选项，点「＋ 新增选项」添加一个</view>
+        <view class="options">
+          <view
+            v-for="option in options"
+            :key="option.id"
+            class="option"
+            :class="{ 'option--on': isDraftChecked(option.id) }"
+            :style="draftOptionStyle(option)"
+            @click="toggleDraft(option.id)"
+          >
+            <text class="iconfont option__icon" :class="option.icon" :style="{ color: option.color }" />
+            <text class="option__name">{{ option.name }}</text>
+            <text class="option__check">{{ isDraftChecked(option.id) ? '✓' : '' }}</text>
+          </view>
+          <view class="option option--add" @click="openAddOptionFromRecord">＋ 新增选项</view>
+        </view>
+        <view class="record-form__note">
+          <textarea
+            v-model="noteDraft"
+            class="record-form__input"
+            placeholder="添加备注..."
+            maxlength="100"
+            auto-height
+            @blur="saveNote"
+          />
+        </view>
+
+        <view class="period">
+          <view class="period__head">
+            <text class="period__title">经期</text>
+            <text class="period__hint">{{ periodSelectedText }}</text>
+          </view>
+          <view v-if="periodRecordOfDay" class="period__row">
+            <text class="period__desc">{{ periodRecordOfDay.start }} ~ {{ periodRecordOfDay.end }}</text>
+            <view class="period__del" @click="onRemovePeriod">删除</view>
+          </view>
+          <view v-else class="period__row">
+            <view class="period__len">
+              <text class="period__len-label">持续</text>
+              <view class="period__step" @click="changePeriodLength(-1)">−</view>
+              <text class="period__len-value">{{ periodLength }} 天</text>
+              <view class="period__step" @click="changePeriodLength(1)">＋</view>
+            </view>
+            <view class="period__btn" @click="onMarkPeriodStart">从这天开始</view>
+          </view>
+        </view>
+      </view>
+    </common-popup>
   </view>
 </template>
 
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
   addMonth,
@@ -159,12 +173,25 @@ import {
   getMonthDayMarks,
   getMonthRecords,
   getOptions,
-  removeOption,
   setDayNote,
   toggleRecord,
   type CheckOption,
   type DayMark,
 } from '@/shared/db'
+import {
+  addPeriod,
+  findPeriodByDate,
+  getPeriodMarksForMonth,
+  getPeriodSettings,
+  getPeriodStat,
+  listPeriods,
+  markReminded,
+  removePeriod,
+  savePeriodSettings,
+  shouldRemindToday,
+  type PeriodRecord,
+  type PeriodSettings,
+} from '@/shared/utils/period'
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
 const theme = getThemeConfig()
@@ -185,7 +212,15 @@ const noteDraft = ref('')
 const addPopupRef = ref<any>(null)
 const newOptionName = ref('')
 const newOptionIcon = ref(iconOptions[0])
-const unlocked = ref(false)
+const recordPopupRef = ref<any>(null)
+const draftIds = ref<number[]>([])
+/** 从记录弹窗里新增选项时，保存后自动回到记录弹窗 */
+const reopenRecordAfterAdd = ref(false)
+
+/** 经期数据与预测 */
+const periods = ref<PeriodRecord[]>([])
+const periodSettings = ref<PeriodSettings>(getPeriodSettings())
+const periodLength = ref(periodSettings.value.length)
 
 const isPastDate = computed(() => selectedDate.value < today)
 
@@ -194,6 +229,33 @@ const cells = computed(() => buildMonthCells(month.value))
 const selectedTitle = computed(() => `${getDateTitle(selectedDate.value)} ${getWeekdayText(selectedDate.value)}`)
 const monthDayCount = computed(() => Object.keys(records.value).length)
 const monthRecordCount = computed(() => Object.values(records.value).reduce((total, ids) => total + ids.length, 0))
+
+/** 记录弹窗标题与提示语 */
+const recordPopupTitle = computed(() => `${isPastDate.value ? '编辑记录' : '新增记录'} · ${getDateTitle(selectedDate.value)}`)
+const recordPopupTip = computed(() =>
+  isPastDate.value ? '过去的日期，勾选后立即保存' : '勾选后立即保存，直接关闭弹窗即可'
+)
+
+/** 周期预测（记录不足时用默认周期） */
+const periodStat = computed(() => getPeriodStat(periods.value, periodSettings.value, today))
+const periodMarks = computed(() => getPeriodMarksForMonth(periods.value, periodStat.value, month.value))
+const periodActualDays = computed(() => periodMarks.value.actual)
+const periodPredictedDays = computed(() => periodMarks.value.predicted)
+const periodRecordOfDay = computed(() => findPeriodByDate(periods.value, selectedDate.value))
+
+const periodTip = computed(() => {
+  const stat = periodStat.value
+  if (!stat) return '记录一次经期后自动预测下次时间'
+  if (stat.currentDay > 0) return ''
+  if (stat.daysToNext <= 0) return `预计经期已到（${stat.nextStart}），记得记录`
+  return `预计 ${stat.nextStart} 开始 · 还有 ${stat.daysToNext} 天`
+})
+
+const periodSelectedText = computed(() => {
+  const record = periodRecordOfDay.value
+  if (record) return `已记录 ${record.start} ~ ${record.end}`
+  return `从 ${selectedDate.value} 开始标记`
+})
 
 const loadOptions = async () => {
   options.value = await getOptions()
@@ -212,12 +274,11 @@ const loadStreak = async () => {
   streakDays.value = await getDaysSinceOption('费纸巾')
 }
 
-watch(selectedDate, (date) => {
-  noteDraft.value = marks.value[date]?.note || ''
-})
 
 onShow(async () => {
+  loadPeriods()
   await Promise.all([loadOptions(), loadRecords(), loadMarks(), loadStreak()])
+  checkPeriodRemind()
 })
 
 const goStats = () => {
@@ -236,15 +297,32 @@ const goBack = () => {
 const changeMonth = async (delta: number) => {
   month.value = addMonth(month.value, delta)
   selectedDate.value = month.value === getMonthKey(new Date()) ? getToday() : `${month.value}-01`
-  unlocked.value = false
   await Promise.all([loadRecords(), loadMarks()])
 }
 
 const goToday = async () => {
   month.value = getMonthKey(new Date())
   selectedDate.value = getToday()
-  unlocked.value = false
   await Promise.all([loadRecords(), loadMarks()])
+}
+
+/** 日历区域左右滑动切换月份 */
+const touchStart = ref({ x: 0, y: 0 })
+
+const onTouchStart = (event: any) => {
+  const touch = event.touches?.[0] || event.changedTouches?.[0]
+  if (!touch) return
+  touchStart.value = { x: touch.clientX ?? touch.pageX ?? 0, y: touch.clientY ?? touch.pageY ?? 0 }
+}
+
+const onTouchEnd = (event: any) => {
+  const touch = event.changedTouches?.[0]
+  if (!touch) return
+  const dx = (touch.clientX ?? touch.pageX ?? 0) - touchStart.value.x
+  const dy = (touch.clientY ?? touch.pageY ?? 0) - touchStart.value.y
+  // 横向位移足够大且明显大于纵向，才视为切月，避免和页面滚动冲突
+  if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return
+  changeMonth(dx < 0 ? 1 : -1)
 }
 
 const selectDate = (date: string) => {
@@ -253,41 +331,15 @@ const selectDate = (date: string) => {
     return
   }
   selectedDate.value = date
-  unlocked.value = false
 }
 
-const isChecked = (date: string, optionId: number) => (records.value[date] || []).includes(optionId)
 
 const hasNote = (date: string) => !!(marks.value[date]?.note || '')
-
-const saveNote = async () => {
-  const date = selectedDate.value
-  const note = noteDraft.value.trim()
-  const current = marks.value[date]
-  if (!note && !current) return
-  if ((current?.note || '') === note) return
-  marks.value = { ...marks.value, [date]: { date, checked: !!current?.checked, note } }
-  try {
-    await setDayNote(date, note)
-  } catch (e) {
-    console.error('save note error:', e)
-    uni.showToast({ title: '备注保存失败', icon: 'none' })
-    await loadMarks()
-  }
-}
 
 const markedOptions = (date: string) =>
   (records.value[date] || [])
     .map((optionId) => options.value.find((option) => option.id === optionId))
     .filter((option): option is CheckOption => !!option)
-
-const optionStyle = (option: CheckOption) => {
-  if (!isChecked(selectedDate.value, option.id)) return {}
-  return {
-    borderColor: option.color,
-    backgroundColor: hexToRgba(option.color, 0.1),
-  }
-}
 
 const hexToRgba = (hex: string, alpha: number) => {
   const value = hex.replace('#', '')
@@ -297,49 +349,17 @@ const hexToRgba = (hex: string, alpha: number) => {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`
 }
 
-const applyToggle = async (option: CheckOption) => {
-  const date = selectedDate.value
-  const list = records.value[date] || []
-  const next = list.includes(option.id) ? list.filter((id) => id !== option.id) : [...list, option.id]
-  const map = { ...records.value }
-  if (next.length) {
-    map[date] = next
-  } else {
-    delete map[date]
-  }
-  records.value = map
-  try {
-    await toggleRecord(date, option.id)
-    await loadStreak()
-  } catch (e) {
-    console.error('toggle record error:', e)
-    uni.showToast({ title: '保存失败，请重试', icon: 'none' })
-    await loadRecords()
-  }
-}
-
-const unlockPastDate = () => {
-  uni.showModal({
-    title: '确认编辑',
-    content: '确定要编辑过去日期的记录吗？',
-    success: (res) => {
-      if (res.confirm) unlocked.value = true
-    },
-  })
-}
-
-const onToggle = (option: CheckOption) => {
-  if (selectedDate.value > today) {
-    uni.showToast({ title: '还不能记录未来哦', icon: 'none' })
-    return
-  }
-  applyToggle(option)
-}
-
 const openAddOption = () => {
   newOptionName.value = ''
   newOptionIcon.value = iconOptions[0]
   addPopupRef.value?.open()
+}
+
+/** 在记录弹窗里新增选项：先收起记录弹窗，加完自动回到记录弹窗 */
+const openAddOptionFromRecord = () => {
+  reopenRecordAfterAdd.value = true
+  recordPopupRef.value?.close()
+  setTimeout(() => openAddOption(), 320)
 }
 
 const onSubmitOption = async () => {
@@ -356,34 +376,141 @@ const onSubmitOption = async () => {
     await addOption(name, palette[options.value.length % palette.length], newOptionIcon.value)
     addPopupRef.value?.close()
     await loadOptions()
+    if (reopenRecordAfterAdd.value) {
+      reopenRecordAfterAdd.value = false
+      // 新加的选项默认勾上，回到记录弹窗继续保存
+      const created = options.value.find((option) => option.name === name)
+      if (created && !draftIds.value.includes(created.id)) draftIds.value = [...draftIds.value, created.id]
+      setTimeout(() => recordPopupRef.value?.open(), 320)
+    }
   } catch (e) {
     console.error('add option error:', e)
     uni.showToast({ title: '添加失败，请重试', icon: 'none' })
   }
 }
 
-const onDeleteOption = (option: CheckOption) => {
+/** 弹窗内的勾选状态 */
+const isDraftChecked = (optionId: number) => draftIds.value.includes(optionId)
+
+const draftOptionStyle = (option: CheckOption) => {
+  if (!isDraftChecked(option.id)) return {}
+  return {
+    borderColor: option.color,
+    backgroundColor: hexToRgba(option.color, 0.1),
+  }
+}
+
+/** 勾选即保存，不需要底部保存按钮 */
+const toggleDraft = async (optionId: number) => {
+  const date = selectedDate.value
+  if (date > today) return
+  const previous = [...draftIds.value]
+  draftIds.value = isDraftChecked(optionId)
+    ? draftIds.value.filter((id) => id !== optionId)
+    : [...draftIds.value, optionId]
+  try {
+    await toggleRecord(date, optionId)
+    await Promise.all([loadRecords(), loadStreak()])
+  } catch (e) {
+    console.error('toggle record error:', e)
+    draftIds.value = previous
+    uni.showToast({ title: '保存失败，请重试', icon: 'none' })
+    await loadRecords()
+  }
+}
+
+/** 打开记录弹窗：过去日期先确认，未来日期不出现入口 */
+const openRecordPopup = () => {
+  const date = selectedDate.value
+  if (date > today) return
+  const open = () => {
+    draftIds.value = [...(records.value[date] || [])]
+    noteDraft.value = marks.value[date]?.note || ''
+    recordPopupRef.value?.open()
+  }
+  if (isPastDate.value) {
+    uni.showModal({
+      title: '确认编辑',
+      content: `确定要编辑 ${selectedTitle.value} 的记录吗？`,
+      success: (res) => {
+        if (res.confirm) open()
+      },
+    })
+    return
+  }
+  open()
+}
+
+/** 备注失焦或关闭弹窗时自动保存 */
+const saveNote = async () => {
+  const date = selectedDate.value
+  const note = noteDraft.value.trim()
+  const current = marks.value[date]
+  if ((current?.note || '') === note) return
+  marks.value = { ...marks.value, [date]: { date, checked: !!current?.checked, note } }
+  try {
+    await setDayNote(date, note)
+  } catch (e) {
+    console.error('save note error:', e)
+    uni.showToast({ title: '备注保存失败', icon: 'none' })
+    await loadMarks()
+  }
+}
+const loadPeriods = () => {
+  periods.value = listPeriods()
+  periodSettings.value = getPeriodSettings()
+  periodLength.value = periodSettings.value.length
+}
+
+const changePeriodLength = (delta: number) => {
+  periodLength.value = Math.max(1, Math.min(15, periodLength.value + delta))
+}
+
+/** 以选中日期为开始日记录一段经期 */
+const onMarkPeriodStart = () => {
+  if (selectedDate.value > today) return
+  periods.value = addPeriod(selectedDate.value, periodLength.value)
+  periodSettings.value = { ...periodSettings.value, length: periodLength.value }
+  savePeriodSettings({ length: periodLength.value })
+  uni.showToast({ title: '已记录经期', icon: 'none' })
+}
+
+const onRemovePeriod = () => {
+  const record = periodRecordOfDay.value
+  if (!record) return
   uni.showModal({
-    title: '删除选项',
-    content: `确定删除「${option.name}」吗？关联记录会一并删除`,
-    success: async (res) => {
+    title: '删除经期记录',
+    content: `确定删除 ${record.start} ~ ${record.end} 这段记录吗？`,
+    success: (res) => {
       if (!res.confirm) return
-      try {
-        await removeOption(option.id)
-        await Promise.all([loadOptions(), loadRecords(), loadStreak()])
-      } catch (e) {
-        console.error('delete option error:', e)
-        uni.showToast({ title: '删除失败，请重试', icon: 'none' })
-      }
+      periods.value = removePeriod(record.id)
     },
   })
 }
+
+/** 临近预测日时每天提示一次 */
+const checkPeriodRemind = () => {
+  const stat = periodStat.value
+  if (!periodSettings.value.remind || !stat) return
+  if (stat.currentDay > 0) return
+  if (stat.daysToNext > 2 || stat.daysToNext < 0) return
+  if (!shouldRemindToday(today)) return
+  markReminded(today)
+  uni.showToast({
+    title: stat.daysToNext === 0 ? '预计今天开始经期' : `预计还有 ${stat.daysToNext} 天经期`,
+    icon: 'none',
+    duration: 2500,
+  })
+}
+
 </script>
 
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
-  padding: 0 $commonPadding 64rpx;
+  display: flex;
+  flex-direction: column;
+  padding: 0 $commonPadding 200rpx;
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -485,6 +612,10 @@ const onDeleteOption = (option: CheckOption) => {
 }
 
 .calendar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+
   & + & {
     margin-top: 24rpx;
   }
@@ -529,12 +660,14 @@ const onDeleteOption = (option: CheckOption) => {
 .days {
   display: flex;
   flex-wrap: wrap;
+  flex: 1;
+  align-content: stretch;
 }
 
 .day {
   position: relative;
   width: 14.2857%;
-  height: 108rpx;
+  min-height: 108rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -593,6 +726,23 @@ const onDeleteOption = (option: CheckOption) => {
     color: $text-weak;
   }
 
+  /* 经期标记：日期底部色条，实际日深红、预测日浅红 */
+  &__period-bar {
+    position: absolute;
+    left: 50%;
+    bottom: 10rpx;
+    width: 35rpx;
+    height: 4rpx;
+    margin-left: -17.5rpx;
+    border-radius: 2rpx;
+    background: #e0485f;
+    z-index: 2;
+
+    &--next {
+      background: rgba(224, 72, 95, 0.32);
+    }
+  }
+
   &--active {
     background: $theme-color;
     box-shadow: 0 8rpx 16rpx rgba(var(--theme-color-rgb), 0.28);
@@ -617,71 +767,11 @@ const onDeleteOption = (option: CheckOption) => {
   color: $text-muted;
 }
 
-.panel {
-  margin-top: 24rpx;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 24rpx;
-  }
-
-  &__date {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__today {
-    margin-left: 12rpx;
-    padding: 2rpx 12rpx;
-    border-radius: 999rpx;
-    background: rgba(var(--theme-color-rgb), 0.1);
-    color: $theme-color;
-    font-size: 20rpx;
-    font-weight: 400;
-  }
-
-  &__hint {
-    font-size: 22rpx;
-    color: $text-weak;
-  }
-}
-
-.panel-body {
-  position: relative;
-}
-
-.panel-content--locked {
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.lock {
-  position: absolute;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  &__icon {
-    font-size: 80rpx;
-    color: $text-muted;
-  }
-
-  &__text {
-    margin-top: 16rpx;
-    padding: 6rpx 20rpx;
-    border-radius: 999rpx;
-    background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.9);
-    font-size: 24rpx;
-    color: $text-muted;
-  }
+.calendar__period {
+  margin-top: 8rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #d94f75;
 }
 
 .options {
@@ -736,11 +826,46 @@ const onDeleteOption = (option: CheckOption) => {
   }
 }
 
-.note {
-  margin-top: 20rpx;
-  padding: 20rpx 24rpx;
-  background: $color-surface-soft;
-  border-radius: $smallRadius;
+.record-bar {
+  position: fixed;
+  left: $commonPadding;
+  right: $commonPadding;
+  bottom: calc(20rpx + env(safe-area-inset-bottom));
+  z-index: 20;
+
+  &__btn {
+    height: 92rpx;
+    line-height: 92rpx;
+    text-align: center;
+    border-radius: $smallRadius;
+    background: $theme-color;
+    color: #ffffff;
+    font-size: 30rpx;
+    font-weight: 600;
+    box-shadow: 0 8rpx 20rpx rgba(var(--theme-color-rgb), 0.28);
+  }
+}
+
+.record-form {
+  &__tip {
+    margin-bottom: 20rpx;
+    font-size: 24rpx;
+    color: $text-muted;
+  }
+
+  &__empty {
+    padding: 40rpx 0;
+    text-align: center;
+    font-size: 26rpx;
+    color: $text-muted;
+  }
+
+  &__note {
+    margin-top: 20rpx;
+    padding: 20rpx 24rpx;
+    border-radius: $smallRadius;
+    background: $color-surface-soft;
+  }
 
   &__input {
     width: 100%;
@@ -748,6 +873,86 @@ const onDeleteOption = (option: CheckOption) => {
     font-size: 26rpx;
     line-height: 40rpx;
     color: $text-body;
+  }
+}
+
+.period {
+  margin-top: 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: $smallRadius;
+  background: rgba(224, 86, 122, 0.08);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__title {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #d94f75;
+  }
+
+  &__hint {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__row {
+    margin-top: 16rpx;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__desc {
+    font-size: 24rpx;
+    color: $text-secondary;
+  }
+
+  &__del {
+    padding: 8rpx 22rpx;
+    border-radius: 999rpx;
+    background: $color-surface;
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__len {
+    display: flex;
+    align-items: center;
+    gap: 12rpx;
+  }
+
+  &__len-label {
+    font-size: 24rpx;
+    color: $text-muted;
+  }
+
+  &__len-value {
+    font-size: 24rpx;
+    color: $text-body;
+  }
+
+  &__step {
+    width: 48rpx;
+    height: 48rpx;
+    line-height: 44rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: $color-surface;
+    color: $text-secondary;
+    font-size: 28rpx;
+  }
+
+  &__btn {
+    padding: 12rpx 26rpx;
+    border-radius: $smallRadius;
+    background: #d94f75;
+    color: #ffffff;
+    font-size: 24rpx;
+    font-weight: 500;
   }
 }
 

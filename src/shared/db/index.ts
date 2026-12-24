@@ -100,6 +100,8 @@ export interface BackupData {
   /** 同步数据版本号：每次导出递增，用于判断云端备份是否比本地更新 */
   dataVersion: number
   exportedAt: string
+  /** 备份范围：缺省为全量 */
+  scope?: 'basic' | 'meter'
   options: CheckOption[]
   records: RawRecord[]
   days: DayMark[]
@@ -1164,6 +1166,29 @@ export const exportBackup = async (): Promise<BackupData> => {
   }
 }
 
+/** 仅导出基础数据（打卡选项、记录、备注、笔记），不含抄电表 */
+export const exportBasicBackup = async () => {
+  const db = await getDriver()
+  const [options, records, days, notes] = await Promise.all([
+    db.listOptions(),
+    db.listRecords(),
+    db.listDayMarks(),
+    db.listNotes(),
+  ])
+  const dataVersion = readNumberStorage(BACKUP_DATA_VERSION_KEY) + 1
+  writeNumberStorage(BACKUP_DATA_VERSION_KEY, dataVersion)
+  return {
+    version: 2,
+    scope: 'basic' as const,
+    dataVersion,
+    exportedAt: new Date().toISOString(),
+    options,
+    records,
+    days,
+    notes,
+  }
+}
+
 /** 仅导出抄电表数据 + 抄表模板，用于自动备份 meter.json */
 export const exportMeterBackup = async () => {
   const db = await getDriver()
@@ -1298,5 +1323,18 @@ export const importBackup = async (text: string) => {
     .filter((day: any) => day && typeof day.date === 'string')
     .map((day: any) => ({ date: String(day.date), checked: !!day.checked, note: String(day.note || '') }))
 
-  await (await getDriver()).replaceAll({ options, records, days, meters, meterTemplate, notes })
+  const db = await getDriver()
+  if (data.scope === 'basic') {
+    // 仅基础数据备份：覆盖打卡、选项、备注与笔记，抄表记录与模板保持本地现状
+    await db.replaceAll({
+      options,
+      records,
+      days,
+      meters: await db.listMeterRecords(),
+      meterTemplate: await db.getMeterTemplate(),
+      notes,
+    })
+    return
+  }
+  await db.replaceAll({ options, records, days, meters, meterTemplate, notes })
 }

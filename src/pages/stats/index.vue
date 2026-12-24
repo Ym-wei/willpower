@@ -59,17 +59,91 @@
 
     <view class="card">
       <view class="card__head">
-        <text class="card__title">星期分布</text>
+        <text class="card__title">单项记录</text>
         <text class="card__tip">{{ monthTitle }}</text>
       </view>
 
-      <view class="weekday-chart">
-        <view v-for="(count, index) in weekdayCounts" :key="index" class="weekday-chart__col">
-          <text class="weekday-chart__value">{{ count || '' }}</text>
-          <view class="weekday-chart__bar-wrap">
-            <view class="weekday-chart__bar" :style="weekdayBarStyle(count)" />
+      <view v-if="optionRecordRows.length" class="single-list">
+        <view v-for="row in optionRecordRows" :key="row.option.id" class="single-row">
+          <view class="single-row__head">
+            <text class="iconfont icon" :class="row.option.icon" :style="{ color: row.option.color }" />
+            <text class="single-row__name">{{ row.option.name }}</text>
+            <text class="single-row__count">{{ row.dates.length }} 次</text>
           </view>
-          <text class="weekday-chart__label">{{ weekdayLabels[index] }}</text>
+          <view class="single-row__dates">
+            <text v-for="date in row.dates" :key="date" class="single-row__date">{{ shortDate(date) }}</text>
+          </view>
+        </view>
+      </view>
+      <common-empty v-else title="本月还没有记录" small />
+    </view>
+
+    <!-- 单项热力图 -->
+    <view class="card">
+      <view class="card__head">
+        <text class="card__title">单项热力图</text>
+        <text class="card__tip">近 3 个月</text>
+      </view>
+
+      <view v-if="optionList.length" class="heat-tabs">
+        <text
+          v-for="option in optionList"
+          :key="option.id"
+          class="heat-tabs__item"
+          :class="{ 'heat-tabs__item--on': option.id === heatOptionId }"
+          :style="option.id === heatOptionId ? { backgroundColor: option.color, borderColor: option.color } : {}"
+          @click="heatOptionId = option.id"
+        >
+          {{ option.name }}
+        </text>
+      </view>
+
+      <view v-for="grid in heatGrids" :key="grid.month" class="heat-month">
+        <text class="heat-month__title">{{ grid.title }}</text>
+        <view class="heat-grid">
+          <view
+            v-for="cell in grid.cells"
+            :key="cell.key"
+            class="heat-cell"
+            :class="{
+              'heat-cell--empty': !cell.date,
+              'heat-cell--zero': cell.date && !cell.style.backgroundColor,
+            }"
+            :style="cell.style"
+            @click="cell.date && showHeatCell(cell.date)"
+          >
+            <text v-if="cell.date" class="heat-cell__day">{{ cell.day }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 近 6 个月堆叠柱 -->
+    <view class="card">
+      <view class="card__head">
+        <text class="card__title">近 6 个月对比</text>
+        <text class="card__tip">按选项堆叠</text>
+      </view>
+
+      <view class="stack">
+        <view v-for="item in stackedMonths" :key="item.month" class="stack__col">
+          <text class="stack__total">{{ item.total || '' }}</text>
+          <view class="stack__bar">
+            <view
+              v-for="seg in item.segments"
+              :key="seg.id"
+              class="stack__seg"
+              :style="{ height: seg.height, backgroundColor: seg.color }"
+            />
+          </view>
+          <text class="stack__label">{{ item.label }}</text>
+        </view>
+      </view>
+
+      <view class="stack-legend">
+        <view v-for="option in optionList" :key="option.id" class="stack-legend__item">
+          <view class="stack-legend__dot" :style="{ backgroundColor: option.color }" />
+          <text class="stack-legend__name">{{ option.name }}</text>
         </view>
       </view>
     </view>
@@ -145,12 +219,12 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
   addMonth,
+  buildMonthCells,
   getDateTitle,
   getMonthKey,
   getMonthTitle,
   getStatusBarHeight,
   getToday,
-  parseDate,
 } from '@/shared'
 import {
   getDailyTotals,
@@ -158,7 +232,9 @@ import {
   getMonthCounts,
   getMonthDayMarks,
   getMonthRecords,
+  getOptions,
   getStreaks,
+  type CheckOption,
   type DailyTotal,
   type DayMark,
   type OptionCount,
@@ -167,15 +243,34 @@ import {
 
 const statusBarHeight = getStatusBarHeight()
 
-const weekdayLabels = ['日', '一', '二', '三', '四', '五', '六']
-
 const month = ref(getMonthKey(new Date()))
 const counts = ref<OptionCount[]>([])
+const monthRecords = ref<Record<string, number[]>>({})
 const streaks = ref<OptionStreak[]>([])
 const trend = ref<DailyTotal[]>([])
 const notes = ref<DayMark[]>([])
-const weekdayCounts = ref<number[]>([0, 0, 0, 0, 0, 0, 0])
 const overview = ref({ recordCount: 0, recordDays: 0, checkinDays: 0, noteCount: 0 })
+
+/** 热力图与堆叠柱所需数据 */
+const optionList = ref<CheckOption[]>([])
+const heatOptionId = ref<number | null>(null)
+const heatMonthKeys = ref<string[]>([])
+const heatRecords = ref<Record<string, number[]>>({})
+const stackedMonths = ref<StackMonth[]>([])
+
+interface StackSegment {
+  id: number
+  color: string
+  count: number
+  height: string
+}
+
+interface StackMonth {
+  month: string
+  label: string
+  total: number
+  segments: StackSegment[]
+}
 
 const monthTitle = computed(() => getMonthTitle(month.value))
 const trendStart = computed(() => (trend.value.length ? trend.value[0].date.slice(5) : ''))
@@ -183,6 +278,76 @@ const trendEnd = computed(() =>
   trend.value.length ? trend.value[trend.value.length - 1].date.slice(5) : '',
 )
 const notePreview = computed(() => notes.value.slice(0, 2))
+
+const WEEK_CHARS = ['日', '一', '二', '三', '四', '五', '六']
+
+/** 单项记录：每个选项在本月的具体日期 */
+const optionRecordRows = computed(() => {
+  const byOption = new Map<number, string[]>()
+  Object.entries(monthRecords.value).forEach(([date, ids]) => {
+    ;(ids || []).forEach((id) => {
+      const list = byOption.get(id) || []
+      list.push(date)
+      byOption.set(id, list)
+    })
+  })
+  return counts.value
+    .map((item) => ({
+      option: item.option,
+      dates: (byOption.get(item.option.id) || []).sort().reverse(),
+    }))
+    .filter((row) => row.dates.length)
+})
+
+const shortDate = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number)
+  const week = new Date(year, (month || 1) - 1, day || 1).getDay()
+  return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} 周${WEEK_CHARS[week]}`
+}
+
+/** 十六进制颜色 → 带透明度的 rgba，用于热力图深浅 */
+const tint = (color: string, alpha: number) => {
+  const hex = String(color || '').replace('#', '')
+  const full = hex.length === 3 ? hex.split('').map((char) => char + char).join('') : hex
+  const num = parseInt(full, 16)
+  if (!Number.isFinite(num)) return `rgba(0, 0, 0, ${alpha})`
+  return `rgba(${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}, ${alpha})`
+}
+
+const heatOption = computed(
+  () => optionList.value.find((option) => option.id === heatOptionId.value) || null
+)
+
+const heatCountOf = (date: string) => {
+  const ids = heatRecords.value[date] || []
+  if (!heatOption.value) return 0
+  return ids.filter((id) => id === heatOption.value?.id).length
+}
+
+const heatGrids = computed(() =>
+  heatMonthKeys.value.map((key) => ({
+    month: key,
+    title: getMonthTitle(key),
+    cells: buildMonthCells(key).map((cell, index) => {
+      if (!cell) {
+        return { key: `empty-${index}`, date: '', day: '', style: {} as Record<string, string> }
+      }
+      const count = heatCountOf(cell.date)
+      return {
+        key: cell.date,
+        date: cell.date,
+        day: String(cell.day),
+        style: count
+          ? { backgroundColor: tint(heatOption.value?.color || '#10ac84', Math.min(1, 0.18 + count * 0.22)) }
+          : ({} as Record<string, string>),
+      }
+    }),
+  }))
+)
+
+const showHeatCell = (date: string) => {
+  uni.showToast({ title: `${date.slice(5)} · ${heatCountOf(date)} 次`, icon: 'none' })
+}
 
 const countWidth = (count: number) => {
   const max = Math.max(...counts.value.map((item) => item.count), 1)
@@ -197,39 +362,66 @@ const barStyle = (count: number) => {
   }
 }
 
-const weekdayBarStyle = (count: number) => {
-  const max = Math.max(...weekdayCounts.value, 1)
-  return {
-    height: `${Math.max(4, Math.round((count / max) * 120))}rpx`,
-    backgroundColor: count ? 'var(--color-secondary)' : 'var(--color-bg-muted)',
-  }
-}
-
 const load = async () => {
-  const [monthRecords, monthMarks, monthCounts, streakList, dailyTotals, noteList] = await Promise.all([
+  const [recordsByDate, monthMarks, monthCounts, streakList, dailyTotals, noteList, options] = await Promise.all([
     getMonthRecords(month.value),
     getMonthDayMarks(month.value),
     getMonthCounts(month.value),
     getStreaks(),
     getDailyTotals(getToday(), 30),
     getDayNotes(),
+    getOptions(),
   ])
-  const perWeekday = [0, 0, 0, 0, 0, 0, 0]
-  Object.entries(monthRecords).forEach(([date, ids]) => {
-    perWeekday[parseDate(date).getDay()] += ids.length
-  })
-  weekdayCounts.value = perWeekday
   const marks = Object.values(monthMarks)
   overview.value = {
-    recordCount: Object.values(monthRecords).reduce((total, ids) => total + ids.length, 0),
-    recordDays: Object.keys(monthRecords).length,
+    recordCount: Object.values(recordsByDate).reduce((total, ids) => total + ids.length, 0),
+    recordDays: Object.keys(recordsByDate).length,
     checkinDays: marks.filter((mark) => mark.checked).length,
     noteCount: noteList.length,
   }
   counts.value = monthCounts
+  monthRecords.value = recordsByDate
   streaks.value = streakList
   trend.value = dailyTotals
   notes.value = noteList
+
+  // 热力图：选项 + 近 3 个月逐日记录
+  optionList.value = options
+  if (!heatOptionId.value || !options.some((option) => option.id === heatOptionId.value)) {
+    heatOptionId.value = options[0]?.id ?? null
+  }
+  const heatKeys = [addMonth(month.value, -2), addMonth(month.value, -1), month.value]
+  const heatLists = await Promise.all(heatKeys.map((key) => getMonthRecords(key)))
+  const merged: Record<string, number[]> = {}
+  heatLists.forEach((list) => {
+    Object.entries(list).forEach(([date, ids]) => {
+      merged[date] = ids
+    })
+  })
+  heatMonthKeys.value = heatKeys
+  heatRecords.value = merged
+
+  // 堆叠柱：近 6 个月各选项次数
+  const stackKeys = [-5, -4, -3, -2, -1, 0].map((delta) => addMonth(month.value, delta))
+  const stackCounts = await Promise.all(stackKeys.map((key) => getMonthCounts(key)))
+  const maxTotal = Math.max(
+    1,
+    ...stackCounts.map((list) => list.reduce((sum, item) => sum + item.count, 0))
+  )
+  stackedMonths.value = stackKeys.map((key, index) => {
+    const list = stackCounts[index]
+    return {
+      month: key,
+      label: `${Number(key.slice(5))}月`,
+      total: list.reduce((sum, item) => sum + item.count, 0),
+      segments: list.map((item) => ({
+        id: item.option.id,
+        color: item.option.color,
+        count: item.count,
+        height: `${Math.round((item.count / maxTotal) * 100)}%`,
+      })),
+    }
+  })
 }
 
 onShow(() => {
@@ -458,39 +650,165 @@ const goNotes = () => {
   }
 }
 
-.weekday-chart {
+.single-row {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid $color-border;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 12rpx;
+  }
+
+  &__name {
+    flex: 1;
+    font-size: 26rpx;
+    font-weight: 500;
+    color: $text-title;
+  }
+
+  &__count {
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__dates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10rpx;
+    margin-top: 12rpx;
+  }
+
+  &__date {
+    font-size: 22rpx;
+    color: $text-muted;
+    background: $color-bg-muted;
+    padding: 4rpx 12rpx;
+    border-radius: 8rpx;
+  }
+}
+
+.heat-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+
+  &__item {
+    padding: 8rpx 22rpx;
+    font-size: 22rpx;
+    color: $text-muted;
+    border: 2rpx solid $color-border;
+    border-radius: 999rpx;
+
+    &--on {
+      color: #ffffff;
+    }
+  }
+}
+
+.heat-month {
+  margin-top: 20rpx;
+
+  &__title {
+    display: block;
+    margin-bottom: 10rpx;
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+}
+
+.heat-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.heat-cell {
+  width: 14.2857%;
+  height: 46rpx;
+  padding: 3rpx;
+  box-sizing: border-box;
+  border-radius: 8rpx;
+  background-clip: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &--zero {
+    background-color: $color-bg-muted;
+  }
+
+  &--empty {
+    background-color: transparent;
+  }
+
+  &__day {
+    font-size: 18rpx;
+    color: rgba(0, 0, 0, 0.55);
+  }
+}
+
+.stack {
   display: flex;
   align-items: flex-end;
-  height: 170rpx;
+  gap: 14rpx;
+  padding-top: 8rpx;
 
   &__col {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-end;
+    gap: 8rpx;
   }
 
-  &__value {
-    height: 28rpx;
-    font-size: 20rpx;
+  &__total {
+    font-size: 18rpx;
     color: $text-muted;
   }
 
-  &__bar-wrap {
-    height: 120rpx;
+  &__bar {
+    width: 36rpx;
+    height: 180rpx;
     display: flex;
-    align-items: flex-end;
+    flex-direction: column-reverse;
+    border-radius: 8rpx;
+    overflow: hidden;
+    background: $color-bg-muted;
   }
 
-  &__bar {
-    width: 14rpx;
-    border-radius: 999rpx;
-    transition: height 0.3s ease;
+  &__seg {
+    width: 100%;
   }
 
   &__label {
-    margin-top: 8rpx;
+    font-size: 20rpx;
+    color: $text-muted;
+  }
+}
+
+.stack-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18rpx;
+  margin-top: 20rpx;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+  }
+
+  &__dot {
+    width: 16rpx;
+    height: 16rpx;
+    border-radius: 50%;
+  }
+
+  &__name {
     font-size: 20rpx;
     color: $text-muted;
   }
