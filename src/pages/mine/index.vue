@@ -176,14 +176,7 @@
 import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import {
-  getDateTitle,
-  getMonthKey,
-  getStatusBarHeight,
-  getThemeConfig,
-  getToday,
-  getWeekdayText,
-} from '@/shared'
+import { getDateTitle, getMonthKey, getStatusBarHeight, getThemeConfig, getToday, getWeekdayText } from '@/shared'
 import {
   addOption,
   getMonthDayMarks,
@@ -258,6 +251,14 @@ const goTheme = () => {
 
 const goSettings = () => {
   uni.navigateTo({ url: '/pages/settings/index' })
+}
+
+const goExercise = () => {
+  uni.navigateTo({ url: '/pages/exercise/index' })
+}
+
+const goHistory = () => {
+  uni.navigateTo({ url: '/pages/history/index' })
 }
 
 // ===== 打卡快捷面板 =====
@@ -480,6 +481,28 @@ const allGroups = [
         plusAction: goMeterStats,
         showPlus: false,
       },
+      {
+        key: 'exercise',
+        title: '动作库',
+        desc: '按部位浏览训练动作',
+        icon: 'icon-yundong-',
+        iconBg: 'var(--color-secondary-soft)',
+        iconColor: 'var(--color-secondary)',
+        action: goExercise,
+        plusAction: goExercise,
+        showPlus: false,
+      },
+      {
+        key: 'history',
+        title: '健身历史',
+        desc: '按天回看训练记录',
+        icon: 'icon-jilu',
+        iconBg: 'var(--theme-accent-soft)',
+        iconColor: 'var(--color-accent)',
+        action: goHistory,
+        plusAction: goHistory,
+        showPlus: false,
+      },
     ],
   },
   {
@@ -558,10 +581,26 @@ const groups = computed(() => {
     z-index: 0;
     pointer-events: none;
     opacity: 0;
-    background: radial-gradient(circle at 22% 14%, rgba(var(--color-primary-rgb, 47, 142, 242), 0.3) 0%, rgba(var(--color-primary-rgb, 47, 142, 242), 0) 46%),
-      radial-gradient(circle at 82% 10%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0.26) 0%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 44%),
-      radial-gradient(circle at 70% 42%, rgba(var(--color-accent-rgb, 255, 159, 67), 0.16) 0%, rgba(var(--color-accent-rgb, 255, 159, 67), 0) 38%),
-      radial-gradient(circle at 12% 50%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0.16) 0%, rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 36%);
+    background: radial-gradient(
+        circle at 22% 14%,
+        rgba(var(--color-primary-rgb, 47, 142, 242), 0.3) 0%,
+        rgba(var(--color-primary-rgb, 47, 142, 242), 0) 46%
+      ),
+      radial-gradient(
+        circle at 82% 10%,
+        rgba(var(--color-secondary-rgb, 91, 124, 245), 0.26) 0%,
+        rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 44%
+      ),
+      radial-gradient(
+        circle at 70% 42%,
+        rgba(var(--color-accent-rgb, 255, 159, 67), 0.16) 0%,
+        rgba(var(--color-accent-rgb, 255, 159, 67), 0) 38%
+      ),
+      radial-gradient(
+        circle at 12% 50%,
+        rgba(var(--color-secondary-rgb, 91, 124, 245), 0.16) 0%,
+        rgba(var(--color-secondary-rgb, 91, 124, 245), 0) 36%
+      );
     will-change: transform, opacity;
   }
 
@@ -586,7 +625,11 @@ const groups = computed(() => {
     left: -100rpx;
     width: 460rpx;
     height: 460rpx;
-    background: radial-gradient(circle, rgba(var(--color-primary-rgb, 47, 142, 242), 0.28) 0%, rgba(var(--color-surface-rgb, 255, 255, 255), 0) 70%);
+    background: radial-gradient(
+      circle,
+      rgba(var(--color-primary-rgb, 47, 142, 242), 0.28) 0%,
+      rgba(var(--color-surface-rgb, 255, 255, 255), 0) 70%
+    );
     opacity: 0;
   }
 
@@ -694,7 +737,7 @@ const groups = computed(() => {
   -webkit-backdrop-filter: blur(20rpx);
   border-radius: $smallRadius;
   box-sizing: border-box;
-  box-shadow: 0 10rpx 30rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
+  box-shadow: 0 10rpx 30rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.1);
   opacity: 0;
   transform: translateY(40rpx) scale(0.94);
 
@@ -772,7 +815,7 @@ const groups = computed(() => {
     border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
     border-radius: $smallRadius;
     box-sizing: border-box;
-    box-shadow: 0 8rpx 24rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.10);
+    box-shadow: 0 8rpx 24rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.1);
     opacity: 0;
     transform: translateY(40rpx) scale(0.94);
 

@@ -1,3 +1,7 @@
+# 训记动作资源（单独发布到 Gitee 仓库，不进主仓库）
+xunji-gifs/
+xunji-webp/
+
 .DS_Store
 node_modules/
 dist/

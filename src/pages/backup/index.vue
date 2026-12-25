@@ -1,7 +1,6 @@
 <template>
   <common-nav-bar title="备份" />
   <view class="page" :style="[themeVarsRef]">
-
     <!-- 两个操作按钮：上下布局 -->
     <view class="action-btns">
       <view class="action-btn action-btn--primary" @click="onBackupTap">
@@ -31,16 +30,22 @@
           <text class="scope__desc">打卡选项、记录、备注、笔记</text>
         </view>
       </view>
-      <view
-        :class="['scope__item', meterOnlyRole ? 'scope__item--last' : '']"
-        @click="toggleScope('meter')"
-      >
+      <view :class="['scope__item', meterOnlyRole ? 'scope__item--last' : '']" @click="toggleScope('meter')">
         <view :class="['scope__box', scopes.meter ? 'scope__box--on' : '']">
           <text v-if="scopes.meter" class="scope__tick">✓</text>
         </view>
         <view class="scope__body">
           <text class="scope__title">抄表数据</text>
           <text class="scope__desc">每月抄表记录与房间模板</text>
+        </view>
+      </view>
+      <view v-if="!meterOnlyRole" :class="['scope__item', 'scope__item--last']" @click="toggleScope('fit')">
+        <view :class="['scope__box', scopes.fit ? 'scope__box--on' : '']">
+          <text v-if="scopes.fit" class="scope__tick">✓</text>
+        </view>
+        <view class="scope__body">
+          <text class="scope__title">健身记录</text>
+          <text class="scope__desc">训练历史（willpower-fit.json）</text>
         </view>
       </view>
     </view>
@@ -59,7 +64,7 @@
           {{
             meterOnlyRole
               ? '当前为仅抄表权限，只会备份 / 恢复抄表数据（willpower-meter.json）。'
-              : '上面勾选的类型会一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json。'
+              : '基础数据与抄表一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json；勾了健身记录会另外上传 willpower-fit.json。'
           }}
         </view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
@@ -82,6 +87,7 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { exportBackup, exportBasicBackup, exportMeterBackup, importBackup } from '@/shared/db'
 import { roleRef } from '@/shared/permission'
+import { getCachedHistory, getHistoryJson, HISTORY_FILE_PATH, restoreHistory } from '@/shared/utils/historySource'
 import {
   clearRepoConfig,
   DATA_FILE_PATH,
@@ -113,17 +119,17 @@ onShow(() => {
   repoOwner.value = c.owner || ''
   repoName.value = c.repo || ''
   // 抄表角色下强制只保留抄表数据
-  if (meterOnlyRole.value) scopes.value = { basic: false, meter: true }
+  if (meterOnlyRole.value) scopes.value = { basic: false, meter: true, fit: false }
 })
 
 // ==================== 数据范围选择 ====================
 
-/** 勾选的类型：基础数据 / 抄表数据 */
-const scopes = ref({ basic: true, meter: true })
+/** 勾选的类型：基础数据 / 抄表数据 / 健身记录 */
+const scopes = ref({ basic: true, meter: true, fit: !!getCachedHistory() })
 
-const toggleScope = (key: 'basic' | 'meter') => {
+const toggleScope = (key: 'basic' | 'meter' | 'fit') => {
   const next = { ...scopes.value, [key]: !scopes.value[key] }
-  if (!next.basic && !next.meter) {
+  if (!next.basic && !next.meter && !next.fit) {
     uni.showToast({ title: '至少选择一项', icon: 'none' })
     return
   }
@@ -176,8 +182,8 @@ const confirmImport = (text: string, selected: { basic: boolean; meter: boolean 
     selected.basic && selected.meter
       ? `检测到 ${parts.join('、')}。导入会覆盖当前全部数据，确定继续吗？`
       : selected.basic
-        ? `检测到 ${parts.join('')}。将覆盖打卡、选项、备注与笔记，抄表数据不受影响。确定继续吗？`
-        : `检测到 ${parts.join('')}。将整体替换抄表记录与模板，其他数据不受影响。确定继续吗？`
+      ? `检测到 ${parts.join('')}。将覆盖打卡、选项、备注与笔记，抄表数据不受影响。确定继续吗？`
+      : `检测到 ${parts.join('')}。将整体替换抄表记录与模板，其他数据不受影响。确定继续吗？`
   uni.showModal({
     title: '导入备份',
     content,
@@ -272,30 +278,36 @@ const onUnbindRepo = () => {
 }
 
 const onExportCloud = async () => {
-  const { basic, meter } = scopes.value
+  const { basic, meter, fit } = scopes.value
   uni.showLoading({ title: '生成备份中', mask: true })
   try {
-    let json = ''
-    let filePath = DATA_FILE_PATH
-    let label = ''
+    const tasks: Array<{ json: string; path: string; label: string }> = []
     if (basic && meter) {
-      json = JSON.stringify(await exportBackup())
-      label = '基础数据 + 抄表数据'
+      tasks.push({ json: JSON.stringify(await exportBackup()), path: DATA_FILE_PATH, label: '基础数据 + 抄表数据' })
     } else if (basic) {
-      json = JSON.stringify(await exportBasicBackup())
-      label = '仅基础数据'
-    } else {
-      json = JSON.stringify(await exportMeterBackup())
-      filePath = METER_FILE_PATH
-      label = '仅抄表数据'
+      tasks.push({ json: JSON.stringify(await exportBasicBackup()), path: DATA_FILE_PATH, label: '仅基础数据' })
+    } else if (meter) {
+      tasks.push({ json: JSON.stringify(await exportMeterBackup()), path: METER_FILE_PATH, label: '仅抄表数据' })
+    }
+    if (fit) {
+      tasks.push({ json: getHistoryJson(), path: HISTORY_FILE_PATH, label: '健身记录' })
+    }
+    const lines: string[] = []
+    let updatedAt = ''
+    let htmlUrl = ''
+    let isUpdate = false
+    for (const task of tasks) {
+      uni.showLoading({ title: `上传${task.label}`, mask: true })
+      const result = await exportToRepo(task.json, task.path)
+      updatedAt = result.updatedAt
+      htmlUrl = result.htmlUrl
+      isUpdate = result.isUpdate || isUpdate
+      lines.push(`${task.label} → ${task.path}`)
     }
     uni.hideLoading()
-    uni.showLoading({ title: '上传到 Gitee', mask: true })
-    const result = await exportToRepo(json, filePath)
-    uni.hideLoading()
     uni.showModal({
-      title: result.isUpdate ? '云端已更新' : '云端备份成功',
-      content: `${label}\n时间：${result.updatedAt}\n\n文件：${result.htmlUrl}`,
+      title: isUpdate ? '云端已更新' : '云端备份成功',
+      content: `${lines.join('\n')}\n时间：${updatedAt}\n\n${htmlUrl}`,
       showCancel: false,
     })
   } catch (e: any) {
@@ -327,10 +339,36 @@ const onImportCloud = async () => {
   }
 
   // mama 角色（仅抄电表）固定拉取抄表备份；其他角色按勾选判断
-  const meterOnly = roleRef.value === 'meter' || (!scopes.value.basic && scopes.value.meter)
+  const meterOnly = roleRef.value === 'meter' || (!scopes.value.basic && !scopes.value.fit && scopes.value.meter)
   const selected = meterOnly ? { basic: false, meter: true } : { ...scopes.value }
 
   const findFile = (path: string) => files.find((f) => f.name === path || f.path === path)
+
+  // 勾了健身记录：单独拉一份 willpower-fit.json 覆盖本地历史
+  if (scopes.value.fit && roleRef.value !== 'meter') {
+    const fitFile = findFile(HISTORY_FILE_PATH)
+    if (!fitFile) {
+      if (!selected.basic && !selected.meter) {
+        uni.showToast({ title: '仓库里还没有健身记录文件', icon: 'none' })
+        return
+      }
+      uni.showToast({ title: '仓库里没有健身记录，已跳过', icon: 'none' })
+    } else {
+      try {
+        uni.showLoading({ title: '拉取健身记录', mask: true })
+        const fitText = await fetchRepoFile(fitFile.path)
+        const fitData = restoreHistory(fitText)
+        uni.hideLoading()
+        uni.showToast({ title: `健身记录 ${fitData.count} 条已更新`, icon: 'none' })
+      } catch (e: any) {
+        uni.hideLoading()
+        uni.showModal({ title: '健身记录拉取失败', content: String(e?.message || e), showCancel: false })
+      }
+      if (!selected.basic && !selected.meter) return
+    }
+  } else if (!selected.basic && !selected.meter) {
+    return
+  }
 
   if (meterOnly) {
     const meterFile = findFile(METER_FILE_PATH)
@@ -344,7 +382,9 @@ const onImportCloud = async () => {
     if (dataFile) {
       files = [dataFile]
     } else {
-      files = files.filter((f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH)
+      files = files.filter(
+        (f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH && f.name !== HISTORY_FILE_PATH
+      )
       if (!files.length) {
         uni.showToast({ title: '仓库里还没有数据备份文件', icon: 'none' })
         return

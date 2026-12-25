@@ -81,8 +81,52 @@ export interface NoteItem {
   updatedAt: string
 }
 
-export const DEFAULT_METER_ROOMS = ['301', '302', '303', '401', '402', '403', '501', '502', '601', '602']
+/** 动作训练的一组数据 */
+export interface ExerciseSet {
+  /** 重量（kg），自重动作记 0 */
+  weight: number
+  /** 次数 */
+  reps: number
+}
 
+/** 动作训练记录：一个动作在某天的一次练习 */
+export interface ExerciseRecord {
+  id: number
+  /** 动作标识：内置动作用资源路径，自定义动作用 custom:<id> */
+  file: string
+  date: string
+  sets: ExerciseSet[]
+  note: string
+}
+
+/** 自定义动作：不带动图，其余字段与内置动作一致 */
+export interface CustomExercise {
+  id: number
+  name: string
+  /** 一级分类 key */
+  part: string
+  /** 二级分类 key */
+  sub: string
+  /** 器械筛选 key */
+  equip: string
+  createdAt: string
+}
+
+export interface ExerciseRecordInput {
+  file: string
+  date: string
+  sets: ExerciseSet[]
+  note?: string
+}
+
+export interface CustomExerciseInput {
+  name: string
+  part: string
+  sub?: string
+  equip?: string
+}
+
+export const DEFAULT_METER_ROOMS = ['301', '302', '303', '401', '402', '403', '501', '502', '601', '602']
 export const DEFAULT_METER_TEMPLATE: MeterTemplateItem[] = DEFAULT_METER_ROOMS.map((room) => ({
   room,
   price: 0,
@@ -152,6 +196,14 @@ interface Driver {
   addNote(input: NoteInput, updatedAt?: string): Promise<NoteItem>
   updateNote(id: number, input: NoteInput): Promise<void>
   deleteNote(id: number): Promise<void>
+  listExerciseRecords(): Promise<ExerciseRecord[]>
+  addExerciseRecord(input: ExerciseRecordInput): Promise<ExerciseRecord>
+  deleteExerciseRecord(id: number): Promise<void>
+  listExercisePins(): Promise<string[]>
+  toggleExercisePin(file: string): Promise<boolean>
+  listCustomExercises(): Promise<CustomExercise[]>
+  addCustomExercise(input: CustomExerciseInput): Promise<CustomExercise>
+  deleteCustomExercise(id: number): Promise<void>
   replaceAll(data: {
     options: CheckOption[]
     records: RawRecord[]
@@ -232,6 +284,19 @@ const normalizeMeterTemplate = (raw: any): MeterTemplateItem[] => {
 /* ---------------- App 端：plus.sqlite ---------------- */
 const DB_NAME = 'willpower'
 const DB_PATH = '_doc/willpower.db'
+
+const normalizeExerciseSets = (raw: any): ExerciseSet[] =>
+  (Array.isArray(raw) ? raw : [])
+    .filter((item: any) => item && Number.isFinite(Number(item.weight)) && Number.isFinite(Number(item.reps)))
+    .map((item: any) => ({ weight: Number(item.weight), reps: Number(item.reps) }))
+
+const parseExerciseSets = (raw: string): ExerciseSet[] => {
+  try {
+    return normalizeExerciseSets(JSON.parse(raw))
+  } catch (e) {
+    return []
+  }
+}
 
 export interface NoteInput {
   type: NoteType
@@ -352,7 +417,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
             success: () => resolve(),
             fail: (e: any) => reject(e),
           })
-        }),
+        })
     )
   const select = <T>(sql: string) =>
     open().then(
@@ -364,7 +429,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
             success: (data: T[]) => resolve(data || []),
             fail: (e: any) => reject(e),
           })
-        }),
+        })
     )
 
   let ensured: Promise<void> | null = null
@@ -372,7 +437,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     if (!ensured) {
       ensured = (async () => {
         await exec(
-          "CREATE TABLE IF NOT EXISTS wp_options (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color TEXT NOT NULL, icon TEXT NOT NULL DEFAULT 'icon-jilu')",
+          "CREATE TABLE IF NOT EXISTS wp_options (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color TEXT NOT NULL, icon TEXT NOT NULL DEFAULT 'icon-jilu')"
         )
         try {
           await exec("ALTER TABLE wp_options ADD COLUMN icon TEXT NOT NULL DEFAULT 'icon-jilu'")
@@ -380,17 +445,17 @@ const createSqliteDriver = (sqlite: any): Driver => {
           // 旧库已存在 icon 字段
         }
         await exec(
-          'CREATE TABLE IF NOT EXISTS wp_records (date TEXT NOT NULL, option_id INTEGER NOT NULL, PRIMARY KEY (date, option_id))',
+          'CREATE TABLE IF NOT EXISTS wp_records (date TEXT NOT NULL, option_id INTEGER NOT NULL, PRIMARY KEY (date, option_id))'
         )
         await exec('CREATE TABLE IF NOT EXISTS wp_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         await exec(
-          "CREATE TABLE IF NOT EXISTS wp_days (date TEXT PRIMARY KEY, checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')",
+          "CREATE TABLE IF NOT EXISTS wp_days (date TEXT PRIMARY KEY, checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')"
         )
         await exec(
-          'CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL)',
+          'CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL)'
         )
         await exec(
-          "CREATE TABLE IF NOT EXISTS wp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'text', columns TEXT NOT NULL DEFAULT '[]', rows TEXT NOT NULL DEFAULT '[]')",
+          "CREATE TABLE IF NOT EXISTS wp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'text', columns TEXT NOT NULL DEFAULT '[]', rows TEXT NOT NULL DEFAULT '[]')"
         )
         // 旧库补字段：type / columns / rows（fields 保留读取，用于迁移上一版项目字段）
         for (const column of [
@@ -405,30 +470,43 @@ const createSqliteDriver = (sqlite: any): Driver => {
             // 字段已存在
           }
         }
+        await exec(
+          "CREATE TABLE IF NOT EXISTS wp_exercise_records (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, date TEXT NOT NULL, sets TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '')"
+        )
+        await exec(
+          "CREATE TABLE IF NOT EXISTS wp_exercise_pins (file TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT '')"
+        )
+        await exec(
+          "CREATE TABLE IF NOT EXISTS wp_exercise_custom (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, part TEXT NOT NULL DEFAULT '', sub TEXT NOT NULL DEFAULT '', equip TEXT NOT NULL DEFAULT 'bodyweight', created_at TEXT NOT NULL DEFAULT '')"
+        )
         const seeded = await select<{ value: string }>("SELECT value FROM wp_meta WHERE key = 'seeded'")
         if (!seeded.length) {
           for (const item of DEFAULT_OPTIONS) {
             await exec(
-              `INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(item.name)}', '${item.color}', '${item.icon}')`,
+              `INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(item.name)}', '${item.color}', '${
+                item.icon
+              }')`
             )
           }
           await exec("INSERT INTO wp_meta (key, value) VALUES ('seeded', '1')")
         }
-        const migrated = await select<{ value: string }>(
-          "SELECT value FROM wp_meta WHERE key = 'defaults_v2'",
-        )
+        const migrated = await select<{ value: string }>("SELECT value FROM wp_meta WHERE key = 'defaults_v2'")
         if (!migrated.length) {
           for (const item of DEFAULT_OPTIONS) {
             const exists = await select<{ id: number }>(
-              `SELECT id FROM wp_options WHERE name = '${escapeSql(item.name)}'`,
+              `SELECT id FROM wp_options WHERE name = '${escapeSql(item.name)}'`
             )
             if (exists.length) {
               await exec(
-                `UPDATE wp_options SET color = '${item.color}', icon = '${item.icon}' WHERE name = '${escapeSql(item.name)}'`,
+                `UPDATE wp_options SET color = '${item.color}', icon = '${item.icon}' WHERE name = '${escapeSql(
+                  item.name
+                )}'`
               )
             } else {
               await exec(
-                `INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(item.name)}', '${item.color}', '${item.icon}')`,
+                `INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(item.name)}', '${item.color}', '${
+                  item.icon
+                }')`
               )
             }
           }
@@ -444,7 +522,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     async listOptions() {
       await ensure()
       const rows = await select<{ id: number; name: string; color: string; icon: string }>(
-        'SELECT id, name, color, icon FROM wp_options ORDER BY id ASC',
+        'SELECT id, name, color, icon FROM wp_options ORDER BY id ASC'
       )
       return rows.map((row) => ({
         id: Number(row.id),
@@ -455,11 +533,9 @@ const createSqliteDriver = (sqlite: any): Driver => {
     },
     async addOption(name, color, icon) {
       await ensure()
-      await exec(
-        `INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(name)}', '${color}', '${icon}')`,
-      )
+      await exec(`INSERT INTO wp_options (name, color, icon) VALUES ('${escapeSql(name)}', '${color}', '${icon}')`)
       const rows = await select<{ id: number; name: string; color: string; icon: string }>(
-        'SELECT id, name, color, icon FROM wp_options ORDER BY id DESC LIMIT 1',
+        'SELECT id, name, color, icon FROM wp_options ORDER BY id DESC LIMIT 1'
       )
       return {
         id: Number(rows[0].id),
@@ -481,7 +557,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     async toggleRecord(date, optionId) {
       await ensure()
       const rows = await select<{ date: string }>(
-        `SELECT date FROM wp_records WHERE date = '${date}' AND option_id = ${Number(optionId)}`,
+        `SELECT date FROM wp_records WHERE date = '${date}' AND option_id = ${Number(optionId)}`
       )
       if (rows.length) {
         await exec(`DELETE FROM wp_records WHERE date = '${date}' AND option_id = ${Number(optionId)}`)
@@ -493,7 +569,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     async listDayMarks() {
       await ensure()
       const rows = await select<{ date: string; checked: number; note: string }>(
-        'SELECT date, checked, note FROM wp_days',
+        'SELECT date, checked, note FROM wp_days'
       )
       return rows.map((row) => ({
         date: row.date,
@@ -522,7 +598,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     async listMeterRecords() {
       await ensure()
       const rows = await select<{ id: number; date: string; items: string }>(
-        'SELECT id, date, items FROM wp_meter_records ORDER BY date DESC, id DESC',
+        'SELECT id, date, items FROM wp_meter_records ORDER BY date DESC, id DESC'
       )
       return rows.map((row) => ({
         id: Number(row.id),
@@ -533,10 +609,12 @@ const createSqliteDriver = (sqlite: any): Driver => {
     async addMeterRecord(date, items) {
       await ensure()
       await exec(
-        `INSERT INTO wp_meter_records (date, items) VALUES ('${escapeSql(date)}', '${escapeSql(JSON.stringify(items))}')`,
+        `INSERT INTO wp_meter_records (date, items) VALUES ('${escapeSql(date)}', '${escapeSql(
+          JSON.stringify(items)
+        )}')`
       )
       const rows = await select<{ id: number; date: string; items: string }>(
-        'SELECT id, date, items FROM wp_meter_records ORDER BY id DESC LIMIT 1',
+        'SELECT id, date, items FROM wp_meter_records ORDER BY id DESC LIMIT 1'
       )
       const row = rows[0]
       return { id: Number(row.id), date: row.date, items: parseMeterItems(row.items) }
@@ -547,9 +625,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
     },
     async getMeterTemplate() {
       await ensure()
-      const rows = await select<{ value: string }>(
-        "SELECT value FROM wp_meta WHERE key = 'meter_template'",
-      )
+      const rows = await select<{ value: string }>("SELECT value FROM wp_meta WHERE key = 'meter_template'")
       if (rows.length) {
         try {
           const template = normalizeMeterTemplate(JSON.parse(rows[0].value))
@@ -559,11 +635,21 @@ const createSqliteDriver = (sqlite: any): Driver => {
         }
       }
       const latest = await select<{ items: string }>(
-        'SELECT items FROM wp_meter_records ORDER BY date DESC, id DESC LIMIT 1',
+        'SELECT items FROM wp_meter_records ORDER BY date DESC, id DESC LIMIT 1'
       )
       if (latest.length) {
         const rooms = normalizeRooms(parseMeterItems(latest[0].items).map((item) => item.room))
-        if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0, network: 0, manage: 0 }))
+        if (rooms.length)
+          return rooms.map((room) => ({
+            room,
+            rent: 0,
+            price: 0,
+            water: 0,
+            garbage: 0,
+            stairLight: 0,
+            network: 0,
+            manage: 0,
+          }))
       }
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
@@ -571,7 +657,9 @@ const createSqliteDriver = (sqlite: any): Driver => {
       await ensure()
       const normalized = normalizeMeterTemplate(items)
       await exec(
-        `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(normalized))}')`,
+        `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(
+          JSON.stringify(normalized)
+        )}')`
       )
     },
     async listNotes() {
@@ -586,7 +674,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
         columns: string
         rows: string
       }>(
-        'SELECT id, title, content, updated_at, type, fields, columns, rows FROM wp_notes ORDER BY updated_at DESC, id DESC',
+        'SELECT id, title, content, updated_at, type, fields, columns, rows FROM wp_notes ORDER BY updated_at DESC, id DESC'
       )
       return rows.map((row) =>
         normalizeNote({
@@ -598,7 +686,7 @@ const createSqliteDriver = (sqlite: any): Driver => {
           rows: row.rows,
           fields: row.fields,
           updatedAt: row.updated_at,
-        }),
+        })
       )
     },
     async addNote(input, updatedAt) {
@@ -608,7 +696,11 @@ const createSqliteDriver = (sqlite: any): Driver => {
       const rows = normalizeNoteRows(input.rows, columns.length)
       const type = input.type === 'project' ? 'project' : 'text'
       await exec(
-        `INSERT INTO wp_notes (type, title, content, columns, rows, updated_at) VALUES ('${type}', '${escapeSql(input.title || '')}', '${escapeSql(input.content || '')}', '${escapeSql(JSON.stringify(columns))}', '${escapeSql(JSON.stringify(rows))}', '${ts}')`,
+        `INSERT INTO wp_notes (type, title, content, columns, rows, updated_at) VALUES ('${type}', '${escapeSql(
+          input.title || ''
+        )}', '${escapeSql(input.content || '')}', '${escapeSql(JSON.stringify(columns))}', '${escapeSql(
+          JSON.stringify(rows)
+        )}', '${ts}')`
       )
       const found = await select<{ id: number }>('SELECT id FROM wp_notes ORDER BY id DESC LIMIT 1')
       return {
@@ -628,12 +720,99 @@ const createSqliteDriver = (sqlite: any): Driver => {
       const rows = normalizeNoteRows(input.rows, columns.length)
       const type = input.type === 'project' ? 'project' : 'text'
       await exec(
-        `UPDATE wp_notes SET type = '${type}', title = '${escapeSql(input.title || '')}', content = '${escapeSql(input.content || '')}', columns = '${escapeSql(JSON.stringify(columns))}', rows = '${escapeSql(JSON.stringify(rows))}', updated_at = '${updatedAt}' WHERE id = ${Number(id)}`,
+        `UPDATE wp_notes SET type = '${type}', title = '${escapeSql(input.title || '')}', content = '${escapeSql(
+          input.content || ''
+        )}', columns = '${escapeSql(JSON.stringify(columns))}', rows = '${escapeSql(
+          JSON.stringify(rows)
+        )}', updated_at = '${updatedAt}' WHERE id = ${Number(id)}`
       )
     },
     async deleteNote(id) {
       await ensure()
       await exec(`DELETE FROM wp_notes WHERE id = ${Number(id)}`)
+    },
+    async listExerciseRecords() {
+      await ensure()
+      const rows = await select<{ id: number; file: string; date: string; sets: string; note: string }>(
+        'SELECT id, file, date, sets, note FROM wp_exercise_records ORDER BY date DESC, id DESC'
+      )
+      return rows.map((row) => ({
+        id: Number(row.id),
+        file: row.file,
+        date: row.date,
+        sets: parseExerciseSets(row.sets),
+        note: row.note || '',
+      }))
+    },
+    async addExerciseRecord(input) {
+      await ensure()
+      const sets = normalizeExerciseSets(input.sets)
+      const note = input.note || ''
+      await exec(
+        `INSERT INTO wp_exercise_records (file, date, sets, note) VALUES ('${escapeSql(input.file)}', '${escapeSql(
+          input.date
+        )}', '${escapeSql(JSON.stringify(sets))}', '${escapeSql(note)}')`
+      )
+      const found = await select<{ id: number }>('SELECT id FROM wp_exercise_records ORDER BY id DESC LIMIT 1')
+      return { id: Number(found[0].id), file: input.file, date: input.date, sets, note }
+    },
+    async deleteExerciseRecord(id) {
+      await ensure()
+      await exec(`DELETE FROM wp_exercise_records WHERE id = ${Number(id)}`)
+    },
+    async listExercisePins() {
+      await ensure()
+      const rows = await select<{ file: string }>('SELECT file FROM wp_exercise_pins')
+      return rows.map((row) => row.file)
+    },
+    async toggleExercisePin(file) {
+      await ensure()
+      const rows = await select<{ file: string }>(`SELECT file FROM wp_exercise_pins WHERE file = '${escapeSql(file)}'`)
+      if (rows.length) {
+        await exec(`DELETE FROM wp_exercise_pins WHERE file = '${escapeSql(file)}'`)
+        return false
+      }
+      await exec(
+        `INSERT INTO wp_exercise_pins (file, created_at) VALUES ('${escapeSql(file)}', '${new Date().toISOString()}')`
+      )
+      return true
+    },
+    async listCustomExercises() {
+      await ensure()
+      const rows = await select<{
+        id: number
+        name: string
+        part: string
+        sub: string
+        equip: string
+        created_at: string
+      }>('SELECT id, name, part, sub, equip, created_at FROM wp_exercise_custom ORDER BY id DESC')
+      return rows.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        part: row.part || '',
+        sub: row.sub || '',
+        equip: row.equip || 'bodyweight',
+        createdAt: row.created_at || '',
+      }))
+    },
+    async addCustomExercise(input) {
+      await ensure()
+      const part = input.part || ''
+      const sub = input.sub || ''
+      const equip = input.equip || 'bodyweight'
+      const createdAt = new Date().toISOString()
+      await exec(
+        `INSERT INTO wp_exercise_custom (name, part, sub, equip, created_at) VALUES ('${escapeSql(
+          input.name
+        )}', '${escapeSql(part)}', '${escapeSql(sub)}', '${escapeSql(equip)}', '${createdAt}')`
+      )
+      const found = await select<{ id: number }>('SELECT id FROM wp_exercise_custom ORDER BY id DESC LIMIT 1')
+      return { id: Number(found[0].id), name: input.name, part, sub, equip, createdAt }
+    },
+    async deleteCustomExercise(id) {
+      await ensure()
+      await exec(`DELETE FROM wp_exercise_custom WHERE id = ${Number(id)}`)
     },
     async replaceAll(data) {
       await ensure()
@@ -643,37 +822,49 @@ const createSqliteDriver = (sqlite: any): Driver => {
       await exec('DELETE FROM wp_meter_records')
       for (const option of data.options) {
         await exec(
-          `INSERT INTO wp_options (id, name, color, icon) VALUES (${Number(option.id)}, '${escapeSql(option.name)}', '${option.color}', '${option.icon}')`,
+          `INSERT INTO wp_options (id, name, color, icon) VALUES (${Number(option.id)}, '${escapeSql(option.name)}', '${
+            option.color
+          }', '${option.icon}')`
         )
       }
       for (const record of data.records) {
         await exec(
-          `INSERT OR REPLACE INTO wp_records (date, option_id) VALUES ('${record.date}', ${Number(record.optionId)})`,
+          `INSERT OR REPLACE INTO wp_records (date, option_id) VALUES ('${record.date}', ${Number(record.optionId)})`
         )
       }
       for (const day of data.days) {
         await exec(
-          `INSERT OR REPLACE INTO wp_days (date, checked, note) VALUES ('${day.date}', ${day.checked ? 1 : 0}, '${escapeSql(day.note)}')`,
+          `INSERT OR REPLACE INTO wp_days (date, checked, note) VALUES ('${day.date}', ${
+            day.checked ? 1 : 0
+          }, '${escapeSql(day.note)}')`
         )
       }
       for (const meter of data.meters || []) {
         if (!Number.isFinite(Number(meter.id))) continue
         await exec(
-          `INSERT INTO wp_meter_records (id, date, items) VALUES (${Number(meter.id)}, '${escapeSql(meter.date)}', '${escapeSql(JSON.stringify(meter.items || []))}')`,
+          `INSERT INTO wp_meter_records (id, date, items) VALUES (${Number(meter.id)}, '${escapeSql(
+            meter.date
+          )}', '${escapeSql(JSON.stringify(meter.items || []))}')`
         )
       }
       await exec("DELETE FROM wp_meta WHERE key = 'meter_template'")
       const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
       if (meterTemplate.length) {
         await exec(
-          `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(JSON.stringify(meterTemplate))}')`,
+          `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(
+            JSON.stringify(meterTemplate)
+          )}')`
         )
       }
       await exec('DELETE FROM wp_notes')
       for (const note of data.notes || []) {
         const normalized = normalizeNote(note)
         await exec(
-          `INSERT OR REPLACE INTO wp_notes (id, type, title, content, columns, rows, updated_at) VALUES (${Number(normalized.id)}, '${normalized.type}', '${escapeSql(normalized.title)}', '${escapeSql(normalized.content)}', '${escapeSql(JSON.stringify(normalized.columns))}', '${escapeSql(JSON.stringify(normalized.rows))}', '${escapeSql(normalized.updatedAt)}')`,
+          `INSERT OR REPLACE INTO wp_notes (id, type, title, content, columns, rows, updated_at) VALUES (${Number(
+            normalized.id
+          )}, '${normalized.type}', '${escapeSql(normalized.title)}', '${escapeSql(normalized.content)}', '${escapeSql(
+            JSON.stringify(normalized.columns)
+          )}', '${escapeSql(JSON.stringify(normalized.rows))}', '${escapeSql(normalized.updatedAt)}')`
         )
       }
       await exec("INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('seeded', '1')")
@@ -691,6 +882,9 @@ const MIGRATE_KEY = 'willpower_defaults_v2'
 const METER_KEY = 'willpower_meter_records'
 const METER_TEMPLATE_KEY = 'willpower_meter_template'
 const NOTES_KEY = 'willpower_notes'
+const EXERCISE_RECORDS_KEY = 'willpower_exercise_records'
+const EXERCISE_PINS_KEY = 'willpower_exercise_pins'
+const EXERCISE_CUSTOM_KEY = 'willpower_exercise_custom'
 
 const createStorageDriver = (): Driver => {
   let ensured: Promise<void> | null = null
@@ -723,7 +917,7 @@ const createStorageDriver = (): Driver => {
           if (!options.length) {
             write(
               OPTIONS_KEY,
-              DEFAULT_OPTIONS.map((item, index) => ({ id: index + 1, ...item })),
+              DEFAULT_OPTIONS.map((item, index) => ({ id: index + 1, ...item }))
             )
           }
           write(SEED_KEY, 1)
@@ -770,11 +964,11 @@ const createStorageDriver = (): Driver => {
       await ensure()
       write(
         OPTIONS_KEY,
-        read<CheckOption[]>(OPTIONS_KEY, []).filter((item) => item.id !== id),
+        read<CheckOption[]>(OPTIONS_KEY, []).filter((item) => item.id !== id)
       )
       write(
         RECORDS_KEY,
-        read<RawRecord[]>(RECORDS_KEY, []).filter((item) => item.optionId !== id),
+        read<RawRecord[]>(RECORDS_KEY, []).filter((item) => item.optionId !== id)
       )
     },
     async listRecords() {
@@ -833,7 +1027,7 @@ const createStorageDriver = (): Driver => {
       await ensure()
       write(
         METER_KEY,
-        read<MeterRecord[]>(METER_KEY, []).filter((item) => Number(item.id) !== Number(id)),
+        read<MeterRecord[]>(METER_KEY, []).filter((item) => Number(item.id) !== Number(id))
       )
     },
     async getMeterTemplate() {
@@ -844,7 +1038,17 @@ const createStorageDriver = (): Driver => {
         .slice()
         .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))[0]
       const rooms = normalizeRooms((latest?.items || []).map((item) => item.room))
-      if (rooms.length) return rooms.map((room) => ({ room, rent: 0, price: 0, water: 0, garbage: 0, stairLight: 0, network: 0, manage: 0 }))
+      if (rooms.length)
+        return rooms.map((room) => ({
+          room,
+          rent: 0,
+          price: 0,
+          water: 0,
+          garbage: 0,
+          stairLight: 0,
+          network: 0,
+          manage: 0,
+        }))
       return DEFAULT_METER_TEMPLATE.map((item) => ({ ...item }))
     },
     async saveMeterTemplate(items) {
@@ -896,13 +1100,100 @@ const createStorageDriver = (): Driver => {
       await ensure()
       write(
         NOTES_KEY,
-        read<NoteItem[]>(NOTES_KEY, []).filter((item) => Number(item.id) !== Number(id)),
+        read<NoteItem[]>(NOTES_KEY, []).filter((item) => Number(item.id) !== Number(id))
+      )
+    },
+    async listExerciseRecords() {
+      await ensure()
+      return read<ExerciseRecord[]>(EXERCISE_RECORDS_KEY, []).map((item) => ({
+        id: Number(item.id),
+        file: item.file,
+        date: item.date,
+        sets: normalizeExerciseSets(item.sets),
+        note: item.note || '',
+      }))
+    },
+    async addExerciseRecord(input) {
+      await ensure()
+      const list = read<ExerciseRecord[]>(EXERCISE_RECORDS_KEY, [])
+      const id = list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
+      const record: ExerciseRecord = {
+        id,
+        file: input.file,
+        date: input.date,
+        sets: normalizeExerciseSets(input.sets),
+        note: input.note || '',
+      }
+      write(EXERCISE_RECORDS_KEY, [...list, record])
+      return record
+    },
+    async deleteExerciseRecord(id) {
+      await ensure()
+      write(
+        EXERCISE_RECORDS_KEY,
+        read<ExerciseRecord[]>(EXERCISE_RECORDS_KEY, []).filter((item) => Number(item.id) !== Number(id))
+      )
+    },
+    async listExercisePins() {
+      await ensure()
+      return read<string[]>(EXERCISE_PINS_KEY, []).map(String)
+    },
+    async toggleExercisePin(file) {
+      await ensure()
+      const list = read<string[]>(EXERCISE_PINS_KEY, [])
+      if (list.includes(file)) {
+        write(
+          EXERCISE_PINS_KEY,
+          list.filter((item) => item !== file)
+        )
+        return false
+      }
+      write(EXERCISE_PINS_KEY, [...list, file])
+      return true
+    },
+    async listCustomExercises() {
+      await ensure()
+      return read<CustomExercise[]>(EXERCISE_CUSTOM_KEY, []).map((item) => ({
+        id: Number(item.id),
+        name: item.name,
+        part: item.part || '',
+        sub: item.sub || '',
+        equip: item.equip || 'bodyweight',
+        createdAt: item.createdAt || '',
+      }))
+    },
+    async addCustomExercise(input) {
+      await ensure()
+      const list = read<CustomExercise[]>(EXERCISE_CUSTOM_KEY, [])
+      const id = list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
+      const item: CustomExercise = {
+        id,
+        name: input.name,
+        part: input.part || '',
+        sub: input.sub || '',
+        equip: input.equip || 'bodyweight',
+        createdAt: new Date().toISOString(),
+      }
+      write(EXERCISE_CUSTOM_KEY, [...list, item])
+      return item
+    },
+    async deleteCustomExercise(id) {
+      await ensure()
+      write(
+        EXERCISE_CUSTOM_KEY,
+        read<CustomExercise[]>(EXERCISE_CUSTOM_KEY, []).filter((item) => Number(item.id) !== Number(id))
       )
     },
     async replaceAll(data) {
       await ensure()
-      write(OPTIONS_KEY, data.options.map((item) => ({ ...item })))
-      write(RECORDS_KEY, data.records.map((item) => ({ ...item })))
+      write(
+        OPTIONS_KEY,
+        data.options.map((item) => ({ ...item }))
+      )
+      write(
+        RECORDS_KEY,
+        data.records.map((item) => ({ ...item }))
+      )
       const marks: Record<string, DayMark> = {}
       data.days.forEach((item) => {
         marks[item.date] = { date: item.date, checked: !!item.checked, note: item.note || '' }
@@ -913,12 +1204,12 @@ const createStorageDriver = (): Driver => {
         (data.meters || []).map((item) => ({
           ...item,
           items: (item.items || []).map((row) => ({ ...row })),
-        })),
+        }))
       )
       write(METER_TEMPLATE_KEY, normalizeMeterTemplate(data.meterTemplate))
       write(
         NOTES_KEY,
-        (data.notes || []).map((item) => normalizeNote(item)),
+        (data.notes || []).map((item) => normalizeNote(item))
       )
       write(SEED_KEY, 1)
       write(MIGRATE_KEY, 1)
@@ -928,10 +1219,7 @@ const createStorageDriver = (): Driver => {
 
 /* ---------------- 统一数据接口 ---------------- */
 const withTimeout = <T>(promise: Promise<T>, ms: number) =>
-  Promise.race([
-    promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('DRIVER_TIMEOUT')), ms)),
-  ])
+  Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('DRIVER_TIMEOUT')), ms))])
 
 let driverPromise: Promise<Driver> | null = null
 
@@ -995,14 +1283,11 @@ export const addOption = async (name: string, color: string, icon: string) =>
 
 export const removeOption = async (id: number) => (await getDriver()).deleteOption(id)
 
-export const toggleRecord = async (date: string, optionId: number) =>
-  (await getDriver()).toggleRecord(date, optionId)
+export const toggleRecord = async (date: string, optionId: number) => (await getDriver()).toggleRecord(date, optionId)
 
-export const setDayChecked = async (date: string, checked: boolean) =>
-  (await getDriver()).setDayChecked(date, checked)
+export const setDayChecked = async (date: string, checked: boolean) => (await getDriver()).setDayChecked(date, checked)
 
-export const setDayNote = async (date: string, note: string) =>
-  (await getDriver()).setDayNote(date, note)
+export const setDayNote = async (date: string, note: string) => (await getDriver()).setDayNote(date, note)
 
 export const getMeterRecords = async () => (await getDriver()).listMeterRecords()
 
@@ -1013,17 +1298,31 @@ export const deleteMeterRecord = async (id: number) => (await getDriver()).delet
 
 export const getMeterTemplate = async () => (await getDriver()).getMeterTemplate()
 
-export const saveMeterTemplate = async (items: MeterTemplateItem[]) =>
-  (await getDriver()).saveMeterTemplate(items)
+export const saveMeterTemplate = async (items: MeterTemplateItem[]) => (await getDriver()).saveMeterTemplate(items)
 
 export const getNotes = async () => (await getDriver()).listNotes()
 
 export const addNote = async (input: NoteInput) => (await getDriver()).addNote(input)
 
-export const updateNote = async (id: number, input: NoteInput) =>
-  (await getDriver()).updateNote(id, input)
+export const updateNote = async (id: number, input: NoteInput) => (await getDriver()).updateNote(id, input)
 
 export const deleteNote = async (id: number) => (await getDriver()).deleteNote(id)
+
+export const getExerciseRecords = async () => (await getDriver()).listExerciseRecords()
+
+export const addExerciseRecord = async (input: ExerciseRecordInput) => (await getDriver()).addExerciseRecord(input)
+
+export const deleteExerciseRecord = async (id: number) => (await getDriver()).deleteExerciseRecord(id)
+
+export const getExercisePins = async () => (await getDriver()).listExercisePins()
+
+export const toggleExercisePin = async (file: string) => (await getDriver()).toggleExercisePin(file)
+
+export const getCustomExercises = async () => (await getDriver()).listCustomExercises()
+
+export const addCustomExercise = async (input: CustomExerciseInput) => (await getDriver()).addCustomExercise(input)
+
+export const deleteCustomExercise = async (id: number) => (await getDriver()).deleteCustomExercise(id)
 
 /** 某月的打卡状态与备注：date -> DayMark */
 export const getMonthDayMarks = async (month: string) => {
@@ -1038,9 +1337,7 @@ export const getMonthDayMarks = async (month: string) => {
 /** 所有带备注的日期，按日期倒序 */
 export const getDayNotes = async () => {
   const marks = await (await getDriver()).listDayMarks()
-  return marks
-    .filter((mark) => !!mark.note.trim())
-    .sort((a, b) => b.date.localeCompare(a.date))
+  return marks.filter((mark) => !!mark.note.trim()).sort((a, b) => b.date.localeCompare(a.date))
 }
 
 /** 某月记录：date -> optionId[] */
@@ -1063,9 +1360,7 @@ export const getMonthCounts = async (month: string) => {
   records.forEach((record) => {
     if (record.date.startsWith(month)) counter[record.optionId] = (counter[record.optionId] || 0) + 1
   })
-  return options
-    .map((option) => ({ option, count: counter[option.id] || 0 }))
-    .sort((a, b) => b.count - a.count)
+  return options.map((option) => ({ option, count: counter[option.id] || 0 })).sort((a, b) => b.count - a.count)
 }
 
 /** 各选项距上次记录天数与最长戒断天数 */
@@ -1075,7 +1370,7 @@ export const getStreaks = async (): Promise<OptionStreak[]> => {
   const today = getToday()
   return options.map((option) => {
     const dates = Array.from(
-      new Set(records.filter((record) => record.optionId === option.id).map((record) => record.date)),
+      new Set(records.filter((record) => record.optionId === option.id).map((record) => record.date))
     ).sort()
     if (!dates.length) {
       return { option, lastDate: null, currentDays: null, longestDays: 0 }
@@ -1209,8 +1504,7 @@ const parseMeterRecords = (raw: any): MeterRecord[] =>
   (Array.isArray(raw) ? raw : [])
     .filter((record: any) => record && typeof record.date === 'string' && Array.isArray(record.items))
     .map((record: any, index: number) => ({
-      id:
-        Number.isFinite(Number(record.id)) && Number(record.id) > 0 ? Number(record.id) : index + 1,
+      id: Number.isFinite(Number(record.id)) && Number(record.id) > 0 ? Number(record.id) : index + 1,
       date: String(record.date),
       items: record.items
         .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
@@ -1237,13 +1531,13 @@ const parseNotes = (raw: any): NoteItem[] =>
           typeof note.content === 'string' ||
           Array.isArray(note.columns) ||
           Array.isArray(note.rows) ||
-          Array.isArray(note.fields)),
+          Array.isArray(note.fields))
     )
     .map((note: any, index: number) =>
       normalizeNote({
         ...note,
         id: Number.isFinite(Number(note.id)) && Number(note.id) > 0 ? Number(note.id) : index + 1,
-      }),
+      })
     )
 
 /** 从备份文本恢复数据，会覆盖当前全部数据；仅含抄表数据的备份则做合并导入 */
@@ -1308,7 +1602,7 @@ export const importBackup = async (text: string) => {
             columns: note.columns,
             rows: note.rows,
           },
-          note.updatedAt || undefined,
+          note.updatedAt || undefined
         )
       }
     }

@@ -11,6 +11,7 @@ export * from './md5'
 export * from './sessionStore'
 export * from './addToHome'
 export * from './system'
+export * from './xunjiAsset'
 
 /**
  * 获取uui
