@@ -22,6 +22,9 @@
       <view class="add" @click="openForm">
         <text class="iconfont icon-xinzeng" />
       </view>
+      <view class="bind" @click="goBind">
+        <text class="bind__text">配图</text>
+      </view>
     </view>
 
     <view v-if="!hasAccess" class="notice">
@@ -386,6 +389,10 @@ const goDetail = (item: DisplayItem) => {
 const goBackup = () => {
   uni.navigateTo({ url: '/pages/backup/index' })
 }
+
+const goBind = () => {
+  uni.navigateTo({ url: '/pages/exercise/bind/index' })
+}
 </script>
 
 <style lang="scss" scoped>
@@ -473,6 +480,24 @@ const goBackup = () => {
 
   .iconfont {
     color: #ffffff;
+  }
+}
+
+.bind {
+  flex-shrink: 0;
+  height: 68rpx;
+  padding: 0 22rpx;
+  margin-left: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: $color-surface;
+  border: 1rpx solid $color-border;
+
+  &__text {
+    font-size: 24rpx;
+    color: $text-secondary;
   }
 }
 

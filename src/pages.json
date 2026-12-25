@@ -142,6 +142,13 @@
       }
     },
     {
+      "path": "pages/exercise/bind/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "动作配图"
+      }
+    },
+    {
       "path": "pages/history/index",
       "style": {
         "navigationStyle": "custom",
