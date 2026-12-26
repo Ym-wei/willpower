@@ -3,12 +3,24 @@
     <common-nav-bar title="动作配图" />
 
     <view class="bar">
-      <text class="bar__stat">已配 {{ boundCount }} / {{ total }}</text>
+      <text class="bar__stat">官方 {{ mediaCount }}/{{ total }} · 人工 {{ boundCount }}</text>
       <view class="bar__acts">
         <text class="bar__btn" @click="onPull">{{ pulling ? '拉取中…' : '拉取' }}</text>
         <text class="bar__btn" @click="onPush">{{ pushing ? '备份中…' : '备份' }}</text>
       </view>
     </view>
+
+    <scroll-view class="chips" scroll-x :show-scrollbar="false">
+      <view
+        v-for="chip in EQUIP_CHIPS"
+        :key="chip"
+        class="chip"
+        :class="{ 'chip--on': equip === chip }"
+        @click="switchEquip(chip)"
+      >
+        {{ chip || '全部' }}
+      </view>
+    </scroll-view>
 
     <view class="body">
       <scroll-view class="rail" scroll-y :show-scrollbar="false">
@@ -20,24 +32,26 @@
           @click="switchPart(part)"
         >
           <text class="rail__label">{{ part.label }}</text>
-          <text class="rail__sub">{{ boundOfPart(part) }}/{{ part.items.length }}</text>
+          <text class="rail__sub">{{ mediaCountOfPart(part) }}/{{ part.items.length }}</text>
         </view>
       </scroll-view>
 
-      <scroll-view class="list" scroll-y :show-scrollbar="false">
-        <view v-for="item in curPart.items" :key="item.key" class="row" @click="openSheet(item)">
-          <view class="row__thumb">
-            <image v-if="rowSrc(item)" class="row__img" :src="rowSrc(item)" mode="aspectFit" lazy-load />
-            <text v-else class="row__empty">无图</text>
+      <scroll-view class="main" scroll-y :show-scrollbar="false">
+        <template v-for="group in groups" :key="group.equip">
+          <view class="group__title">{{ group.equip }}</view>
+          <view class="grid">
+            <view v-for="item in group.items" :key="item.key" class="card" @click="openSheet(item)">
+              <view class="card__thumb">
+                <image v-if="rowSrc(item)" class="card__img" :src="rowSrc(item)" mode="aspectFit" lazy-load />
+                <text v-else class="card__ph">{{ rowVideo(item) ? '视频' : '无图' }}</text>
+                <text v-if="!rowSrc(item) && rowVideo(item)" class="card__badge">视频</text>
+              </view>
+              <text class="card__name">{{ item.name }}</text>
+            </view>
           </view>
-          <view class="row__info">
-            <text class="row__name">{{ item.name }}</text>
-            <text class="row__sub">
-              {{ item.equip ? `${item.equip} · ` : '' }}{{ bindings[item.key] ? '已配图' : '点击选择动图' }}
-            </text>
-          </view>
-        </view>
-        <view class="list__pad" />
+        </template>
+        <common-empty v-if="!groups.length" title="没有匹配的动作" />
+        <view class="tail" />
       </scroll-view>
     </view>
 
@@ -45,8 +59,26 @@
       <view class="sheet__mask" @click="sheet = null" />
       <view class="sheet__panel">
         <view class="sheet__head">
-          <text class="sheet__title">{{ sheet.name }}</text>
+          <view class="sheet__title-wrap">
+            <text class="sheet__title">{{ sheet.name }}</text>
+            <text class="sheet__sub">{{ curPart.label }} · {{ sheet.equip || '其他' }}</text>
+          </view>
           <text class="sheet__close" @click="sheet = null">关闭</text>
+        </view>
+        <view class="sheet__preview">
+          <video
+            v-if="sheetVideo"
+            class="sheet__preview-media"
+            :src="sheetVideo"
+            autoplay
+            muted
+            loop
+            controls
+            object-fit="contain"
+          />
+          <image v-else-if="sheetImage" class="sheet__preview-media" :src="sheetImage" mode="aspectFit" />
+          <text v-else class="sheet__preview-empty">暂无官方素材，可从下方候选选择</text>
+          <text class="sheet__preview-tag">{{ sheetVideo ? '官方视频' : sheetImage ? '官方素材' : '待确认' }}</text>
         </view>
         <scroll-view class="sheet__grid" scroll-y :show-scrollbar="false">
           <view
@@ -68,18 +100,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
 import { assetSrc, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { countBound, getMap, pullMap, pushMap, setBinding } from '@/shared/utils/fitMap'
+
+const EQUIP_CHIPS = ['', '杠铃', '哑铃', '壶铃', '绳索', '悍马', '史密斯', '器械', 'T杆', '自重', '其他']
 
 const parts = EXERCISE_CATALOG
 const curPart = ref<CatalogPart>(parts[0])
-/** 缓存扫描完成后自增，触发图片地址重算 */
+const equip = ref('')
 const tick = ref(0)
-/** key -> 动图文件名的响应式副本 */
 const bindings = ref<Record<string, string>>({ ...getMap() })
 const sheet = ref<CatalogItem | null>(null)
 const pulling = ref(false)
@@ -87,19 +121,55 @@ const pushing = ref(false)
 
 const total = computed(() => parts.reduce((sum, part) => sum + part.items.length, 0))
 const boundCount = computed(() => Object.keys(bindings.value).length)
+const mediaCount = computed(() =>
+  parts.reduce((sum, part) => sum + part.items.filter((item) => getExerciseMedia(item.key).hasVisual).length, 0)
+)
+const mediaCountOfPart = (part: CatalogPart) => part.items.filter((item) => getExerciseMedia(item.key).hasVisual).length
 
-const boundOfPart = (part: CatalogPart) => part.items.filter((item) => bindings.value[item.key]).length
+/** 当前部位按器械分组，顺序与训记一致 */
+const groups = computed(() => {
+  let list = curPart.value.items
+  if (equip.value) list = list.filter((item) => item.equip === equip.value)
+  const out: Array<{ equip: string; items: CatalogItem[] }> = []
+  list.forEach((item) => {
+    const key = item.equip || '其他'
+    const last = out[out.length - 1]
+    if (last && last.equip === key) last.items.push(item)
+    else out.push({ equip: key, items: [item] })
+  })
+  return out
+})
 
 const fileSrc = (file: string) => {
   void tick.value
   return assetSrc(file)
 }
 
-/** 行缩略图：未配图返回空串，界面显示占位 */
-const rowSrc = (item: CatalogItem) => (bindings.value[item.key] ? fileSrc(bindings.value[item.key]) : '')
+const rowVideo = (item: CatalogItem) => getExerciseMedia(item.key).video
+
+const rowSrc = (item: CatalogItem) => {
+  void tick.value
+  const media = getExerciseMedia(item.key)
+  if (media.image) return media.image
+  if (media.kind === 'none' && bindings.value[item.key]) return fileSrc(bindings.value[item.key])
+  return ''
+}
+
+const sheetMedia = computed(() => (sheet.value ? getExerciseMedia(sheet.value.key) : null))
+const sheetVideo = computed(() => sheetMedia.value?.video || '')
+const sheetImage = computed(() => {
+  if (!sheet.value) return ''
+  if (sheetMedia.value?.image) return sheetMedia.value.image
+  const userAsset = bindings.value[sheet.value.key]
+  return sheetMedia.value?.kind === 'none' && userAsset ? fileSrc(userAsset) : ''
+})
 
 const switchPart = (part: CatalogPart) => {
   curPart.value = part
+}
+
+const switchEquip = (value: string) => {
+  equip.value = equip.value === value ? '' : value
 }
 
 const openSheet = (item: CatalogItem) => {
@@ -112,10 +182,6 @@ const pick = (asset: string) => {
   bindings.value = { ...setBinding(current.key, asset) }
   sheet.value = null
   uni.showToast({ title: asset ? '已保存' : '已清空', icon: 'none' })
-}
-
-const refresh = () => {
-  bindings.value = { ...getMap() }
 }
 
 const onPull = async () => {
@@ -145,11 +211,29 @@ const onPush = async () => {
   }
 }
 
+const cachedFiles = (list: CatalogItem[]) =>
+  list.flatMap((item) => {
+    const media = getExerciseMedia(item.key)
+    if (media.asset) return [media.asset]
+    if (media.kind === 'none' && bindings.value[item.key]) return [bindings.value[item.key]]
+    return []
+  })
+
+watch(groups, () => {
+  prefetchAssets(
+    groups.value.flatMap((group) => cachedFiles(group.items)),
+    4
+  )
+})
+
 onShow(async () => {
-  refresh()
+  bindings.value = { ...getMap() }
   await scanCachedAssets()
   tick.value++
-  prefetchAssets(Object.values(bindings.value), 4)
+  prefetchAssets(
+    groups.value.flatMap((group) => cachedFiles(group.items)),
+    4
+  )
 })
 </script>
 
@@ -168,7 +252,7 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12rpx 24rpx 16rpx;
+  padding: 12rpx 24rpx 8rpx;
 
   &__stat {
     font-size: 24rpx;
@@ -190,6 +274,29 @@ onShow(async () => {
   }
 }
 
+.chips {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4rpx 16rpx 10rpx;
+}
+
+.chip {
+  display: inline-block;
+  margin: 0 8rpx;
+  padding: 8rpx 24rpx;
+  border-radius: 999rpx;
+  background: $color-surface;
+  border: 1rpx solid $color-border;
+  font-size: 23rpx;
+  color: $text-secondary;
+
+  &--on {
+    background: $theme-color;
+    border-color: $theme-color;
+    color: #ffffff;
+  }
+}
+
 .body {
   flex: 1;
   min-height: 0;
@@ -197,7 +304,7 @@ onShow(async () => {
 }
 
 .rail {
-  width: 150rpx;
+  width: 132rpx;
   height: 100%;
   flex-shrink: 0;
   background: $color-surface-soft;
@@ -209,7 +316,7 @@ onShow(async () => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 96rpx;
+    height: 92rpx;
 
     &--on {
       background: $color-bg;
@@ -240,75 +347,92 @@ onShow(async () => {
 
   &__sub {
     margin-top: 4rpx;
-    font-size: 19rpx;
+    font-size: 18rpx;
     color: $text-weak;
   }
 }
 
-.list {
+.main {
   flex: 1;
   height: 100%;
   min-width: 0;
-  padding: 0 16rpx;
-
-  &__pad {
-    height: 40rpx;
-  }
 }
 
-.row {
+.group__title {
+  padding: 16rpx 20rpx 8rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $text-title;
+}
+
+.grid {
   display: flex;
-  align-items: center;
-  padding: 12rpx;
-  margin-top: 12rpx;
+  flex-wrap: wrap;
+  padding: 0 16rpx;
+}
+
+.card {
+  width: calc(50% - 8rpx);
+  margin-bottom: 16rpx;
+  padding: 10rpx 10rpx 14rpx;
   border-radius: $smallRadius;
   background: $color-surface;
+  box-sizing: border-box;
+
+  &:nth-child(odd) {
+    margin-right: 16rpx;
+  }
 
   &:active {
-    opacity: 0.85;
+    opacity: 0.9;
   }
 
   &__thumb {
-    width: 116rpx;
-    height: 116rpx;
-    flex-shrink: 0;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 12rpx;
+    width: 100%;
+    height: 190rpx;
+    border-radius: 10rpx;
     background: #ffffff;
     overflow: hidden;
   }
 
   &__img {
-    width: 108rpx;
-    height: 108rpx;
+    width: 100%;
+    height: 100%;
   }
 
-  &__empty {
+  &__badge {
+    position: absolute;
+    right: 8rpx;
+    bottom: 6rpx;
+    padding: 2rpx 10rpx;
+    border-radius: 999rpx;
+    background: rgba(0, 0, 0, 0.58);
+    color: #ffffff;
+    font-size: 17rpx;
+    line-height: 1.5;
+  }
+
+  &__ph {
     font-size: 22rpx;
     color: $text-weak;
   }
 
-  &__info {
-    flex: 1;
-    min-width: 0;
-    margin-left: 18rpx;
-  }
-
   &__name {
     display: block;
-    font-size: 27rpx;
-    font-weight: 500;
+    margin-top: 8rpx;
+    font-size: 24rpx;
+    line-height: 1.35;
     color: $text-title;
+    text-align: center;
   }
+}
 
-  &__sub {
-    display: block;
-    margin-top: 6rpx;
-    font-size: 22rpx;
-    color: $text-muted;
-  }
+.tail {
+  height: 40rpx;
 }
 
 .sheet {
@@ -333,24 +457,71 @@ onShow(async () => {
     left: 0;
     right: 0;
     bottom: 0;
-    max-height: 72vh;
+    max-height: 84vh;
     display: flex;
     flex-direction: column;
     border-radius: 24rpx 24rpx 0 0;
     background: $color-bg;
   }
 
+  &__preview {
+    position: relative;
+    flex-shrink: 0;
+    height: 320rpx;
+    margin: 4rpx 28rpx 12rpx;
+    border-radius: 16rpx;
+    background: #ffffff;
+    overflow: hidden;
+  }
+
+  &__preview-media {
+    width: 100%;
+    height: 100%;
+  }
+
+  &__preview-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: 24rpx;
+    color: $text-weak;
+  }
+
+  &__preview-tag {
+    position: absolute;
+    left: 12rpx;
+    top: 12rpx;
+    padding: 4rpx 16rpx;
+    border-radius: 999rpx;
+    background: rgba(0, 0, 0, 0.58);
+    color: #ffffff;
+    font-size: 20rpx;
+  }
+
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 24rpx 28rpx 12rpx;
+    padding: 22rpx 28rpx 10rpx;
+  }
+
+  &__title-wrap {
+    display: flex;
+    flex-direction: column;
   }
 
   &__title {
     font-size: 30rpx;
     font-weight: 600;
     color: $text-title;
+  }
+
+  &__sub {
+    margin-top: 4rpx;
+    font-size: 22rpx;
+    color: $text-muted;
   }
 
   &__close {

@@ -8,7 +8,7 @@
         <input
           v-model="keyword"
           class="search__input"
-          placeholder="搜索动作名称"
+          placeholder="输入动作名字搜索"
           placeholder-class="search__ph"
           confirm-type="search"
         />
@@ -16,122 +16,85 @@
           <text class="iconfont icon-guanbi" />
         </view>
       </view>
-      <view class="toggle" @click="toggleSide">
-        <text class="iconfont" :class="collapsed ? 'icon-Right' : 'icon-Left'" />
-      </view>
-      <view class="add" @click="openForm">
-        <text class="iconfont icon-xinzeng" />
-      </view>
       <view class="bind" @click="goBind">
         <text class="bind__text">配图</text>
       </view>
     </view>
 
     <view v-if="!hasAccess" class="notice">
-      <text class="notice__text">未绑定 Gitee 仓库，动作图片无法加载</text>
+      <text class="notice__text">未绑定 Gitee，精确 webp 缓存不可用；官方视频和在线动图仍可加载</text>
       <text class="notice__btn" @click="goBackup">去绑定</text>
     </view>
 
+    <scroll-view class="chips" scroll-x :show-scrollbar="false">
+      <view
+        v-for="chip in EQUIP_CHIPS"
+        :key="chip"
+        class="chip"
+        :class="{ 'chip--on': equip === chip }"
+        @click="switchEquip(chip)"
+      >
+        {{ chip || '全部' }}
+      </view>
+    </scroll-view>
+
     <view class="body">
-      <scroll-view v-if="!collapsed" class="side" scroll-y :show-scrollbar="false">
-        <view class="side__item" :class="{ 'side__item--on': part === 'all' }" @click="switchPart('all')">
-          <text class="side__text">全部</text>
-        </view>
-        <template v-for="tab in parts" :key="tab.key">
-          <view class="side__item" :class="{ 'side__item--on': part === tab.key }" @click="switchPart(tab.key)">
-            <text class="side__text">{{ tab.label }}</text>
-            <text v-if="tab.subs" class="side__caret" :class="{ 'side__caret--open': part === tab.key }">›</text>
-          </view>
-          <template v-if="tab.subs && part === tab.key">
-            <view
-              v-for="item in tab.subs"
-              :key="item.key"
-              class="side__sub"
-              :class="{ 'side__sub--on': sub === item.key }"
-              @click="switchSub(tab.key, item.key)"
-            >
-              {{ item.label }}
-            </view>
-          </template>
-        </template>
-      </scroll-view>
-
-      <scroll-view class="main" scroll-y :show-scrollbar="false" :lower-threshold="80" @scrolltolower="loadMore">
-        <template v-if="groups.length">
-          <view v-for="group in groups" :key="group.key" class="group">
-            <view class="group__head">
-              <text class="group__title">{{ group.label }}</text>
-              <text class="group__count">{{ group.items.length }}</text>
-            </view>
-            <view class="grid">
-              <view
-                v-for="item in group.items"
-                :key="item.key"
-                class="card"
-                @click="goDetail(item)"
-                @longpress="removeCustom(item)"
-              >
-                <view class="card__thumb">
-                  <view v-if="item.isCustom" class="card__ghost">
-                    <text>{{ item.name.slice(0, 1) }}</text>
-                  </view>
-                  <image v-else class="card__img" :src="srcOf(item.file)" mode="aspectFit" lazy-load />
-                  <text v-if="countOf(item)" class="card__count">{{ countOf(item) }}次</text>
-                </view>
-                <view class="card__body">
-                  <text class="card__name">{{ item.name }}</text>
-                  <text class="card__equip">{{ item.isCustom ? '自定义' : item.equipment || '自重' }}</text>
-                </view>
-              </view>
-            </view>
-          </view>
-        </template>
-        <common-empty v-else title="没有匹配的动作" />
-
-        <view v-if="visible.length" class="tip">
-          {{ filtered.length > visible.length ? '上滑加载更多' : `共 ${filtered.length} 个动作` }}
-        </view>
-      </scroll-view>
-
-      <scroll-view class="equip" scroll-y :show-scrollbar="false">
+      <scroll-view class="rail" scroll-y :show-scrollbar="false">
         <view
-          v-for="item in equipTabs"
-          :key="item.key"
-          class="equip__item"
-          :class="{ 'equip__item--on': equipFilter === item.key }"
-          @click="switchEquip(item.key)"
+          v-for="part in parts"
+          :key="part.key"
+          class="rail__item"
+          :class="{ 'rail__item--on': part.key === partKey }"
+          @click="switchPart(part.key)"
         >
-          <text class="equip__text">{{ item.label }}</text>
+          <text class="rail__label">{{ part.label }}</text>
         </view>
+      </scroll-view>
+
+      <scroll-view class="main" scroll-y :show-scrollbar="false">
+        <template v-for="group in groups" :key="group.equip">
+          <view class="group__title">{{ group.equip }}</view>
+          <view class="grid">
+            <view v-for="item in group.items" :key="item.key" class="card" @click="openItem(item)">
+              <view class="card__thumb">
+                <image v-if="srcOf(item)" class="card__img" :src="srcOf(item)" mode="aspectFit" lazy-load />
+                <text v-else class="card__ph">{{ item.name.slice(0, 1) }}</text>
+                <text v-if="!srcOf(item) && videoOf(item)" class="card__badge">视频</text>
+              </view>
+              <text class="card__name">{{ item.name }}</text>
+            </view>
+          </view>
+        </template>
+        <common-empty v-if="!groups.length" title="没有匹配的动作" />
+        <view class="tail" />
       </scroll-view>
     </view>
 
-    <view v-if="formVisible" class="mask" @click="closeForm">
-      <view class="sheet" @click.stop>
-        <view class="sheet__head">
-          <text class="sheet__title">自定义动作</text>
-          <text class="sheet__close iconfont icon-guanbi" @click="closeForm" />
+    <view v-if="active" class="modal">
+      <view class="modal__mask" @click="active = null" />
+      <view class="modal__panel">
+        <view class="modal__thumb">
+          <video
+            v-if="videoOf(active)"
+            class="modal__video"
+            :src="videoOf(active)"
+            autoplay
+            muted
+            loop
+            controls
+            object-fit="contain"
+          />
+          <image v-else-if="srcOf(active)" class="modal__img" :src="srcOf(active)" mode="aspectFit" />
+          <text v-else class="card__ph">{{ active.name.slice(0, 1) }}</text>
         </view>
-        <input v-model="form.name" class="sheet__input" placeholder="动作名称" placeholder-class="sheet__ph" />
-        <picker :range="partLabels" :value="form.partIndex" @change="onPartChange">
-          <view class="sheet__row">
-            <text class="sheet__label">部位</text>
-            <text class="sheet__value">{{ partLabels[form.partIndex] }}</text>
-          </view>
-        </picker>
-        <picker v-if="subLabels.length > 1" :range="subLabels" :value="form.subIndex" @change="onSubChange">
-          <view class="sheet__row">
-            <text class="sheet__label">细分</text>
-            <text class="sheet__value">{{ subLabels[form.subIndex] }}</text>
-          </view>
-        </picker>
-        <picker :range="equipLabels" :value="form.equipIndex" @change="onEquipChange">
-          <view class="sheet__row">
-            <text class="sheet__label">器械</text>
-            <text class="sheet__value">{{ equipLabels[form.equipIndex] }}</text>
-          </view>
-        </picker>
-        <view class="sheet__btn" @click="saveCustom">保存</view>
+        <view class="modal__info">
+          <text class="modal__name">{{ active.name }}</text>
+          <text class="modal__sub">{{ partLabel }} · {{ active.equip || '其他' }}</text>
+          <text v-if="active.equipments.length" class="modal__sub">{{ active.equipments.join(' / ') }}</text>
+          <text class="modal__sub">{{
+            videoOf(active) ? '官方演示视频' : srcOf(active) ? '官方精确动图' : '暂无官方素材'
+          }}</text>
+        </view>
       </view>
     </view>
   </view>
@@ -140,258 +103,98 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import {
-  EXERCISE_EQUIPMENTS,
-  EXERCISE_PARTS,
-  EXERCISES,
-  themeVarsRef,
-  type ExerciseItem,
-  type ExercisePart,
-} from '@/shared'
-import {
-  addCustomExercise,
-  deleteCustomExercise,
-  getCustomExercises,
-  getExercisePins,
-  getExerciseRecords,
-  type CustomExercise,
-} from '@/shared/db'
+import { themeVarsRef } from '@/shared'
+import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+import { getMap } from '@/shared/utils/fitMap'
+import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { assetSrc, hasAssetAccess, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 
-interface DisplayItem extends ExerciseItem {
-  /** 唯一标识：内置动作用 file，自定义动作用 custom:<id> */
-  key: string
-  isCustom: boolean
-  customId?: number
-}
+/** 器械筛选，空串表示全部；顺序与训记一致 */
+const EQUIP_CHIPS = ['', '杠铃', '哑铃', '壶铃', '绳索', '悍马', '史密斯', '器械', 'T杆', '自重', '其他']
 
-const PAGE_SIZE = 30
-const COLLAPSE_KEY = 'wp_exercise_side_collapsed'
-
-const parts: ExercisePart[] = EXERCISE_PARTS
-const part = ref('all')
-/** 二级分类，空串表示不细分 */
-const sub = ref('')
-/** 器械筛选：空串表示全部，pin 表示置顶 */
-const equipFilter = ref('')
+const parts: CatalogPart[] = EXERCISE_CATALOG
+const partKey = ref(parts[0].key)
+const equip = ref('')
 const keyword = ref('')
-const limit = ref(PAGE_SIZE)
-/** 缓存扫描完成后自增，触发图片地址重算 */
-const cachedTick = ref(0)
-/** 磁盘缓存是否已扫描过，未扫描前不预取，避免重复下载已有文件 */
-const scanned = ref(false)
-/** 侧栏收起状态，收起后卡片区恢复全宽 */
-const collapsed = ref(!!uni.getStorageSync(COLLAPSE_KEY))
+const tick = ref(0)
+const bindings = ref<Record<string, string>>({ ...getMap() })
+const active = ref<CatalogItem | null>(null)
 const hasAccess = ref(hasAssetAccess())
 
-/** 动作标识 -> 训练次数 */
-const recordCount = ref<Record<string, number>>({})
-const pinned = ref<string[]>([])
-const customs = ref<CustomExercise[]>([])
+const partLabel = computed(() => parts.find((part) => part.key === partKey.value)?.label || '')
 
-const equipTabs = computed(() => [
-  { key: 'pin', label: '置顶' },
-  ...EXERCISE_EQUIPMENTS.map((item) => ({ key: item.key, label: item.label })),
-])
-
-const pinnedSet = computed(() => new Set(pinned.value))
-
-const allItems = computed<DisplayItem[]>(() => [
-  ...customs.value.map((item) => ({
-    file: `custom:${item.id}`,
-    key: `custom:${item.id}`,
-    name: item.name,
-    part: item.part,
-    equipment: '',
-    equip: item.equip || 'bodyweight',
-    sub: item.sub,
-    isCustom: true,
-    customId: item.id,
-  })),
-  ...EXERCISES.map((item) => ({ ...item, key: item.file, isCustom: false })),
-])
-
-const filtered = computed(() => {
-  const kw = keyword.value.trim()
-  return allItems.value.filter((item) => {
-    if (part.value !== 'all' && item.part !== part.value) return false
-    if (sub.value && item.sub !== sub.value) return false
-    if (equipFilter.value === 'pin') {
-      if (!pinnedSet.value.has(item.key)) return false
-    } else if (equipFilter.value && (item.equip || 'bodyweight') !== equipFilter.value) {
-      return false
-    }
-    if (kw && !item.name.includes(kw)) return false
-    return true
-  })
-})
-
-const visible = computed(() => filtered.value.slice(0, limit.value))
-
+/** 按器械分组，保持训记的原始顺序 */
 const groups = computed(() => {
-  const order = EXERCISE_EQUIPMENTS.map((item) => item.key)
-  const buckets = new Map<string, DisplayItem[]>()
-  visible.value.forEach((item) => {
-    const key = item.equip || 'bodyweight'
-    const list = buckets.get(key) || []
-    list.push(item)
-    buckets.set(key, list)
+  const part = parts.find((item) => item.key === partKey.value)
+  if (!part) return [] as Array<{ equip: string; items: CatalogItem[] }>
+  let list = part.items
+  if (equip.value) list = list.filter((item) => item.equip === equip.value)
+  const kw = keyword.value.trim()
+  if (kw) list = list.filter((item) => item.name.includes(kw))
+  const out: Array<{ equip: string; items: CatalogItem[] }> = []
+  list.forEach((item) => {
+    const key = item.equip || '其他'
+    const last = out[out.length - 1]
+    if (last && last.equip === key) last.items.push(item)
+    else out.push({ equip: key, items: [item] })
   })
-  return order
-    .filter((key) => buckets.has(key))
-    .map((key) => ({
-      key,
-      label: EXERCISE_EQUIPMENTS.find((item) => item.key === key)?.label || '其他',
-      items: (buckets.get(key) || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'zh')),
-    }))
+  return out
 })
 
-const srcOf = (file: string) => {
-  // 读取 tick 让缓存状态变化后能重新计算
-  void cachedTick.value
-  return assetSrc(file)
+const mediaOf = (item: CatalogItem | null) => (item ? getExerciseMedia(item.key) : null)
+
+const videoOf = (item: CatalogItem | null) => mediaOf(item)?.video || ''
+
+const srcOf = (item: CatalogItem | null) => {
+  void tick.value
+  if (!item) return ''
+  const media = getExerciseMedia(item.key)
+  if (media.image) return media.image
+  // 旧映射只在官方完全没有素材时兜底，避免模糊匹配顶替官方精确素材
+  if (media.kind === 'none' && bindings.value[item.key]) return assetSrc(bindings.value[item.key])
+  return ''
 }
 
-/** 把当前可见的动图下载到手机磁盘，下次启动直接读本地文件 */
-const prefetchVisible = async () => {
-  if (!scanned.value) return
-  const files = visible.value.filter((item) => !item.isCustom).map((item) => item.file)
-  if (!files.length) return
-  await prefetchAssets(files, 3)
-  cachedTick.value++
-}
-
-const countOf = (item: DisplayItem) => recordCount.value[item.key] || 0
+const assetFilesOf = (items: CatalogItem[]) =>
+  items.flatMap((item) => {
+    const media = getExerciseMedia(item.key)
+    if (media.asset) return [media.asset]
+    if (media.kind === 'none' && bindings.value[item.key]) return [bindings.value[item.key]]
+    return []
+  })
 
 const switchPart = (key: string) => {
-  part.value = key
-  sub.value = ''
-  limit.value = PAGE_SIZE
+  partKey.value = key
 }
 
-/** 点二级项：再点一次回到该部位全部 */
-const switchSub = (key: string, value: string) => {
-  part.value = key
-  sub.value = sub.value === value ? '' : value
-  limit.value = PAGE_SIZE
+const switchEquip = (value: string) => {
+  equip.value = equip.value === value ? '' : value
 }
 
-const switchEquip = (key: string) => {
-  equipFilter.value = equipFilter.value === key ? '' : key
-  limit.value = PAGE_SIZE
+const openItem = (item: CatalogItem) => {
+  active.value = item
 }
 
-const toggleSide = () => {
-  collapsed.value = !collapsed.value
-  uni.setStorageSync(COLLAPSE_KEY, collapsed.value ? 1 : '')
-}
-
-const loadMore = () => {
-  if (limit.value < filtered.value.length) limit.value += PAGE_SIZE
-}
-
-watch(keyword, () => {
-  limit.value = PAGE_SIZE
+watch(groups, () => {
+  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
+  prefetchAssets(files, 4)
 })
-
-// 筛选/翻页后继续把新出现的动图落盘
-watch(visible, () => {
-  void prefetchVisible()
-})
-
-/* ---------------- 自定义动作 ---------------- */
-const formVisible = ref(false)
-const form = ref({ name: '', partIndex: 0, subIndex: 0, equipIndex: 8 })
-
-const partLabels = computed(() => EXERCISE_PARTS.map((item) => item.label))
-const subLabels = computed(() => {
-  const subs = EXERCISE_PARTS[form.value.partIndex]?.subs || []
-  return ['不限', ...subs.map((item) => item.label)]
-})
-const equipLabels = computed(() => EXERCISE_EQUIPMENTS.map((item) => item.label))
-
-const openForm = () => {
-  const index = EXERCISE_PARTS.findIndex((item) => item.key === part.value)
-  form.value = { name: '', partIndex: index < 0 ? 0 : index, subIndex: 0, equipIndex: 8 }
-  formVisible.value = true
-}
-
-const closeForm = () => {
-  formVisible.value = false
-}
-
-const onPartChange = (event: any) => {
-  form.value.partIndex = Number(event.detail.value) || 0
-  form.value.subIndex = 0
-}
-
-const onSubChange = (event: any) => {
-  form.value.subIndex = Number(event.detail.value) || 0
-}
-
-const onEquipChange = (event: any) => {
-  form.value.equipIndex = Number(event.detail.value) || 0
-}
-
-const saveCustom = async () => {
-  const name = form.value.name.trim()
-  if (!name) {
-    uni.showToast({ title: '请填写动作名称', icon: 'none' })
-    return
-  }
-  const target = EXERCISE_PARTS[form.value.partIndex]
-  const subs = target.subs || []
-  const subKey = form.value.subIndex > 0 ? subs[form.value.subIndex - 1]?.key || '' : ''
-  await addCustomExercise({
-    name,
-    part: target.key,
-    sub: subKey,
-    equip: EXERCISE_EQUIPMENTS[form.value.equipIndex].key,
-  })
-  formVisible.value = false
-  customs.value = await getCustomExercises()
-  uni.showToast({ title: '已添加', icon: 'none' })
-}
-
-const removeCustom = (item: DisplayItem) => {
-  if (!item.isCustom || !item.customId) return
-  uni.showModal({
-    title: '删除动作',
-    content: `确定删除「${item.name}」？`,
-    success: async (res) => {
-      if (!res.confirm || !item.customId) return
-      await deleteCustomExercise(item.customId)
-      customs.value = await getCustomExercises()
-    },
-  })
-}
 
 onShow(async () => {
   hasAccess.value = hasAssetAccess()
-  const [records, pins, customList] = await Promise.all([getExerciseRecords(), getExercisePins(), getCustomExercises()])
-  const counter: Record<string, number> = {}
-  records.forEach((record) => {
-    counter[record.file] = (counter[record.file] || 0) + 1
-  })
-  recordCount.value = counter
-  pinned.value = pins
-  customs.value = customList
+  bindings.value = { ...getMap() }
   await scanCachedAssets()
-  scanned.value = true
-  cachedTick.value++
-  void prefetchVisible()
+  tick.value++
+  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
+  prefetchAssets(files, 4)
 })
 
-const goDetail = (item: DisplayItem) => {
-  uni.navigateTo({ url: `/pages/exercise/detail/index?file=${encodeURIComponent(item.file)}` })
+const goBind = () => {
+  uni.navigateTo({ url: '/pages/exercise/bind/index' })
 }
 
 const goBackup = () => {
   uni.navigateTo({ url: '/pages/backup/index' })
-}
-
-const goBind = () => {
-  uni.navigateTo({ url: '/pages/exercise/bind/index' })
 }
 </script>
 
@@ -409,7 +212,7 @@ const goBind = () => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 16rpx 24rpx 12rpx;
+  padding: 16rpx 24rpx 8rpx;
 }
 
 .search {
@@ -455,34 +258,6 @@ const goBind = () => {
   }
 }
 
-.toggle,
-.add {
-  flex-shrink: 0;
-  width: 68rpx;
-  height: 68rpx;
-  margin-left: 16rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: $color-surface;
-  border: 1rpx solid $color-border;
-
-  .iconfont {
-    font-size: 28rpx;
-    color: $text-secondary;
-  }
-}
-
-.add {
-  background: $theme-color;
-  border-color: $theme-color;
-
-  .iconfont {
-    color: #ffffff;
-  }
-}
-
 .bind {
   flex-shrink: 0;
   height: 68rpx;
@@ -506,7 +281,7 @@ const goBind = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 4rpx 24rpx 12rpx;
+  margin: 4rpx 24rpx 8rpx;
   padding: 18rpx 24rpx;
   border-radius: $smallRadius;
   background: rgba(255, 159, 67, 0.12);
@@ -529,14 +304,37 @@ const goBind = () => {
   }
 }
 
+.chips {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 4rpx 16rpx 12rpx;
+}
+
+.chip {
+  display: inline-block;
+  margin: 0 8rpx;
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: $color-surface;
+  border: 1rpx solid $color-border;
+  font-size: 24rpx;
+  color: $text-secondary;
+
+  &--on {
+    background: $theme-color;
+    border-color: $theme-color;
+    color: #ffffff;
+  }
+}
+
 .body {
   flex: 1;
   min-height: 0;
   display: flex;
 }
 
-.side {
-  width: 156rpx;
+.rail {
+  width: 132rpx;
   height: 100%;
   flex-shrink: 0;
   background: $color-surface-soft;
@@ -548,7 +346,6 @@ const goBind = () => {
     align-items: center;
     justify-content: center;
     height: 92rpx;
-    padding: 0 8rpx;
 
     &--on {
       background: $color-bg;
@@ -567,49 +364,14 @@ const goBind = () => {
     }
   }
 
-  &__text {
+  &__label {
     font-size: 24rpx;
     color: $text-secondary;
-    text-align: center;
-    line-height: 1.2;
   }
 
-  &__item--on &__text {
+  &__item--on &__label {
     font-weight: 600;
     color: $theme-color;
-  }
-
-  &__caret {
-    position: absolute;
-    right: 8rpx;
-    top: 50%;
-    margin-top: -18rpx;
-    font-size: 24rpx;
-    line-height: 36rpx;
-    color: $text-weak;
-    transition: transform 0.2s;
-
-    &--open {
-      transform: rotate(90deg);
-      color: $theme-color;
-    }
-  }
-
-  &__sub {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 72rpx;
-    padding-left: 12rpx;
-    font-size: 22rpx;
-    color: $text-muted;
-    background: $color-surface-soft;
-
-    &--on {
-      background: $color-bg;
-      font-weight: 600;
-      color: $theme-color;
-    }
   }
 }
 
@@ -619,39 +381,26 @@ const goBind = () => {
   min-width: 0;
 }
 
-.group {
-  &__head {
-    display: flex;
-    align-items: center;
-    padding: 18rpx 20rpx 10rpx;
-  }
-
-  &__title {
-    font-size: 24rpx;
-    font-weight: 600;
-    color: $text-secondary;
-  }
-
-  &__count {
-    margin-left: 10rpx;
-    font-size: 20rpx;
-    color: $text-weak;
-  }
+.group__title {
+  padding: 18rpx 20rpx 10rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $text-title;
 }
 
 .grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 0 20rpx;
+  padding: 0 16rpx;
 }
 
 .card {
   width: calc(50% - 8rpx);
   margin-bottom: 16rpx;
+  padding: 12rpx 12rpx 16rpx;
   border-radius: $smallRadius;
   background: $color-surface;
-  box-shadow: 0 8rpx 24rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.08);
-  overflow: hidden;
+  box-sizing: border-box;
 
   &:nth-child(odd) {
     margin-right: 16rpx;
@@ -667,176 +416,119 @@ const goBind = () => {
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 186rpx;
+    height: 200rpx;
+    border-radius: 10rpx;
     background: #ffffff;
+    overflow: hidden;
   }
 
   &__img {
-    width: 164rpx;
-    height: 164rpx;
+    width: 100%;
+    height: 100%;
   }
 
-  &__ghost {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 130rpx;
-    height: 130rpx;
-    border-radius: 20rpx;
-    background: $theme-soft;
-    border: 2rpx dashed $theme-line;
-    font-size: 52rpx;
-    color: $theme-color;
-  }
-
-  &__count {
+  &__badge {
     position: absolute;
-    top: 10rpx;
-    right: 12rpx;
+    right: 10rpx;
+    bottom: 8rpx;
     padding: 2rpx 12rpx;
     border-radius: 999rpx;
-    background: rgba(0, 0, 0, 0.06);
-    font-size: 20rpx;
-    color: $text-muted;
+    background: rgba(0, 0, 0, 0.58);
+    color: #ffffff;
+    font-size: 18rpx;
+    line-height: 1.5;
   }
 
-  &__body {
-    padding: 12rpx 16rpx 16rpx;
+  &__ph {
+    font-size: 44rpx;
+    color: $text-weak;
   }
 
   &__name {
     display: block;
+    margin-top: 10rpx;
     font-size: 25rpx;
-    font-weight: 500;
     line-height: 1.35;
     color: $text-title;
-  }
-
-  &__equip {
-    display: block;
-    margin-top: 6rpx;
-    font-size: 21rpx;
-    color: $text-muted;
+    text-align: center;
   }
 }
 
-.equip {
-  width: 96rpx;
-  height: 100%;
-  flex-shrink: 0;
-  background: $color-surface-soft;
-  border-left: 1rpx solid $color-border;
+.tail {
+  height: 40rpx;
+}
 
-  &__item {
+.modal {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 20;
+
+  &__mask {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  &__panel {
+    position: absolute;
+    left: 60rpx;
+    right: 60rpx;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 24rpx;
+    border-radius: 24rpx;
+    background: $color-surface;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  &__thumb {
+    width: 100%;
+    height: 420rpx;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 84rpx;
-    padding: 0 6rpx;
+    background: #ffffff;
+    border-radius: 16rpx;
+    overflow: hidden;
   }
 
-  &__text {
-    font-size: 22rpx;
-    color: $text-muted;
-    text-align: center;
-    line-height: 1.2;
+  &__img {
+    width: 100%;
+    height: 100%;
   }
 
-  &__item--on {
-    background: $theme-soft;
-
-    .equip__text {
-      font-weight: 600;
-      color: $theme-color;
-    }
+  &__video {
+    width: 100%;
+    height: 100%;
+    background: #000000;
   }
-}
 
-.tip {
-  padding: 20rpx 0 40rpx;
-  text-align: center;
-  font-size: 22rpx;
-  color: $text-weak;
-}
-
-.mask {
-  position: fixed;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
-  display: flex;
-  align-items: flex-end;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.sheet {
-  width: 100%;
-  padding: 28rpx 32rpx 48rpx;
-  border-radius: $smallRadius $smallRadius 0 0;
-  background: $color-surface;
-  box-sizing: border-box;
-
-  &__head {
+  &__info {
+    margin-top: 20rpx;
+    width: 100%;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12rpx;
   }
 
-  &__title {
-    font-size: 30rpx;
+  &__name {
+    font-size: 32rpx;
     font-weight: 600;
     color: $text-title;
   }
 
-  &__close {
-    font-size: 30rpx;
+  &__sub {
+    margin-top: 8rpx;
+    font-size: 23rpx;
     color: $text-muted;
-  }
-
-  &__input {
-    height: 84rpx;
-    margin-top: 16rpx;
-    padding: 0 20rpx;
-    border-radius: $smallRadius;
-    background: $color-surface-soft;
-    font-size: 27rpx;
-    color: $text-title;
-  }
-
-  &__ph {
-    color: $text-weak;
-  }
-
-  &__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 88rpx;
-    border-bottom: 1rpx solid $color-border;
-  }
-
-  &__label {
-    font-size: 26rpx;
-    color: $text-secondary;
-  }
-
-  &__value {
-    font-size: 26rpx;
-    color: $text-title;
-  }
-
-  &__btn {
-    height: 88rpx;
-    margin-top: 36rpx;
-    line-height: 88rpx;
-    text-align: center;
-    border-radius: 999rpx;
-    background: $theme-color;
-    font-size: 28rpx;
-    color: #ffffff;
   }
 }
 </style>

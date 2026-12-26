@@ -33,14 +33,8 @@
 
         <view v-for="movement in train.movements" :key="movement.key" class="move">
           <view class="move__head">
-            <view class="move__thumb" :class="{ 'move__thumb--none': !thumbOf(movement) }">
-              <image
-                v-if="thumbOf(movement)"
-                class="move__img"
-                :src="srcOf(thumbOf(movement))"
-                mode="aspectFit"
-                lazy-load
-              />
+            <view class="move__thumb" :class="{ 'move__thumb--none': !srcOf(movement) }">
+              <image v-if="srcOf(movement)" class="move__img" :src="srcOf(movement)" mode="aspectFit" lazy-load />
               <text v-else class="move__initial">{{ movement.name.slice(0, 1) }}</text>
             </view>
             <text class="move__name">{{ movement.name }}</text>
@@ -72,8 +66,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { EXERCISES, themeVarsRef } from '@/shared'
-import { assetSrc, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { themeVarsRef } from '@/shared'
+import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { loadHistory, type HistorySet, type HistoryTrain } from '@/shared/utils/historySource'
 
 const date = ref('')
@@ -82,16 +77,10 @@ const error = ref('')
 /** 缓存扫描完成后自增，触发缩略图地址重算 */
 const cachedTick = ref(0)
 
-/** 动作名 -> 动作库动图，用于详情页缩略图（数据里没绑定时兜底按名称匹配） */
-const fileMap = new Map(EXERCISES.map((item) => [item.name, item.file]))
-const fileOf = (name: string) => fileMap.get(name) || ''
-
-/** 优先用数据里绑定好的动图路径 */
-const thumbOf = (movement: { name: string; file?: string }) => movement.file || fileOf(movement.name)
-
-const srcOf = (file: string) => {
+/** 历史动作与官方目录共用 key，直接取精确官方素材 */
+const srcOf = (movement: { key?: string }) => {
   void cachedTick.value
-  return file ? assetSrc(file) : ''
+  return getExerciseMedia(movement.key).image
 }
 
 const dayText = computed(() => {
