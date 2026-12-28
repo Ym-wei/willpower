@@ -1,6 +1,6 @@
 <template>
   <view class="wrapper" :style="[themeVarsRef]">
-    <common-nav-bar title="动作库" />
+    <common-nav-bar :title="pickMode ? '选择动作' : '动作库'" />
 
     <view class="toolbar">
       <view class="search">
@@ -16,7 +16,7 @@
           <text class="iconfont icon-guanbi" />
         </view>
       </view>
-      <view class="bind" @click="goBind">
+      <view v-if="!pickMode" class="bind" @click="goBind">
         <text class="bind__text">配图</text>
       </view>
     </view>
@@ -27,39 +27,64 @@
     </view>
 
     <scroll-view class="chips" scroll-x :show-scrollbar="false">
+      <view class="chip" :class="{ 'chip--on': !equipKey }" @click="equipKey = ''">全部</view>
       <view
-        v-for="chip in EQUIP_CHIPS"
-        :key="chip"
+        v-for="chip in equipChips"
+        :key="chip.key"
         class="chip"
-        :class="{ 'chip--on': equip === chip }"
-        @click="switchEquip(chip)"
+        :class="{ 'chip--on': equipKey === chip.key }"
+        @click="switchEquip(chip.key)"
       >
-        {{ chip || '全部' }}
+        {{ chip.label }}
       </view>
     </scroll-view>
 
     <view class="body">
       <scroll-view class="rail" scroll-y :show-scrollbar="false">
-        <view
-          v-for="part in parts"
-          :key="part.key"
-          class="rail__item"
-          :class="{ 'rail__item--on': part.key === partKey }"
-          @click="switchPart(part.key)"
-        >
-          <text class="rail__label">{{ part.label }}</text>
-        </view>
+        <template v-for="part in parts" :key="part.key">
+          <view
+            class="rail__item"
+            :class="{ 'rail__item--on': part.key === partKey && !subKey }"
+            @click="switchPart(part.key)"
+          >
+            <text class="rail__label">{{ part.label }}</text>
+          </view>
+          <view v-if="part.key === partKey && part.subs.length" class="rail__subs">
+            <view
+              v-for="sub in part.subs"
+              :key="sub.key"
+              class="rail__sub-item"
+              :class="{ 'rail__sub-item--on': subKey === sub.key }"
+              @click.stop="switchSub(sub.key)"
+            >
+              <text class="rail__sub-label">{{ sub.label }}</text>
+            </view>
+          </view>
+        </template>
       </scroll-view>
 
       <scroll-view class="main" scroll-y :show-scrollbar="false">
-        <template v-for="group in groups" :key="group.equip">
+        <view v-if="subLabel" class="sub-header">
+          <text class="sub-header__text">{{ partLabel }} / {{ subLabel }}</text>
+          <text class="sub-header__reset" @click="subKey = ''">全部肌群</text>
+        </view>
+        <template v-for="group in groups" :key="group.equipKey">
           <view class="group__title">{{ group.equip }}</view>
           <view class="grid">
-            <view v-for="item in group.items" :key="item.key" class="card" @click="openItem(item)">
+            <view
+              v-for="item in group.items"
+              :key="item.key"
+              class="card"
+              :class="{ 'card--picked': isPicked(item) }"
+              @click="onCardClick(item)"
+            >
               <view class="card__thumb">
                 <image v-if="srcOf(item)" class="card__img" :src="srcOf(item)" mode="aspectFit" lazy-load />
                 <text v-else class="card__ph">{{ item.name.slice(0, 1) }}</text>
                 <text v-if="!srcOf(item) && videoOf(item)" class="card__badge">视频</text>
+                <view v-if="pickMode && isPicked(item)" class="card__picked">
+                  {{ multi ? pickIndex(item) : '✓' }}
+                </view>
               </view>
               <text class="card__name">{{ item.name }}</text>
             </view>
@@ -68,6 +93,13 @@
         <common-empty v-if="!groups.length" title="没有匹配的动作" />
         <view class="tail" />
       </scroll-view>
+    </view>
+
+    <view v-if="pickMode" class="pickbar">
+      <text class="pickbar__count">{{ multi ? `已选 ${picked.length} 个` : '点动作直接选中' }}</text>
+      <view class="pickbar__btn" :class="{ 'pickbar__btn--off': multi && !picked.length }" @click="confirmPick">
+        {{ multi ? '完成' : '取消' }}
+      </view>
     </view>
 
     <view v-if="active" class="modal">
@@ -102,43 +134,43 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+import { filterCatalogItems, getEquipmentChips, groupCatalogByEquipment } from '@/shared/utils/catalogView'
 import { getMap } from '@/shared/utils/fitMap'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { setPickerResult } from '@/shared/utils/exercisePicker'
 import { assetSrc, hasAssetAccess, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
-
-/** 器械筛选，空串表示全部；顺序与训记一致 */
-const EQUIP_CHIPS = ['', '杠铃', '哑铃', '壶铃', '绳索', '悍马', '史密斯', '器械', 'T杆', '自重', '其他']
 
 const parts: CatalogPart[] = EXERCISE_CATALOG
 const partKey = ref(parts[0].key)
-const equip = ref('')
+const subKey = ref('')
+const equipKey = ref('')
 const keyword = ref('')
 const tick = ref(0)
 const bindings = ref<Record<string, string>>({ ...getMap() })
 const active = ref<CatalogItem | null>(null)
 const hasAccess = ref(hasAssetAccess())
 
-const partLabel = computed(() => parts.find((part) => part.key === partKey.value)?.label || '')
+/** 从训练/模板编辑页进入的选择模式：点卡片勾选，完成回传 */
+const pickMode = ref(false)
+const multi = ref(true)
+const picked = ref<CatalogItem[]>([])
 
-/** 按器械分组，保持训记的原始顺序 */
+const currentPart = computed(() => parts.find((part) => part.key === partKey.value) || parts[0])
+const partLabel = computed(() => currentPart.value.label)
+const subLabel = computed(() => currentPart.value.subs.find((sub) => sub.key === subKey.value)?.label || '')
+const equipChips = computed(() => getEquipmentChips(currentPart.value))
+
+/** 二级分类、器械和搜索共同过滤；分组顺序由官方器械 order 决定 */
 const groups = computed(() => {
-  const part = parts.find((item) => item.key === partKey.value)
-  if (!part) return [] as Array<{ equip: string; items: CatalogItem[] }>
-  let list = part.items
-  if (equip.value) list = list.filter((item) => item.equip === equip.value)
-  const kw = keyword.value.trim()
-  if (kw) list = list.filter((item) => item.name.includes(kw))
-  const out: Array<{ equip: string; items: CatalogItem[] }> = []
-  list.forEach((item) => {
-    const key = item.equip || '其他'
-    const last = out[out.length - 1]
-    if (last && last.equip === key) last.items.push(item)
-    else out.push({ equip: key, items: [item] })
+  const list = filterCatalogItems(currentPart.value, {
+    subKey: subKey.value,
+    equipKey: equipKey.value,
+    keyword: keyword.value,
   })
-  return out
+  return groupCatalogByEquipment(list)
 })
 
 const mediaOf = (item: CatalogItem | null) => (item ? getExerciseMedia(item.key) : null)
@@ -164,16 +196,62 @@ const assetFilesOf = (items: CatalogItem[]) =>
   })
 
 const switchPart = (key: string) => {
+  if (partKey.value === key) {
+    subKey.value = ''
+    return
+  }
   partKey.value = key
+  subKey.value = ''
+  equipKey.value = ''
+}
+
+const switchSub = (key: string) => {
+  subKey.value = subKey.value === key ? '' : key
 }
 
 const switchEquip = (value: string) => {
-  equip.value = equip.value === value ? '' : value
+  equipKey.value = equipKey.value === value ? '' : value
 }
 
 const openItem = (item: CatalogItem) => {
   active.value = item
 }
+
+const isPicked = (item: CatalogItem) => pickMode.value && picked.value.some((pickedItem) => pickedItem.key === item.key)
+const pickIndex = (item: CatalogItem) => picked.value.findIndex((pickedItem) => pickedItem.key === item.key) + 1
+
+const onCardClick = (item: CatalogItem) => {
+  if (!pickMode.value) {
+    openItem(item)
+    return
+  }
+  if (!multi.value) {
+    setPickerResult([item])
+    uni.navigateBack()
+    return
+  }
+  const index = picked.value.findIndex((pickedItem) => pickedItem.key === item.key)
+  if (index >= 0) picked.value.splice(index, 1)
+  else picked.value.push(item)
+}
+
+const confirmPick = () => {
+  if (!multi.value) {
+    uni.navigateBack()
+    return
+  }
+  if (!picked.value.length) {
+    uni.showToast({ title: '先选一个动作', icon: 'none' })
+    return
+  }
+  setPickerResult(picked.value.slice())
+  uni.navigateBack()
+}
+
+onLoad((options) => {
+  pickMode.value = String(options?.pick || '') === '1'
+  multi.value = String(options?.multi ?? '1') !== '0'
+})
 
 watch(groups, () => {
   const files = groups.value.flatMap((group) => assetFilesOf(group.items))
@@ -334,7 +412,7 @@ const goBackup = () => {
 }
 
 .rail {
-  width: 132rpx;
+  width: 156rpx;
   height: 100%;
   flex-shrink: 0;
   background: $color-surface-soft;
@@ -345,7 +423,7 @@ const goBackup = () => {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 92rpx;
+    height: 88rpx;
 
     &--on {
       background: $color-bg;
@@ -371,6 +449,57 @@ const goBackup = () => {
 
   &__item--on &__label {
     font-weight: 600;
+    color: $theme-color;
+  }
+
+  &__subs {
+    padding: 4rpx 0 8rpx;
+    background: rgba(0, 0, 0, 0.025);
+  }
+
+  &__sub-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 62rpx;
+    padding: 6rpx 10rpx;
+    box-sizing: border-box;
+
+    &--on {
+      background: $color-bg;
+    }
+  }
+
+  &__sub-label {
+    font-size: 21rpx;
+    line-height: 1.25;
+    color: $text-muted;
+    text-align: center;
+  }
+
+  &__sub-item--on &__sub-label {
+    font-weight: 600;
+    color: $theme-color;
+  }
+}
+
+.sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12rpx 20rpx 0;
+  padding: 12rpx 18rpx;
+  border-radius: 12rpx;
+  background: rgba(0, 0, 0, 0.04);
+
+  &__text {
+    font-size: 24rpx;
+    color: $text-title;
+    font-weight: 600;
+  }
+
+  &__reset {
+    font-size: 22rpx;
     color: $theme-color;
   }
 }
@@ -529,6 +658,58 @@ const goBackup = () => {
     margin-top: 8rpx;
     font-size: 23rpx;
     color: $text-muted;
+  }
+}
+
+/* ===== 动作选择模式 ===== */
+.card--picked {
+  box-shadow: 0 0 0 4rpx $theme-color inset;
+}
+
+.card__picked {
+  position: absolute;
+  right: 10rpx;
+  top: 10rpx;
+  min-width: 44rpx;
+  height: 44rpx;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  border-radius: 22rpx;
+  background: $theme-color;
+  color: #ffffff;
+  font-size: 24rpx;
+  line-height: 44rpx;
+  text-align: center;
+}
+
+.pickbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: $color-surface;
+  border-top: 1rpx solid $color-border;
+
+  &__count {
+    font-size: 26rpx;
+    color: $text-secondary;
+  }
+
+  &__btn {
+    min-width: 180rpx;
+    height: 76rpx;
+    line-height: 76rpx;
+    text-align: center;
+    border-radius: 999rpx;
+    background: $theme-color;
+    color: #ffffff;
+    font-size: 28rpx;
+    font-weight: 600;
+
+    &--off {
+      opacity: 0.45;
+    }
   }
 }
 </style>

@@ -10,6 +10,8 @@
         (coverSupport ? ', viewport-fit=cover' : '') + '" />')
     </script>
     <title>意志力打卡</title>
+    <!-- 动作缩略图/演示视频走训记官方 CDN，对方有防盗链：带 localhost 等 Referer 会 403，统一不带 Referer -->
+    <meta name="referrer" content="no-referrer" />
     <!-- PWA：从主屏幕启动后无浏览器地址栏（standalone） -->
     <meta name="theme-color" content="#ff5c58" />
     <link rel="manifest" href="/shoph5/static/pwa/manifest.webmanifest" />

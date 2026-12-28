@@ -39,13 +39,22 @@
           <text class="scope__desc">每月抄表记录与房间模板</text>
         </view>
       </view>
-      <view v-if="!meterOnlyRole" :class="['scope__item', 'scope__item--last']" @click="toggleScope('fit')">
+      <view v-if="!meterOnlyRole" class="scope__item" @click="toggleScope('fit')">
         <view :class="['scope__box', scopes.fit ? 'scope__box--on' : '']">
           <text v-if="scopes.fit" class="scope__tick">✓</text>
         </view>
         <view class="scope__body">
           <text class="scope__title">健身记录</text>
           <text class="scope__desc">训练历史（willpower-fit.json）</text>
+        </view>
+      </view>
+      <view v-if="!meterOnlyRole" :class="['scope__item', 'scope__item--last']" @click="toggleScope('tpl')">
+        <view :class="['scope__box', scopes.tpl ? 'scope__box--on' : '']">
+          <text v-if="scopes.tpl" class="scope__tick">✓</text>
+        </view>
+        <view class="scope__body">
+          <text class="scope__title">训练模板</text>
+          <text class="scope__desc">训记模板与文件夹（willpower-templates.json）</text>
         </view>
       </view>
     </view>
@@ -64,7 +73,7 @@
           {{
             meterOnlyRole
               ? '当前为仅抄表权限，只会备份 / 恢复抄表数据（willpower-meter.json）。'
-              : '基础数据与抄表一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json；勾了健身记录会另外上传 willpower-fit.json。'
+              : '基础数据与抄表一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json；健身记录与训练模板分别上传 willpower-fit.json、willpower-templates.json。'
           }}
         </view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
@@ -88,6 +97,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { exportBackup, exportBasicBackup, exportMeterBackup, importBackup } from '@/shared/db'
 import { roleRef } from '@/shared/permission'
 import { getCachedHistory, getHistoryJson, HISTORY_FILE_PATH, restoreHistory } from '@/shared/utils/historySource'
+import { getTemplatesJson, TEMPLATE_FILE_PATH, restoreTemplates } from '@/shared/utils/templateStore'
 import {
   clearRepoConfig,
   DATA_FILE_PATH,
@@ -119,17 +129,17 @@ onShow(() => {
   repoOwner.value = c.owner || ''
   repoName.value = c.repo || ''
   // 抄表角色下强制只保留抄表数据
-  if (meterOnlyRole.value) scopes.value = { basic: false, meter: true, fit: false }
+  if (meterOnlyRole.value) scopes.value = { basic: false, meter: true, fit: false, tpl: false }
 })
 
 // ==================== 数据范围选择 ====================
 
-/** 勾选的类型：基础数据 / 抄表数据 / 健身记录 */
-const scopes = ref({ basic: true, meter: true, fit: !!getCachedHistory() })
+/** 勾选的类型：基础数据 / 抄表数据 / 健身记录 / 训练模板 */
+const scopes = ref({ basic: true, meter: true, fit: !!getCachedHistory(), tpl: true })
 
-const toggleScope = (key: 'basic' | 'meter' | 'fit') => {
+const toggleScope = (key: 'basic' | 'meter' | 'fit' | 'tpl') => {
   const next = { ...scopes.value, [key]: !scopes.value[key] }
-  if (!next.basic && !next.meter && !next.fit) {
+  if (!next.basic && !next.meter && !next.fit && !next.tpl) {
     uni.showToast({ title: '至少选择一项', icon: 'none' })
     return
   }
@@ -278,7 +288,7 @@ const onUnbindRepo = () => {
 }
 
 const onExportCloud = async () => {
-  const { basic, meter, fit } = scopes.value
+  const { basic, meter, fit, tpl } = scopes.value
   uni.showLoading({ title: '生成备份中', mask: true })
   try {
     const tasks: Array<{ json: string; path: string; label: string }> = []
@@ -291,6 +301,9 @@ const onExportCloud = async () => {
     }
     if (fit) {
       tasks.push({ json: getHistoryJson(), path: HISTORY_FILE_PATH, label: '健身记录' })
+    }
+    if (tpl) {
+      tasks.push({ json: getTemplatesJson(), path: TEMPLATE_FILE_PATH, label: '训练模板' })
     }
     const lines: string[] = []
     let updatedAt = ''
@@ -344,11 +357,13 @@ const onImportCloud = async () => {
 
   const findFile = (path: string) => files.find((f) => f.name === path || f.path === path)
 
+  const onlyFitOrTpl = !selected.basic && !selected.meter
+
   // 勾了健身记录：单独拉一份 willpower-fit.json 覆盖本地历史
   if (scopes.value.fit && roleRef.value !== 'meter') {
     const fitFile = findFile(HISTORY_FILE_PATH)
     if (!fitFile) {
-      if (!selected.basic && !selected.meter) {
+      if (onlyFitOrTpl && !scopes.value.tpl) {
         uni.showToast({ title: '仓库里还没有健身记录文件', icon: 'none' })
         return
       }
@@ -364,9 +379,35 @@ const onImportCloud = async () => {
         uni.hideLoading()
         uni.showModal({ title: '健身记录拉取失败', content: String(e?.message || e), showCancel: false })
       }
-      if (!selected.basic && !selected.meter) return
+      if (onlyFitOrTpl && !scopes.value.tpl) return
     }
-  } else if (!selected.basic && !selected.meter) {
+  } else if (onlyFitOrTpl && !scopes.value.tpl) {
+    return
+  }
+
+  // 勾了训练模板：单独拉一份 willpower-templates.json 覆盖本地模板
+  if (scopes.value.tpl && roleRef.value !== 'meter') {
+    const tplFile = findFile(TEMPLATE_FILE_PATH)
+    if (!tplFile) {
+      if (onlyFitOrTpl && !scopes.value.fit) {
+        uni.showToast({ title: '仓库里还没有训练模板文件', icon: 'none' })
+        return
+      }
+      uni.showToast({ title: '仓库里没有训练模板，已跳过', icon: 'none' })
+    } else {
+      try {
+        uni.showLoading({ title: '拉取训练模板', mask: true })
+        const tplText = await fetchRepoFile(tplFile.path)
+        const templates = restoreTemplates(tplText)
+        uni.hideLoading()
+        uni.showToast({ title: `训练模板 ${templates.length} 个已更新`, icon: 'none' })
+      } catch (e: any) {
+        uni.hideLoading()
+        uni.showModal({ title: '训练模板拉取失败', content: String(e?.message || e), showCancel: false })
+      }
+      if (onlyFitOrTpl && !scopes.value.fit) return
+    }
+  } else if (onlyFitOrTpl && !scopes.value.fit) {
     return
   }
 
@@ -383,7 +424,13 @@ const onImportCloud = async () => {
       files = [dataFile]
     } else {
       files = files.filter(
-        (f) => f.name !== METER_FILE_PATH && f.path !== METER_FILE_PATH && f.name !== HISTORY_FILE_PATH
+        (f) =>
+          f.name !== METER_FILE_PATH &&
+          f.path !== METER_FILE_PATH &&
+          f.name !== HISTORY_FILE_PATH &&
+          f.path !== HISTORY_FILE_PATH &&
+          f.name !== TEMPLATE_FILE_PATH &&
+          f.path !== TEMPLATE_FILE_PATH
       )
       if (!files.length) {
         uni.showToast({ title: '仓库里还没有数据备份文件', icon: 'none' })

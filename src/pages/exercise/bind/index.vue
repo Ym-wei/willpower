@@ -11,33 +11,49 @@
     </view>
 
     <scroll-view class="chips" scroll-x :show-scrollbar="false">
+      <view class="chip" :class="{ 'chip--on': !equipKey }" @click="equipKey = ''">全部</view>
       <view
-        v-for="chip in EQUIP_CHIPS"
-        :key="chip"
+        v-for="chip in equipChips"
+        :key="chip.key"
         class="chip"
-        :class="{ 'chip--on': equip === chip }"
-        @click="switchEquip(chip)"
+        :class="{ 'chip--on': equipKey === chip.key }"
+        @click="switchEquip(chip.key)"
       >
-        {{ chip || '全部' }}
+        {{ chip.label }}
       </view>
     </scroll-view>
 
     <view class="body">
       <scroll-view class="rail" scroll-y :show-scrollbar="false">
-        <view
-          v-for="part in parts"
-          :key="part.key"
-          class="rail__item"
-          :class="{ 'rail__item--on': part.key === curPart.key }"
-          @click="switchPart(part)"
-        >
-          <text class="rail__label">{{ part.label }}</text>
-          <text class="rail__sub">{{ mediaCountOfPart(part) }}/{{ part.items.length }}</text>
-        </view>
+        <template v-for="part in parts" :key="part.key">
+          <view
+            class="rail__item"
+            :class="{ 'rail__item--on': part.key === curPart.key && !subKey }"
+            @click="switchPart(part)"
+          >
+            <text class="rail__label">{{ part.label }}</text>
+            <text class="rail__count">{{ mediaCountOfPart(part) }}/{{ part.items.length }}</text>
+          </view>
+          <view v-if="part.key === curPart.key && part.subs.length" class="rail__subs">
+            <view
+              v-for="sub in part.subs"
+              :key="sub.key"
+              class="rail__sub-item"
+              :class="{ 'rail__sub-item--on': subKey === sub.key }"
+              @click.stop="switchSub(sub.key)"
+            >
+              <text class="rail__sub-label">{{ sub.label }}</text>
+            </view>
+          </view>
+        </template>
       </scroll-view>
 
       <scroll-view class="main" scroll-y :show-scrollbar="false">
-        <template v-for="group in groups" :key="group.equip">
+        <view v-if="subLabel" class="sub-header">
+          <text class="sub-header__text">{{ curPart.label }} / {{ subLabel }}</text>
+          <text class="sub-header__reset" @click="subKey = ''">全部肌群</text>
+        </view>
+        <template v-for="group in groups" :key="group.equipKey">
           <view class="group__title">{{ group.equip }}</view>
           <view class="grid">
             <view v-for="item in group.items" :key="item.key" class="card" @click="openSheet(item)">
@@ -104,15 +120,15 @@ import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+import { filterCatalogItems, getEquipmentChips, groupCatalogByEquipment } from '@/shared/utils/catalogView'
 import { assetSrc, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { countBound, getMap, pullMap, pushMap, setBinding } from '@/shared/utils/fitMap'
 
-const EQUIP_CHIPS = ['', '杠铃', '哑铃', '壶铃', '绳索', '悍马', '史密斯', '器械', 'T杆', '自重', '其他']
-
 const parts = EXERCISE_CATALOG
 const curPart = ref<CatalogPart>(parts[0])
-const equip = ref('')
+const subKey = ref('')
+const equipKey = ref('')
 const tick = ref(0)
 const bindings = ref<Record<string, string>>({ ...getMap() })
 const sheet = ref<CatalogItem | null>(null)
@@ -125,19 +141,16 @@ const mediaCount = computed(() =>
   parts.reduce((sum, part) => sum + part.items.filter((item) => getExerciseMedia(item.key).hasVisual).length, 0)
 )
 const mediaCountOfPart = (part: CatalogPart) => part.items.filter((item) => getExerciseMedia(item.key).hasVisual).length
+const subLabel = computed(() => curPart.value.subs.find((sub) => sub.key === subKey.value)?.label || '')
+const equipChips = computed(() => getEquipmentChips(curPart.value))
 
-/** 当前部位按器械分组，顺序与训记一致 */
+/** 二级分类与器械过滤后，按官方器械顺序稳定分组 */
 const groups = computed(() => {
-  let list = curPart.value.items
-  if (equip.value) list = list.filter((item) => item.equip === equip.value)
-  const out: Array<{ equip: string; items: CatalogItem[] }> = []
-  list.forEach((item) => {
-    const key = item.equip || '其他'
-    const last = out[out.length - 1]
-    if (last && last.equip === key) last.items.push(item)
-    else out.push({ equip: key, items: [item] })
+  const list = filterCatalogItems(curPart.value, {
+    subKey: subKey.value,
+    equipKey: equipKey.value,
   })
-  return out
+  return groupCatalogByEquipment(list)
 })
 
 const fileSrc = (file: string) => {
@@ -165,11 +178,21 @@ const sheetImage = computed(() => {
 })
 
 const switchPart = (part: CatalogPart) => {
+  if (curPart.value.key === part.key) {
+    subKey.value = ''
+    return
+  }
   curPart.value = part
+  subKey.value = ''
+  equipKey.value = ''
+}
+
+const switchSub = (key: string) => {
+  subKey.value = subKey.value === key ? '' : key
 }
 
 const switchEquip = (value: string) => {
-  equip.value = equip.value === value ? '' : value
+  equipKey.value = equipKey.value === value ? '' : value
 }
 
 const openSheet = (item: CatalogItem) => {
@@ -304,7 +327,7 @@ onShow(async () => {
 }
 
 .rail {
-  width: 132rpx;
+  width: 156rpx;
   height: 100%;
   flex-shrink: 0;
   background: $color-surface-soft;
@@ -316,7 +339,7 @@ onShow(async () => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 92rpx;
+    height: 88rpx;
 
     &--on {
       background: $color-bg;
@@ -340,15 +363,66 @@ onShow(async () => {
     color: $text-secondary;
   }
 
+  &__count {
+    margin-top: 4rpx;
+    font-size: 18rpx;
+    color: $text-weak;
+  }
+
   &__item--on &__label {
     font-weight: 600;
     color: $theme-color;
   }
 
-  &__sub {
-    margin-top: 4rpx;
-    font-size: 18rpx;
-    color: $text-weak;
+  &__subs {
+    padding: 4rpx 0 8rpx;
+    background: rgba(0, 0, 0, 0.025);
+  }
+
+  &__sub-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 62rpx;
+    padding: 6rpx 10rpx;
+    box-sizing: border-box;
+
+    &--on {
+      background: $color-bg;
+    }
+  }
+
+  &__sub-label {
+    font-size: 21rpx;
+    line-height: 1.25;
+    color: $text-muted;
+    text-align: center;
+  }
+
+  &__sub-item--on &__sub-label {
+    font-weight: 600;
+    color: $theme-color;
+  }
+}
+
+.sub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12rpx 20rpx 0;
+  padding: 12rpx 18rpx;
+  border-radius: 12rpx;
+  background: rgba(0, 0, 0, 0.04);
+
+  &__text {
+    font-size: 24rpx;
+    color: $text-title;
+    font-weight: 600;
+  }
+
+  &__reset {
+    font-size: 22rpx;
+    color: $theme-color;
   }
 }
 

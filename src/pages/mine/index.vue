@@ -261,6 +261,10 @@ const goHistory = () => {
   uni.navigateTo({ url: '/pages/history/index' })
 }
 
+const goTemplate = () => {
+  uni.navigateTo({ url: '/pages/template/index' })
+}
+
 // ===== 打卡快捷面板 =====
 const checkinPopupRef = ref<any>(null)
 const today = getToday()
@@ -501,6 +505,17 @@ const allGroups = [
         iconColor: 'var(--color-accent)',
         action: goHistory,
         plusAction: goHistory,
+        showPlus: false,
+      },
+      {
+        key: 'template',
+        title: '训练模板',
+        desc: '套用模板开始一次训练',
+        icon: 'icon-fuzhi',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
+        action: goTemplate,
+        plusAction: goTemplate,
         showPlus: false,
       },
     ],

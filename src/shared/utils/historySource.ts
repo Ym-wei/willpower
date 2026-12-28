@@ -15,6 +15,12 @@ export interface HistorySet {
   r: number
   /** 纯计时组的时长，如 30s */
   tl?: string
+  /** 热身组（训记 setType === '热'，记录里显示 1(热)） */
+  warm?: boolean
+  /** 本组完成后消耗的休息秒数 */
+  rest?: number
+  /** 组备注 */
+  note?: string
 }
 
 export interface HistoryMovement {
@@ -25,6 +31,8 @@ export interface HistoryMovement {
   file?: string
   /** 重量单位，kg / km */
   unit: string
+  /** 该动作组间休息秒数 */
+  restTime?: number
   /** 本次容量 */
   volume: number
   /** 是否为有氧类 */
@@ -45,6 +53,8 @@ export interface HistoryTrain {
   /** 同名模板归一到一起的模板名 */
   templateKey?: string
   templateId: string
+  /** 模板配色（训练记录在日历/详情里的色块颜色） */
+  color?: string
   note: string
   /** 卡路里，取自 note 里的 calorie */
   calorie: number
@@ -131,6 +141,75 @@ export const restoreHistory = (text: string) => {
   memory = data
   uni.setStorageSync(CACHE_KEY, text)
   return data
+}
+
+const writeTrains = (base: HistoryData, trains: HistoryTrain[]): HistoryData => {
+  const dates = trains.map((item) => item.date).sort()
+  const next: HistoryData = {
+    ...base,
+    version: 2,
+    scope: 'fit',
+    trains,
+    count: trains.length,
+    range: dates.length ? [dates[0], dates[dates.length - 1]] : base.range,
+  }
+  memory = next
+  uni.setStorageSync(CACHE_KEY, JSON.stringify(next))
+  return next
+}
+
+const emptyHistory = (date: string): HistoryData => ({
+  version: 2,
+  scope: 'fit',
+  count: 0,
+  range: [date, date],
+  trains: [],
+})
+
+/**
+ * 追加一条在本 App 内完成的训练。
+ * 若本地还没有历史缓存，则以空骨架初始化，保证新训练立刻能在历史页/详情页看到。
+ * 注意：之后从 Gitee 强制拉取会以远端为准，需要备份时调用 exportHistory。
+ */
+export const appendLocalTrain = (train: HistoryTrain): HistoryData => {
+  const current = getCachedHistory()
+  const base = current ?? emptyHistory(train.date)
+  return writeTrains(base, [...base.trains, train])
+}
+
+/** 新增或按 id 覆盖一条训练（编辑数据 / 移动到某天共用） */
+export const upsertLocalTrain = (train: HistoryTrain): HistoryData => {
+  const current = getCachedHistory()
+  const base = current ?? emptyHistory(train.date)
+  const index = base.trains.findIndex((item) => item.id === train.id)
+  if (index >= 0) {
+    const trains = base.trains.slice()
+    trains[index] = train
+    return writeTrains(base, trains)
+  }
+  return writeTrains(base, [...base.trains, train])
+}
+
+/** 删除一条训练记录 */
+export const deleteLocalTrain = (id: string): HistoryData | null => {
+  const current = getCachedHistory()
+  if (!current) return null
+  return writeTrains(current, current.trains.filter((item) => item.id !== id))
+}
+
+/** 复制一条训练到某天：生成新 id，用时/起止时间按原记录平移 */
+export const copyTrainToDate = (train: HistoryTrain, date: string): HistoryTrain => {
+  const [year, month, day] = date.split('-').map(Number)
+  const startBase = train.start ? train.start : Date.now()
+  const startDate = new Date(startBase)
+  const start = new Date(year, month - 1, day, startDate.getHours(), startDate.getMinutes(), startDate.getSeconds()).getTime()
+  const duration = train.duration || (train.start && train.end ? Math.round((train.end - train.start) / 1000) : 0)
+  const copy: HistoryTrain = JSON.parse(JSON.stringify(train))
+  copy.id = `local-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  copy.date = date
+  copy.start = train.start ? start : 0
+  copy.end = train.start ? start + duration * 1000 : 0
+  return copy
 }
 
 /** 按日期分组，日期 -> 当天的训练（可能多条） */

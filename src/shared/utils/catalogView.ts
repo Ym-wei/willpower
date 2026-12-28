@@ -1,0 +1,50 @@
+import { EQUIP_LABEL, EQUIP_ORDER, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+
+export interface EquipmentChip {
+  key: string
+  label: string
+}
+
+export interface CatalogGroup {
+  equipKey: string
+  equip: string
+  items: CatalogItem[]
+}
+
+export interface CatalogFilter {
+  subKey?: string
+  equipKey?: string
+  keyword?: string
+}
+
+/** 当前分类下实际存在的器械分组，顺序固定使用官方 SectionContants.order */
+export const getEquipmentChips = (part: CatalogPart): EquipmentChip[] =>
+  EQUIP_ORDER.filter((equipKey) => part.items.some((item) => item.equipKey === equipKey)).map((equipKey) => ({
+    key: equipKey,
+    label: EQUIP_LABEL[equipKey] || equipKey,
+  }))
+
+export const filterCatalogItems = (part: CatalogPart, filter: CatalogFilter = {}): CatalogItem[] => {
+  let list = part.items
+  if (filter.subKey) list = list.filter((item) => item.sub.includes(filter.subKey as string))
+  if (filter.equipKey) list = list.filter((item) => item.equipKey === filter.equipKey)
+  const keyword = filter.keyword?.trim()
+  if (keyword) list = list.filter((item) => item.name.includes(keyword))
+  return list
+}
+
+/** 按官方器械顺序稳定分组；组内保持目录中的官方顺序 */
+export const groupCatalogByEquipment = (items: CatalogItem[]): CatalogGroup[] => {
+  const map = new Map<string, CatalogItem[]>()
+  items.forEach((item) => {
+    const equipKey = item.equipKey || 'other'
+    const group = map.get(equipKey)
+    if (group) group.push(item)
+    else map.set(equipKey, [item])
+  })
+  return EQUIP_ORDER.filter((equipKey) => map.has(equipKey)).map((equipKey) => ({
+    equipKey,
+    equip: EQUIP_LABEL[equipKey] || '其他',
+    items: map.get(equipKey) || [],
+  }))
+}

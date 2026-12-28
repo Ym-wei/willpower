@@ -1,0 +1,351 @@
+/**
+ * 训练进行页的草稿模型与落库转换：
+ * 模板（计划） -> 可编辑草稿 -> HistoryTrain（健身历史可识别的结构）。
+ * 训练中页、编辑数据页、模板编辑页共用这一份结构。
+ */
+import { formatDate } from './date'
+import type { HistoryMovement, HistorySet, HistoryTrain } from './historySource'
+import type { TemplateMovementSeed, TemplateSetSeed, WorkoutTemplate } from './templateStore'
+
+export interface DraftSet {
+  weight: string
+  reps: string
+  done: boolean
+  /** 热身组 */
+  warm?: boolean
+  /** 有氧组的用时文本，如 20:07 */
+  duration?: string
+  /** 完成后休息计时的时长文本，如 01:00 */
+  timeText?: string
+}
+
+export interface DraftMovement {
+  key: string
+  name: string
+  unit: string
+  cardio: boolean
+  restTime: number
+  note?: string
+  sets: DraftSet[]
+}
+
+export const toInputNumber = (value: number) => {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  return String(Math.round(value * 100) / 100)
+}
+
+/** 从模板生成一次训练的可编辑草稿；factor 为重量系数（如 0.9） */
+export const createDraft = (template: WorkoutTemplate, factor = 1): DraftMovement[] =>
+  template.movements.map((movement) => {
+    const cardio = !!movement.cardio || movement.exetype === 'cardio'
+    const sets: DraftSet[] = movement.sets.length
+      ? movement.sets.map((set) => ({
+          weight: toInputNumber(set.weight * (cardio ? 1 : factor)),
+          reps: toInputNumber(set.reps),
+          done: false,
+          warm: set.setType === '热',
+        }))
+      : [{ weight: '', reps: '', done: false }]
+    return {
+      key: movement.key,
+      name: movement.name,
+      unit: movement.sets[0]?.unit || (cardio ? 'km' : 'kg'),
+      cardio,
+      restTime: movement.restTime || 0,
+      note: movement.note || '',
+      sets,
+    }
+  })
+
+/** 已落库的训练记录 -> 可编辑草稿（编辑数据页使用） */
+export const draftFromTrain = (train: HistoryTrain): DraftMovement[] =>
+  train.movements.map((movement) => ({
+    key: movement.key,
+    name: movement.name,
+    unit: movement.unit || (movement.cardio ? 'km' : 'kg'),
+    cardio: !!movement.cardio,
+    restTime: movement.restTime || 0,
+    sets: movement.sets.length
+      ? movement.sets.map((set) => ({
+          weight: toInputNumber(set.w),
+          reps: toInputNumber(set.r),
+          done: true,
+          warm: !!set.warm,
+          duration: set.tl ? String(set.tl).replace(/s$/i, '') : undefined,
+        }))
+      : [{ weight: '', reps: '', done: true }],
+  }))
+
+/** 训练记录 -> 模板草稿（用于「存为模版」） */
+export const trainToTemplate = (train: HistoryTrain, id: string, name: string): WorkoutTemplate => {
+  const movements: TemplateMovementSeed[] = train.movements.map((movement) => {
+    const sets: TemplateSetSeed[] = movement.sets.map((set) => {
+      const seed: TemplateSetSeed = { weight: set.w || 0, reps: set.r || 0, unit: movement.unit || 'kg' }
+      if (set.warm) seed.setType = '热'
+      if (set.tl) seed.time = parseInt(String(set.tl).replace(/s$/i, ''), 10) || 0
+      return seed
+    })
+    const item: TemplateMovementSeed = {
+      key: movement.key,
+      name: movement.name,
+      sets,
+    }
+    if (movement.cardio) {
+      item.cardio = true
+      item.exetype = 'cardio'
+    }
+    if (movement.restTime) item.restTime = movement.restTime
+    return item
+  })
+  return {
+    id,
+    name,
+    color: train.color || '#4c8bf5',
+    folderId: '',
+    folderName: '',
+    order: 99,
+    version: 1,
+    movements,
+  }
+}
+
+export const countDoneSets = (draft: DraftMovement[]) =>
+  draft.reduce((sum, movement) => sum + movement.sets.filter((set) => set.done).length, 0)
+
+export const countAllSets = (draft: DraftMovement[]) =>
+  draft.reduce((sum, movement) => sum + movement.sets.length, 0)
+
+export const countDoneMovements = (draft: DraftMovement[]) =>
+  draft.filter((movement) => movement.sets.length > 0 && movement.sets.every((set) => set.done)).length
+
+export const setVolume = (set: DraftSet) => {
+  const weight = parseFloat(set.weight) || 0
+  const reps = parseInt(set.reps, 10) || 0
+  return weight * reps
+}
+
+/** 已完成容量（只算打了勾的组） */
+export const draftDoneVolume = (draft: DraftMovement[]) =>
+  draft.reduce(
+    (sum, movement) => sum + movement.sets.filter((set) => set.done).reduce((acc, set) => acc + setVolume(set), 0),
+    0
+  )
+
+/** 计划容量（模板全部组 weight × reps） */
+export const draftTargetVolume = (draft: DraftMovement[]) =>
+  draft.reduce((sum, movement) => sum + movement.sets.reduce((acc, set) => acc + setVolume(set), 0), 0)
+
+/** 单个动作已完成 / 计划容量 */
+export const movementDoneVolume = (movement: DraftMovement) =>
+  movement.sets.filter((set) => set.done).reduce((sum, set) => sum + setVolume(set), 0)
+
+export const movementTargetVolume = (movement: DraftMovement) =>
+  movement.sets.reduce((sum, set) => sum + setVolume(set), 0)
+
+/** 数字展示：容量整数不带小数，带小数时保留 1 位；训练中页显示 1 位小数（0.0/3040.0） */
+export const formatVolume = (value: number, fixed = false) => {
+  if (!Number.isFinite(value)) return '0'
+  if (fixed) return value.toFixed(1)
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100)
+}
+
+/** 把草稿里打了勾的组转成历史动作集合 */
+const collectDoneMovements = (draft: DraftMovement[]) => {
+  const movements: HistoryMovement[] = []
+  let setCount = 0
+  let volume = 0
+
+  draft.forEach((movement) => {
+    const doneSets = movement.sets.filter((set) => set.done)
+    if (!doneSets.length) return
+
+    const sets: HistorySet[] = doneSets.map((set) => {
+      const w = parseFloat(set.weight) || 0
+      const r = parseInt(set.reps, 10) || 0
+      const item: HistorySet = movement.cardio ? { w, r: 0 } : { w, r }
+      if (set.warm) item.warm = true
+      if (movement.cardio && set.duration) item.tl = set.duration
+      if (set.timeText) {
+        const restSeconds = parseDuration(set.timeText)
+        if (restSeconds) item.rest = restSeconds
+      }
+      return item
+    })
+    const movementVolume = sets.reduce((sum, set) => sum + set.w * set.r, 0)
+    setCount += sets.length
+    volume += movementVolume
+
+    movements.push({
+      key: movement.key,
+      name: movement.name,
+      unit: movement.unit,
+      volume: movementVolume,
+      cardio: movement.cardio,
+      sets,
+      ...(movement.restTime ? { restTime: movement.restTime } : {}),
+    })
+  })
+
+  return { movements, setCount, volume }
+}
+
+/** 把完成的草稿转成历史训练；一组都没完成时返回 null */
+export const buildTrainFromDraft = (
+  template: WorkoutTemplate,
+  draft: DraftMovement[],
+  startedAt: number,
+  endedAt: number
+): HistoryTrain | null => {
+  const { movements, setCount, volume } = collectDoneMovements(draft)
+  if (!movements.length) return null
+
+  return {
+    id: `local-${endedAt}`,
+    date: formatDate(endedAt, 'YYYY-mm-dd'),
+    start: startedAt,
+    end: endedAt,
+    duration: Math.max(1, Math.round((endedAt - startedAt) / 1000)),
+    title: template.name,
+    templateKey: template.name,
+    templateId: template.id,
+    color: template.color,
+    note: '',
+    calorie: 0,
+    volume,
+    setCount,
+    movements,
+  }
+}
+
+/** 编辑已有训练：保留 id / 日期 / 起止时间，用草稿里的组覆盖动作明细 */
+export const applyDraftToTrain = (base: HistoryTrain, draft: DraftMovement[], title: string, note?: string): HistoryTrain => {
+  const { movements, setCount, volume } = collectDoneMovements(draft)
+  return {
+    ...base,
+    title: title.trim() || base.title,
+    note: note === undefined ? base.note : note,
+    volume,
+    setCount,
+    movements,
+  }
+}
+
+/** 从动作库条目新建一个草稿动作（添加动作 / 替换动作共用） */
+export const createDraftMovement = (item: { key: string; name: string }, sets = 4): DraftMovement => ({
+  key: item.key,
+  name: item.name,
+  unit: 'kg',
+  cardio: false,
+  restTime: 0,
+  note: '',
+  sets: Array.from({ length: Math.max(1, sets) }, () => ({ weight: '', reps: '', done: false })),
+})
+
+/** 草稿动作 -> 模板动作（模板编辑页保存时使用） */
+export const draftToTemplateMovement = (movement: DraftMovement): TemplateMovementSeed => {
+  const sets: TemplateSetSeed[] = movement.sets.map((set) => {
+    const seed: TemplateSetSeed = {
+      weight: parseFloat(set.weight) || 0,
+      reps: parseInt(set.reps, 10) || 0,
+      unit: movement.unit,
+    }
+    if (set.warm) seed.setType = '热'
+    if (movement.cardio && set.duration) {
+      const seconds = parseDuration(set.duration)
+      if (seconds) seed.time = seconds
+    }
+    return seed
+  })
+  const item: TemplateMovementSeed = { key: movement.key, name: movement.name, sets }
+  if (movement.cardio) {
+    item.cardio = true
+    item.exetype = 'cardio'
+  }
+  if (movement.restTime) item.restTime = movement.restTime
+  if (movement.note) item.note = movement.note
+  return item
+}
+
+/** 模板动作 -> 模板编辑页草稿（不勾选完成态） */
+export const templateToEditDraft = (tpl: WorkoutTemplate): DraftMovement[] =>
+  tpl.movements.map((movement) => {
+    const cardio = !!movement.cardio || movement.exetype === 'cardio'
+    return {
+      key: movement.key,
+      name: movement.name,
+      unit: movement.sets[0]?.unit || (cardio ? 'km' : 'kg'),
+      cardio,
+      restTime: movement.restTime || 0,
+      note: movement.note || '',
+      sets: movement.sets.length
+        ? movement.sets.map((set) => ({
+            weight: toInputNumber(set.weight),
+            reps: toInputNumber(set.reps),
+            done: false,
+            warm: set.setType === '热',
+            duration: set.time ? formatDuration(set.time) : undefined,
+          }))
+        : [{ weight: '', reps: '', done: false }],
+    }
+  })
+
+export const formatDuration = (seconds: number) => {
+  const total = Math.max(0, Math.round(seconds))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const secs = total % 60
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(secs)}` : `${pad(minutes)}:${pad(secs)}`
+}
+
+/** 解析 20:07 / 1:02:03 形式的用时文本为秒 */
+export const parseDuration = (text: string) => {
+  const parts = String(text || '')
+    .split(':')
+    .map((part) => parseInt(part, 10) || 0)
+  if (parts.length === 2) return parts[0] * 60 + parts[1]
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+  return 0
+}
+
+/** ===== 训练进行中的最小化现场（存本地，模板页悬浮球可恢复） ===== */
+export interface WorkoutActiveSession {
+  startedAt: number
+  elapsed: number
+  running: boolean
+  title: string
+  color: string
+  note: string
+  template: WorkoutTemplate
+  draft: DraftMovement[]
+}
+
+const ACTIVE_KEY = 'wp_workout_active_v1'
+
+export const saveActiveSession = (session: WorkoutActiveSession) => {
+  try {
+    uni.setStorageSync(ACTIVE_KEY, JSON.stringify(session))
+  } catch {
+    /* 存不下就算了，页面内存态不影响当前训练 */
+  }
+}
+
+export const getActiveSession = (): WorkoutActiveSession | null => {
+  try {
+    const raw = uni.getStorageSync(ACTIVE_KEY)
+    if (!raw) return null
+    const data = JSON.parse(String(raw)) as WorkoutActiveSession
+    if (!data?.template || !Array.isArray(data.draft)) return null
+    return data
+  } catch {
+    return null
+  }
+}
+
+export const clearActiveSession = () => {
+  try {
+    uni.removeStorageSync(ACTIVE_KEY)
+  } catch {
+    /* ignore */
+  }
+}

@@ -23,22 +23,23 @@ export const getExerciseMedia = (key?: string): ExerciseMedia => {
   const official = getOfficialMedia(key)
   const video = official?.mp4 || ''
 
-  if (official?.webp) {
-    return {
-      image: assetSrc(official.webp),
-      video,
-      asset: official.webp,
-      kind: 'official-webp',
-      hasVisual: true,
-    }
-  }
-
+  // 卡片缩略图优先用训记官方公开 CDN gif（与训记 App 内卡片同源、无需 Gitee token）
   if (official?.gif) {
     return {
       image: official.gif,
       video,
       asset: '',
       kind: 'official-gif',
+      hasVisual: true,
+    }
+  }
+
+  if (official?.webp) {
+    return {
+      image: assetSrc(official.webp),
+      video,
+      asset: official.webp,
+      kind: 'official-webp',
       hasVisual: true,
     }
   }

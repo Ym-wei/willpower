@@ -1,0 +1,2095 @@
+<template>
+  <view class="page">
+    <view :style="{ height: `${statusBarHeight}px` }" />
+
+    <!-- ===== 头部：计时 + 完成/返回 + 标题统计 ===== -->
+    <view class="head">
+      <view class="head__timer-row">
+        <text class="head__timer" :class="{ 'head__timer--run': running }">{{ clock }}</text>
+        <view class="head__play" @click="togglePlay">
+          <view v-if="!running" class="head__play-tri" />
+          <view v-else class="head__play-pause">
+            <view class="head__play-bar" />
+            <view class="head__play-bar" />
+          </view>
+        </view>
+        <view v-if="mode === 'work'" class="head__done" @click="finishOpen = true">完成</view>
+        <view v-else class="head__done" @click="saveEditAndBack">返回</view>
+      </view>
+
+      <view class="head__title-row">
+        <view class="head__pen" />
+        <input
+          v-model="title"
+          class="head__title"
+          :adjust-position="false"
+          :cursor-spacing="20"
+          confirm-type="done"
+        />
+        <view class="head__stats">
+          <text class="head__stat">{{ doneSets }}/{{ allSets }}组 {{ doneMovements }}/{{ draft.length }}动作</text>
+          <text class="head__stat">{{ hideVolume ? '--' : doneVolume }}/{{ hideVolume ? '--' : targetVolume }}容量</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ===== 动作卡列表 ===== -->
+    <view class="sheet">
+      <scroll-view class="body" scroll-y :show-scrollbar="false">
+        <view
+          v-for="(movement, mi) in draft"
+          :key="movement.key + '-' + mi"
+          class="card"
+          :class="{ 'card--open': expanded === mi }"
+        >
+          <view class="card__head" @click="toggleExpand(mi)">
+            <view class="card__thumb">
+              <image
+                v-if="thumbOf(movement.key)"
+                class="card__img"
+                :src="thumbOf(movement.key)"
+                mode="aspectFit"
+                lazy-load
+              />
+              <text v-else class="card__ph">{{ movement.name.slice(0, 1) }}</text>
+            </view>
+            <view class="card__main">
+              <view class="card__line">
+                <text class="card__name">{{ movement.name }}</text>
+                <text class="card__volume">{{ cardVolumeText(movement) }}</text>
+                <view class="card__divider" />
+                <view class="card__gear" @click.stop="openMoveMenu(mi)" />
+              </view>
+              <text class="card__sets">{{ movement.sets.length }}组</text>
+              <view class="card__dots">
+                <view
+                  v-for="(set, si) in movement.sets"
+                  :key="si"
+                  class="card__dot"
+                  :class="{ 'card__dot--on': set.done }"
+                />
+              </view>
+            </view>
+          </view>
+
+          <view v-if="expanded === mi" class="panel">
+            <input
+              v-model="movement.note"
+              class="panel__note"
+              placeholder="点击输入备注"
+              placeholder-class="panel__note-ph"
+            />
+
+            <view class="clock-chip" :class="{ 'clock-chip--on': perSetTiming }" @click="perSetTiming = !perSetTiming">
+              <view class="clock-chip__tick"><text>✓</text></view>
+              <text class="clock-chip__text">每组计时</text>
+            </view>
+
+            <view v-for="(set, si) in movement.sets" :key="si" class="set-row">
+              <view class="set-row__index" :class="{ 'set-row__index--warm': set.warm }">
+                {{ set.warm ? '热' : si + 1 }}
+              </view>
+
+              <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                <text class="set-cell__unit">{{ movement.cardio ? 'km' : 'kg' }}</text>
+                <input
+                  v-model="set.weight"
+                  class="set-cell__input"
+                  type="digit"
+                  :disabled="false"
+                />
+              </view>
+
+              <view v-if="!movement.cardio" class="set-cell" :class="{ 'set-cell--done': set.done }">
+                <text class="set-cell__unit">次</text>
+                <input v-model="set.reps" class="set-cell__input" type="number" />
+              </view>
+              <view v-else class="set-cell" :class="{ 'set-cell--done': set.done }">
+                <text class="set-cell__unit">用时</text>
+                <input
+                  v-model="set.duration"
+                  class="set-cell__input set-cell__input--sm"
+                  type="text"
+                  placeholder="mm:ss"
+                  placeholder-class="set-cell__ph"
+                />
+              </view>
+
+              <view class="set-check" :class="{ 'set-check--done': set.done }" @click="toggleSet(mi, si)">
+                <text class="set-check__tick">✓</text>
+              </view>
+
+              <view class="set-row__tail">
+                <text v-if="set.timeText" class="set-row__time">{{ set.timeText }}</text>
+                <view class="set-row__more" @click.stop="openSetMenu(mi, si)">
+                  <text class="set-row__dots">•••</text>
+                </view>
+              </view>
+            </view>
+
+            <view class="add-set" @click="addSet(mi)">
+              <text class="add-set__plus">＋</text>
+              <text>添加一组</text>
+            </view>
+          </view>
+        </view>
+
+        <view v-if="!draft.length" class="empty-tip">还没有动作，点底部「加动作」从动作库选一个</view>
+        <view class="tail" />
+      </scroll-view>
+    </view>
+
+    <!-- ===== 底部固定栏 ===== -->
+    <view class="footer">
+      <view class="footer__item" @click="minimize">
+        <view class="footer__ico footer__ico--min" />
+        <text class="footer__label">最小化</text>
+      </view>
+      <view class="footer__item" @click="addMovement">
+        <view class="footer__plus"><text>＋</text></view>
+        <text class="footer__label">加动作</text>
+      </view>
+      <view class="footer__item" @click="noteOpen = true">
+        <view class="footer__ico footer__ico--note" />
+        <text class="footer__label">写心得</text>
+      </view>
+      <view class="footer__item" @click="settingsOpen = true">
+        <view class="footer__ico footer__ico--set" />
+        <text class="footer__label">设置</text>
+      </view>
+    </view>
+
+    <!-- ===== 休息计时悬浮球（最小化后） ===== -->
+    <view v-if="restOpen && restMin" class="rest-ball" @click="restMin = false">
+      <view class="rest-ball__ring" :style="ballRingStyle">
+        <view class="rest-ball__inner">
+          <text class="rest-ball__time">{{ restClock }}</text>
+          <text class="rest-ball__total">{{ restTotal }}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ===== 休息计时弹窗 ===== -->
+    <view v-if="restOpen && !restMin" class="rest-mask">
+      <view class="rest-card" @click.stop>
+        <view class="rest-card__top">
+          <view class="rest-card__pill" :class="{ 'rest-card__pill--off': !vibrateOn }" @click="vibrateOn = !vibrateOn">
+            <text>手机震动</text>
+          </view>
+          <view class="rest-card__pill" @click="restMin = true"><text>最小化</text></view>
+        </view>
+        <text class="rest-card__title">休息计时</text>
+
+        <view class="rest-ring" :style="ringStyle">
+          <view class="rest-ring__inner">
+            <text class="rest-ring__time">{{ restClock }}</text>
+            <view class="rest-ring__dash" />
+            <text class="rest-ring__total">{{ restTotal }}</text>
+          </view>
+        </view>
+
+        <view class="rest-card__actions">
+          <view class="rest-card__adj" @click="adjustRest(-10)"><text>-10s</text></view>
+          <view class="rest-card__adj" @click="adjustRest(10)"><text>+10s</text></view>
+          <view class="rest-card__ok" @click="finishRest"><text>完成</text></view>
+        </view>
+
+        <view class="rest-card__tip">
+          <text>开启自启动、电池无限制等权限，防止APP被杀死或者收不到倒计时提醒。</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ===== 完成训练弹窗 ===== -->
+    <view v-if="finishOpen" class="modal-mask" @click="finishOpen = false">
+      <view class="finish-card" @click.stop>
+        <text class="finish-card__emoji">😊</text>
+        <text class="finish-card__title">完成训练</text>
+        <text class="finish-card__sub">是否已经完成训练</text>
+        <view class="finish-card__share" @click="finishWorkout(true)"><text>完成并生成分享图</text></view>
+        <text class="finish-card__plain" @click="finishWorkout(false)">完成训练</text>
+        <text class="finish-card__cancel" @click="finishOpen = false">取消</text>
+      </view>
+    </view>
+
+    <!-- ===== 设置底部弹层 ===== -->
+    <view v-if="settingsOpen" class="settings-mask" @click="settingsOpen = false">
+      <view class="settings-sheet" @click.stop>
+        <view class="settings-grid">
+          <view class="settings-item" @click="toggleVoice">
+            <view class="settings-item__box" :class="{ 'settings-item__box--on': voiceOn }">
+              <text class="settings-item__emoji">🎙️</text>
+            </view>
+            <text class="settings-item__label">语音播报{{ voiceOn ? '·开' : '·关' }}</text>
+          </view>
+          <view class="settings-item" @click="hideVolume = !hideVolume">
+            <view class="settings-item__box" :class="{ 'settings-item__box--on': hideVolume }">
+              <text class="settings-item__emoji">📊</text>
+            </view>
+            <text class="settings-item__label">隐藏容量{{ hideVolume ? '·开' : '·关' }}</text>
+          </view>
+          <view class="settings-item" @click="deleteTraining">
+            <view class="settings-item__box">
+              <text class="settings-item__emoji">🗑️</text>
+            </view>
+            <text class="settings-item__label">删除训练</text>
+          </view>
+          <view class="settings-item" @click="saveAndBack">
+            <view class="settings-item__box">
+              <text class="settings-item__emoji">💾</text>
+            </view>
+            <text class="settings-item__label">保存返回</text>
+          </view>
+        </view>
+        <view class="settings-cancel" @click="settingsOpen = false"><text>取消</text></view>
+      </view>
+    </view>
+
+    <!-- ===== 写心得整页 ===== -->
+    <view v-if="noteOpen" class="note-page">
+      <view :style="{ height: `${statusBarHeight}px` }" />
+      <view class="note-page__top">
+        <view class="note-page__back" @click="noteOpen = false"><text>返回</text></view>
+      </view>
+      <textarea
+        v-model="note"
+        class="note-page__input"
+        :placeholder="NOTE_PLACEHOLDER"
+        placeholder-class="note-page__ph"
+        :maxlength="-1"
+        auto-height
+      />
+    </view>
+
+    <!-- ===== 组操作菜单 ===== -->
+    <view v-if="setMenu" class="menu-mask" @click="setMenu = null">
+      <view class="menu-card" @click.stop>
+        <view class="menu-item" @click="manualRest"><text>手动开始休息计时</text></view>
+        <view class="menu-item" @click="copySet"><text>复制本组</text></view>
+        <view class="menu-item" @click="toggleWarmSet"><text>{{ currentSet?.warm ? '取消热身组' : '热身组' }}</text></view>
+        <view class="menu-item" @click="dropSet"><text>递减组</text></view>
+        <view class="menu-item menu-item--danger" @click="deleteSet"><text>删除</text></view>
+      </view>
+    </view>
+
+    <!-- ===== 动作操作菜单 ===== -->
+    <view v-if="moveMenu !== null" class="menu-mask" @click="moveMenu = null">
+      <view class="menu-card" @click.stop>
+        <view class="menu-item" @click="openRestSet"><text class="menu-item__ico menu-item__ico--blue">☕</text><text>设置组间休息</text></view>
+        <view class="menu-item" @click="openSort"><text class="menu-item__ico menu-item__ico--blue">⇅</text><text>动作排序</text></view>
+        <view class="menu-item" @click="replaceMovement"><text class="menu-item__ico menu-item__ico--blue">⇄</text><text>替换动作</text></view>
+        <view class="menu-item menu-item--danger" @click="deleteMovement"><text class="menu-item__ico menu-item__ico--red">✕</text><text>删除</text></view>
+      </view>
+    </view>
+
+    <!-- ===== 设置组间休息 ===== -->
+    <view v-if="restSetIndex !== null" class="modal-mask">
+      <view class="restset-card" @click.stop>
+        <text class="restset-card__title">{{ draft[restSetIndex]?.name }}休息时间(单位 秒)</text>
+        <text class="restset-card__label">热身组</text>
+        <input v-model="restWarmInput" class="restset-card__input" type="number" />
+        <text class="restset-card__label">正式组</text>
+        <input v-model="restNormalInput" class="restset-card__input" type="number" />
+        <view class="restset-card__actions">
+          <view class="restset-card__cancel" @click="restSetIndex = null"><text>取消</text></view>
+          <view class="restset-card__save" @click="confirmRestSet"><text>保存</text></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- ===== 动作排序 ===== -->
+    <view v-if="sortOpen" class="sort-page">
+      <view :style="{ height: `${statusBarHeight}px` }" />
+      <view class="sort-page__tip">
+        <text class="sort-page__tip-icon">💡</text>
+        <text class="sort-page__tip-text">提示：点击右侧按钮调整动作顺序</text>
+      </view>
+      <scroll-view class="sort-page__list" scroll-y :show-scrollbar="false">
+        <view v-for="(movement, index) in sortList" :key="movement.key + '-' + index" class="sort-row">
+          <view class="sort-row__thumb">
+            <image
+              v-if="thumbOf(movement.key)"
+              class="sort-row__img"
+              :src="thumbOf(movement.key)"
+              mode="aspectFit"
+            />
+          </view>
+          <text class="sort-row__name">{{ movement.name }}</text>
+          <view class="sort-row__ops">
+            <view class="sort-row__btn" :class="{ 'sort-row__btn--off': index === 0 }" @click="moveSort(index, -1)">↑</view>
+            <view
+              class="sort-row__btn"
+              :class="{ 'sort-row__btn--off': index === sortList.length - 1 }"
+              @click="moveSort(index, 1)"
+            >
+              ↓
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="sort-page__bar">
+        <view class="sort-page__save" @click="saveSort">保存当前排序</view>
+        <view class="sort-page__cancel" @click="sortOpen = false">取消</view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { openExercisePicker, takePickerResult } from '@/shared/utils/exercisePicker'
+import { getTemplate, type WorkoutTemplate } from '@/shared/utils/templateStore'
+import {
+  applyDraftToTrain,
+  buildTrainFromDraft,
+  clearActiveSession,
+  countAllSets,
+  countDoneMovements,
+  countDoneSets,
+  createDraft,
+  createDraftMovement,
+  draftDoneVolume,
+  draftFromTrain,
+  draftTargetVolume,
+  formatDuration,
+  formatVolume,
+  getActiveSession,
+  movementDoneVolume,
+  movementTargetVolume,
+  parseDuration,
+  saveActiveSession,
+  trainToTemplate,
+  type DraftMovement,
+  type DraftSet,
+} from '@/shared/utils/workoutSession'
+import {
+  deleteLocalTrain,
+  getCachedHistory,
+  upsertLocalTrain,
+  type HistoryTrain,
+} from '@/shared/utils/historySource'
+
+const NOTE_PLACEHOLDER = '1、您可以输入一些今天的感悟\n2、还可以输入一些训练的注意事项'
+
+const statusBarHeight = uni.getSystemInfoSync().statusBarHeight || 0
+
+const mode = ref<'work' | 'edit'>('work')
+const template = ref<WorkoutTemplate | null>(null)
+const baseTrain = ref<HistoryTrain | null>(null)
+const draft = ref<DraftMovement[]>([])
+const title = ref('')
+const note = ref('')
+const color = ref('#4c8bf5')
+const startedAt = ref(Date.now())
+const elapsed = ref(0)
+const running = ref(false)
+const expanded = ref(-1)
+const tick = ref(0)
+
+const voiceOn = ref(true)
+const hideVolume = ref(false)
+const vibrateOn = ref(true)
+const perSetTiming = ref(true)
+
+/** 结束/丢弃后置 true，onUnload 不再写回最小化现场 */
+let closed = false
+
+/** ===== 计时器 ===== */
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+const clock = computed(() => formatDuration(elapsed.value))
+
+const togglePlay = () => {
+  running.value = !running.value
+}
+
+/** ===== 统计 ===== */
+const doneSets = computed(() => countDoneSets(draft.value))
+const allSets = computed(() => countAllSets(draft.value))
+const doneMovements = computed(() => countDoneMovements(draft.value))
+const doneVolume = computed(() => formatVolume(draftDoneVolume(draft.value)))
+const targetVolume = computed(() => formatVolume(draftTargetVolume(draft.value)))
+
+const thumbOf = (key: string) => {
+  void tick.value
+  return getExerciseMedia(key).image
+}
+
+const cardioSeconds = (movement: DraftMovement) =>
+  movement.sets.reduce((sum, set) => sum + parseDuration(set.duration || ''), 0)
+
+const cardVolumeText = (movement: DraftMovement) => {
+  if (movement.cardio) return `${cardioSeconds(movement)}s`
+  if (hideVolume.value) return '--'
+  return `${formatVolume(movementDoneVolume(movement), true)}/${formatVolume(movementTargetVolume(movement), true)}`
+}
+
+const toggleExpand = (index: number) => {
+  expanded.value = expanded.value === index ? -1 : index
+}
+
+/** ===== 休息计时 ===== */
+const restOpen = ref(false)
+const restMin = ref(false)
+const restTotal = ref(60)
+const restLeft = ref(60)
+let restTimer: ReturnType<typeof setInterval> | null = null
+
+const restClock = computed(() => formatDuration(restLeft.value))
+
+const restPercent = computed(() => {
+  if (!restTotal.value) return 0
+  return Math.max(0, Math.min(100, (restLeft.value / restTotal.value) * 100))
+})
+
+const ringStyle = computed(() => {
+  const p = restPercent.value
+  return { background: `conic-gradient(#007aff 0% ${p}%, #3a3a3c ${p}% 100%)` }
+})
+
+const ballRingStyle = computed(() => {
+  const p = restPercent.value
+  return { background: `conic-gradient(#007aff 0% ${p}%, #2c2c2e ${p}% 100%)` }
+})
+
+const stopRestClock = () => {
+  if (restTimer) {
+    clearInterval(restTimer)
+    restTimer = null
+  }
+}
+
+const speak = (text: string) => {
+  if (!voiceOn.value) return
+  try {
+    const g = globalThis as any
+    const w = g.window || g
+    if (w?.speechSynthesis && w?.SpeechSynthesisUtterance) {
+      const utter = new w.SpeechSynthesisUtterance(text)
+      utter.lang = 'zh-CN'
+      w.speechSynthesis.speak(utter)
+    }
+  } catch {
+    /* 播报失败不影响计时 */
+  }
+}
+
+const doVibrate = () => {
+  if (!vibrateOn.value) return
+  try {
+    uni.vibrateLong({} as any)
+  } catch {
+    /* 部分端不支持震动 */
+  }
+}
+
+const startRest = (seconds: number) => {
+  const total = Math.max(5, Math.round(seconds || 60))
+  stopRestClock()
+  restTotal.value = total
+  restLeft.value = total
+  restOpen.value = true
+  restMin.value = false
+  restTimer = setInterval(() => {
+    if (restLeft.value <= 0) {
+      stopRestClock()
+      return
+    }
+    restLeft.value -= 1
+    if (restLeft.value <= 0) {
+      stopRestClock()
+      doVibrate()
+      speak('休息结束')
+    }
+  }, 1000)
+}
+
+const adjustRest = (delta: number) => {
+  if (delta > 0) {
+    restLeft.value += delta
+    if (restLeft.value > restTotal.value) restTotal.value = restLeft.value
+  } else {
+    restLeft.value = Math.max(0, restLeft.value + delta)
+  }
+}
+
+const finishRest = () => {
+  stopRestClock()
+  restOpen.value = false
+  restMin.value = false
+}
+
+/** ===== 组操作 ===== */
+const toggleSet = (mi: number, si: number) => {
+  const movement = draft.value[mi]
+  const set = movement?.sets[si]
+  if (!set) return
+  set.done = !set.done
+  if (set.done) {
+    if (mode.value === 'work' && !running.value) running.value = true
+    const seconds = movement.restTime || 60
+    set.timeText = formatDuration(seconds)
+    startRest(seconds)
+    speak(`${movement.name}完成一组，开始休息`)
+  } else {
+    set.timeText = ''
+  }
+}
+
+const addSet = (mi: number) => {
+  draft.value[mi]?.sets.push({ weight: '', reps: '', done: false })
+}
+
+const setMenu = ref<{ mi: number; si: number } | null>(null)
+const moveMenu = ref<number | null>(null)
+
+const currentSet = computed(() => {
+  if (!setMenu.value) return null
+  return draft.value[setMenu.value.mi]?.sets[setMenu.value.si] || null
+})
+
+const openSetMenu = (mi: number, si: number) => {
+  setMenu.value = { mi, si }
+}
+
+const manualRest = () => {
+  const menu = setMenu.value
+  setMenu.value = null
+  if (!menu) return
+  startRest(draft.value[menu.mi]?.restTime || 60)
+}
+
+const copySet = () => {
+  const menu = setMenu.value
+  setMenu.value = null
+  if (!menu) return
+  const movement = draft.value[menu.mi]
+  const set = movement?.sets[menu.si]
+  if (!movement || !set) return
+  const copy: DraftSet = { weight: set.weight, reps: set.reps, done: false, warm: set.warm, duration: set.duration }
+  movement.sets.splice(menu.si + 1, 0, copy)
+}
+
+const toggleWarmSet = () => {
+  const menu = setMenu.value
+  setMenu.value = null
+  if (!menu) return
+  const set = draft.value[menu.mi]?.sets[menu.si]
+  if (set) set.warm = !set.warm
+}
+
+const dropSet = () => {
+  const menu = setMenu.value
+  setMenu.value = null
+  if (!menu) return
+  const movement = draft.value[menu.mi]
+  const set = movement?.sets[menu.si]
+  if (!movement || !set) return
+  const weight = parseFloat(set.weight) || 0
+  const nextWeight = weight > 0 ? String(Math.max(0, Math.round(weight * 0.8 * 2) / 2)) : ''
+  movement.sets.splice(menu.si + 1, 0, { weight: nextWeight, reps: set.reps, done: false, duration: set.duration })
+}
+
+const deleteSet = () => {
+  const menu = setMenu.value
+  setMenu.value = null
+  if (!menu) return
+  draft.value[menu.mi]?.sets.splice(menu.si, 1)
+}
+
+/** ===== 动作菜单 ===== */
+const openMoveMenu = (mi: number) => {
+  moveMenu.value = mi
+}
+
+const restSetIndex = ref<number | null>(null)
+const restWarmInput = ref('60')
+const restNormalInput = ref('60')
+
+const openRestSet = () => {
+  const index = moveMenu.value
+  moveMenu.value = null
+  if (index === null) return
+  restSetIndex.value = index
+  restWarmInput.value = '60'
+  restNormalInput.value = String(draft.value[index]?.restTime || 60)
+}
+
+const confirmRestSet = () => {
+  if (restSetIndex.value === null) return
+  const movement = draft.value[restSetIndex.value]
+  if (movement) movement.restTime = parseInt(restNormalInput.value, 10) || 0
+  restSetIndex.value = null
+}
+
+const sortOpen = ref(false)
+const sortList = ref<DraftMovement[]>([])
+
+const openSort = () => {
+  sortList.value = draft.value.map((movement) => ({ ...movement, sets: movement.sets.map((set) => ({ ...set })) }))
+  sortOpen.value = true
+  moveMenu.value = null
+}
+
+const moveSort = (index: number, delta: number) => {
+  const target = index + delta
+  if (target < 0 || target >= sortList.value.length) return
+  const list = sortList.value.slice()
+  const [item] = list.splice(index, 1)
+  list.splice(target, 0, item)
+  sortList.value = list
+}
+
+const saveSort = () => {
+  draft.value = sortList.value
+  sortOpen.value = false
+  expanded.value = -1
+}
+
+const pickPurpose = ref<'add' | 'replace'>('add')
+const replaceIndex = ref(-1)
+
+const replaceMovement = () => {
+  const index = moveMenu.value
+  moveMenu.value = null
+  if (index === null) return
+  replaceIndex.value = index
+  pickPurpose.value = 'replace'
+  openExercisePicker(false)
+}
+
+const deleteMovement = () => {
+  const index = moveMenu.value
+  moveMenu.value = null
+  if (index === null) return
+  uni.showModal({
+    title: '删除动作',
+    content: `确定删除「${draft.value[index]?.name || ''}」吗？该动作已完成的组也会一起移除`,
+    success: (res) => {
+      if (!res.confirm) return
+      draft.value.splice(index, 1)
+      expanded.value = -1
+    },
+  })
+}
+
+const addMovement = () => {
+  pickPurpose.value = 'add'
+  openExercisePicker(true)
+}
+
+/** ===== 设置 / 最小化 / 完成 ===== */
+const finishOpen = ref(false)
+const settingsOpen = ref(false)
+const noteOpen = ref(false)
+
+const toggleVoice = () => {
+  voiceOn.value = !voiceOn.value
+  uni.showToast({ title: voiceOn.value ? '语音播报已开启' : '语音播报已关闭', icon: 'none' })
+}
+
+const persistActive = () => {
+  if (mode.value !== 'work' || !template.value) return
+  saveActiveSession({
+    startedAt: startedAt.value,
+    elapsed: elapsed.value,
+    running: running.value,
+    title: title.value,
+    color: color.value,
+    note: note.value,
+    template: template.value,
+    draft: JSON.parse(JSON.stringify(draft.value)) as DraftMovement[],
+  })
+}
+
+const backToPrev = () => {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: '/pages/template/index' })
+}
+
+const minimize = () => {
+  if (mode.value === 'edit') {
+    saveEditAndBack()
+    return
+  }
+  persistActive()
+  closed = true
+  backToPrev()
+}
+
+const deleteTraining = () => {
+  settingsOpen.value = false
+  uni.showModal({
+    title: '删除训练',
+    content:
+      mode.value === 'edit'
+        ? '删除后不可恢复，确定删除这条训练记录吗？'
+        : '删除后本次训练进度将丢失，确定删除吗？',
+    confirmText: '删除',
+    confirmColor: '#ff3b30',
+    success: (res) => {
+      if (!res.confirm) return
+      if (mode.value === 'edit' && baseTrain.value) deleteLocalTrain(baseTrain.value.id)
+      clearActiveSession()
+      closed = true
+      backToPrev()
+    },
+  })
+}
+
+const saveAndBack = () => {
+  settingsOpen.value = false
+  if (mode.value === 'edit') {
+    saveEditAndBack()
+    return
+  }
+  persistActive()
+  closed = true
+  uni.showToast({ title: '训练已保存，可继续', icon: 'none' })
+  setTimeout(backToPrev, 250)
+}
+
+const finishWorkout = (share = false) => {
+  finishOpen.value = false
+  if (mode.value === 'edit') {
+    saveEditAndBack()
+    return
+  }
+  const tpl = template.value
+  if (!tpl) return
+  const endedAt = startedAt.value + elapsed.value * 1000
+  const named: WorkoutTemplate = { ...tpl, name: title.value.trim() || tpl.name, color: color.value || tpl.color }
+  const train = buildTrainFromDraft(named, draft.value, startedAt.value, endedAt)
+  if (!train) {
+    clearActiveSession()
+    closed = true
+    uni.showToast({ title: '未完成任何组，本次训练已丢弃', icon: 'none' })
+    setTimeout(backToPrev, 700)
+    return
+  }
+  train.note = note.value || ''
+  train.duration = Math.max(1, elapsed.value)
+  upsertLocalTrain(train)
+  clearActiveSession()
+  closed = true
+  uni.showToast({ title: share ? '训练已保存，可到历史查看' : '训练已保存', icon: 'none' })
+  setTimeout(backToPrev, 600)
+}
+
+const saveEditAndBack = () => {
+  const base = baseTrain.value
+  if (!base) {
+    backToPrev()
+    return
+  }
+  if (!countDoneSets(draft.value)) {
+    uni.showModal({
+      title: '没有已完成的组',
+      content: '是否删除这条训练记录？',
+      confirmText: '删除',
+      confirmColor: '#ff3b30',
+      success: (res) => {
+        if (!res.confirm) return
+        deleteLocalTrain(base.id)
+        closed = true
+        backToPrev()
+      },
+    })
+    return
+  }
+  const updated = applyDraftToTrain(base, draft.value, title.value, note.value)
+  updated.duration = Math.max(1, elapsed.value)
+  if (updated.start) updated.end = updated.start + updated.duration * 1000
+  upsertLocalTrain(updated)
+  closed = true
+  uni.showToast({ title: '已保存', icon: 'none' })
+  setTimeout(backToPrev, 300)
+}
+
+/** ===== 初始化 ===== */
+const initNew = (tpl: WorkoutTemplate, factor: number) => {
+  mode.value = 'work'
+  template.value = { ...tpl, name: tpl.name }
+  title.value = tpl.name
+  color.value = tpl.color || '#4c8bf5'
+  note.value = ''
+  draft.value = createDraft(tpl, factor)
+  startedAt.value = Date.now()
+  elapsed.value = 0
+  running.value = false
+  expanded.value = -1
+}
+
+const restoreActive = (active: ReturnType<typeof getActiveSession>) => {
+  if (!active) return
+  mode.value = 'work'
+  template.value = active.template
+  title.value = active.title
+  color.value = active.color || active.template.color || '#4c8bf5'
+  note.value = active.note || ''
+  startedAt.value = active.startedAt || Date.now()
+  elapsed.value = active.elapsed || 0
+  running.value = !!active.running
+  draft.value = active.draft
+  expanded.value = -1
+}
+
+const initEdit = (train: HistoryTrain) => {
+  mode.value = 'edit'
+  baseTrain.value = train
+  template.value = trainToTemplate(train, 'edit', train.title)
+  title.value = train.title
+  color.value = train.color || '#4c8bf5'
+  note.value = train.note || ''
+  draft.value = draftFromTrain(train)
+  startedAt.value = train.start || Date.now()
+  elapsed.value = train.duration || 0
+  running.value = false
+  expanded.value = -1
+}
+
+onLoad((options) => {
+  clockTimer = setInterval(() => {
+    if (running.value) elapsed.value += 1
+  }, 1000)
+
+  scanCachedAssets().then(() => {
+    tick.value++
+  })
+
+  const editId = String(options?.editTrainId || '')
+  if (editId) {
+    const trains = getCachedHistory()?.trains || []
+    const found = trains.find((item) => item.id === editId)
+    if (found) {
+      initEdit(found)
+      return
+    }
+    uni.showToast({ title: '训练记录不存在', icon: 'none' })
+    setTimeout(backToPrev, 600)
+    return
+  }
+
+  const active = getActiveSession()
+
+  if (options?.resume) {
+    if (active) {
+      restoreActive(active)
+      return
+    }
+    uni.showToast({ title: '没有进行中的训练', icon: 'none' })
+    setTimeout(backToPrev, 600)
+    return
+  }
+
+  const tpl = getTemplate(String(options?.templateId || ''))
+  if (!tpl) {
+    uni.showToast({ title: '模板不存在', icon: 'none' })
+    setTimeout(backToPrev, 600)
+    return
+  }
+
+  const parsedFactor = parseFloat(String(options?.factor || '1'))
+  const factor = Number.isFinite(parsedFactor) ? Math.min(2, Math.max(0.1, parsedFactor)) : 1
+
+  if (active && active.template?.id === tpl.id && active.draft?.length) {
+    uni.showModal({
+      title: '继续上次训练？',
+      content: `「${active.title || tpl.name}」还没有结束，已完成 ${countDoneSets(active.draft)} 组`,
+      confirmText: '继续训练',
+      cancelText: '重新开始',
+      success: (res) => {
+        if (res.confirm) restoreActive(active)
+        else {
+          clearActiveSession()
+          initNew(tpl, factor)
+        }
+      },
+    })
+    return
+  }
+
+  clearActiveSession()
+  initNew(tpl, factor)
+})
+
+onShow(async () => {
+  await scanCachedAssets()
+  tick.value++
+  const picked = takePickerResult()
+  if (!picked?.length) return
+  if (pickPurpose.value === 'replace' && replaceIndex.value >= 0) {
+    const target = draft.value[replaceIndex.value]
+    if (target) {
+      target.key = picked[0].key
+      target.name = picked[0].name
+      tick.value++
+    }
+    return
+  }
+  picked.forEach((item) => draft.value.push(createDraftMovement(item, 4)))
+  expanded.value = draft.value.length - 1
+  uni.showToast({ title: `已添加 ${picked.length} 个动作`, icon: 'none' })
+})
+
+onUnload(() => {
+  if (clockTimer) {
+    clearInterval(clockTimer)
+    clockTimer = null
+  }
+  stopRestClock()
+  if (!closed) persistActive()
+})
+</script>
+
+<style lang="scss" scoped>
+$blue: #007aff;
+$text-main: #111111;
+$text-gray: #8e8e93;
+$text-soft: #9a9a9e;
+$cell-bg: #ebebf0;
+
+.page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, #d3d3d3 0%, #e2e2e2 12%, #efefef 26%, #efefef 100%);
+}
+
+/* ===== 头部 ===== */
+.head {
+  flex-shrink: 0;
+  padding: 30rpx 32rpx 26rpx;
+
+  &__timer-row {
+    display: flex;
+    align-items: center;
+  }
+
+  &__timer {
+    font-size: 92rpx;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -1rpx;
+    color: $text-main;
+    font-variant-numeric: tabular-nums;
+
+    &--run {
+      color: $blue;
+    }
+  }
+
+  &__play {
+    width: 60rpx;
+    height: 60rpx;
+    margin-left: 22rpx;
+    border-radius: 50%;
+    background: #e3e3e6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  &__play-tri {
+    width: 0;
+    height: 0;
+    margin-left: 6rpx;
+    border-top: 14rpx solid transparent;
+    border-bottom: 14rpx solid transparent;
+    border-left: 20rpx solid #6b6b70;
+  }
+
+  &__play-pause {
+    display: flex;
+    align-items: center;
+  }
+
+  &__play-bar {
+    width: 6rpx;
+    height: 22rpx;
+    margin: 0 2rpx;
+    border-radius: 2rpx;
+    background: $blue;
+  }
+
+  &__done {
+    margin-left: auto;
+    min-width: 126rpx;
+    height: 72rpx;
+    padding: 0 26rpx;
+    box-sizing: border-box;
+    border-radius: 999rpx;
+    background: $blue;
+    color: #ffffff;
+    font-size: 30rpx;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      opacity: 0.85;
+    }
+  }
+
+  &__title-row {
+    display: flex;
+    align-items: center;
+    margin-top: 30rpx;
+  }
+
+  &__pen {
+    width: 34rpx;
+    height: 34rpx;
+    margin-right: 14rpx;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    height: 60rpx;
+    font-size: 36rpx;
+    font-weight: 500;
+    color: $text-main;
+  }
+
+  &__stats {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-left: 16rpx;
+  }
+
+  &__stat {
+    font-size: 24rpx;
+    line-height: 1.45;
+    color: $text-gray;
+  }
+}
+
+/* ===== 列表容器 ===== */
+.sheet {
+  flex: 1;
+  min-height: 0;
+  border-radius: 44rpx 44rpx 0 0;
+  background: #f5f5f5;
+  overflow: hidden;
+}
+
+.body {
+  height: 100%;
+  padding: 22rpx 22rpx 0;
+  box-sizing: border-box;
+}
+
+.card {
+  margin-bottom: 20rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 36rpx;
+  background: #ffffff;
+  box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, 0.025);
+
+  &__head {
+    display: flex;
+    align-items: center;
+  }
+
+  &__thumb {
+    width: 140rpx;
+    height: 140rpx;
+    flex-shrink: 0;
+    margin-right: 20rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  &__img {
+    width: 138rpx;
+    height: 138rpx;
+  }
+
+  &__ph {
+    font-size: 48rpx;
+    color: $text-gray;
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__line {
+    display: flex;
+    align-items: center;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    font-size: 38rpx;
+    font-weight: 500;
+    color: $text-main;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__volume {
+    flex-shrink: 0;
+    margin-left: 10rpx;
+    font-size: 26rpx;
+    color: $text-soft;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__divider {
+    width: 2rpx;
+    height: 30rpx;
+    margin: 0 16rpx;
+    background: #dedee2;
+  }
+
+  &__gear {
+    width: 46rpx;
+    height: 46rpx;
+    flex-shrink: 0;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007AFF'%3E%3Cpath fill-rule='evenodd' d='M11.078 2.25c-.917 0-1.687.69-1.792 1.604l-.09.786a.75.75 0 0 1-.533.635 7.5 7.5 0 0 0-.978.566.75.75 0 0 1-.81-.057l-.64-.46c-.747-.536-1.79-.32-2.27.47l-.85 1.473c-.48.83-.2 1.88.62 2.37l.7.416a.75.75 0 0 1 .37.65c-.01.34-.01.68 0 1.02a.75.75 0 0 1-.37.65l-.7.416c-.82.49-1.1 1.54-.62 2.37l.85 1.473c.48.79 1.523 1.006 2.27.47l.64-.46a.75.75 0 0 1 .81-.057c.32.2.646.39.978.566a.75.75 0 0 1 .533.635l.09.786c.105.914.875 1.604 1.792 1.604h1.704c.917 0 1.687-.69 1.792-1.604l.09-.786a.75.75 0 0 1 .533-.635c.332-.176.658-.366.978-.566a.75.75 0 0 1 .81.057l.64.46c.747.536 1.79.32 2.27-.47l.85-1.473c.48-.83.2-1.88-.62-2.37l-.7-.416a.75.75 0 0 1-.37-.65c.01-.34.01-.68 0-1.02a.75.75 0 0 1 .37-.65l.7-.416c.82-.49 1.1-1.54.62-2.37l-.85-1.473c-.48-.79-1.523-1.006-2.27-.47l-.64.46a.75.75 0 0 1-.81.057 7.5 7.5 0 0 0-.978-.566.75.75 0 0 1-.533-.635l-.09-.786c-.105-.914-.875-1.604-1.792-1.604h-1.704ZM12 15.75a3.75 3.75 0 1 1 0-7.5 3.75 3.75 0 0 1 0 7.5Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+  }
+
+  &__sets {
+    display: block;
+    margin-top: 14rpx;
+    font-size: 26rpx;
+    color: $text-gray;
+  }
+
+  &__dots {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 12rpx;
+  }
+
+  &__dot {
+    width: 14rpx;
+    height: 14rpx;
+    margin: 0 10rpx 4rpx 0;
+    border-radius: 50%;
+    background: #d2d2d6;
+
+    &--on {
+      background: $blue;
+    }
+  }
+}
+
+.card--open {
+  padding-bottom: 24rpx;
+}
+
+.panel {
+  margin-top: 18rpx;
+
+  &__note {
+    height: 66rpx;
+    padding: 0 4rpx;
+    font-size: 32rpx;
+    color: $text-main;
+  }
+
+  &__note-ph {
+    color: #a8a8ad;
+    font-size: 32rpx;
+  }
+}
+
+.clock-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 70rpx;
+  padding: 0 24rpx 0 16rpx;
+  margin: 6rpx 0 20rpx;
+  border-radius: 35rpx;
+  background: #e9e9ee;
+
+  &__tick {
+    width: 40rpx;
+    height: 40rpx;
+    line-height: 40rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: #c9c9cf;
+    color: #ffffff;
+    font-size: 24rpx;
+    margin-right: 10rpx;
+  }
+
+  &__text {
+    font-size: 30rpx;
+    color: #3a3a3c;
+  }
+
+  &--on .clock-chip__tick {
+    background: $blue;
+  }
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 14rpx;
+
+  &__index {
+    width: 92rpx;
+    height: 96rpx;
+    line-height: 96rpx;
+    flex-shrink: 0;
+    margin-right: 10rpx;
+    text-align: center;
+    border-radius: 20rpx;
+    background: $cell-bg;
+    font-size: 38rpx;
+    font-weight: 600;
+    color: $text-main;
+
+    &--warm {
+      color: #f29a1f;
+      font-size: 30rpx;
+    }
+  }
+
+  &__tail {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    padding-left: 6rpx;
+  }
+
+  &__time {
+    font-size: 22rpx;
+    color: #3a3a3c;
+    line-height: 1.2;
+    margin-bottom: 6rpx;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__more {
+    height: 44rpx;
+    padding: 0 10rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__dots {
+    color: $blue;
+    font-size: 30rpx;
+    font-weight: 700;
+    letter-spacing: 2rpx;
+  }
+}
+
+.set-cell {
+  position: relative;
+  width: 112rpx;
+  height: 96rpx;
+  margin-right: 10rpx;
+  flex-shrink: 0;
+  border-radius: 20rpx;
+  background: $cell-bg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+
+  &__unit {
+    position: absolute;
+    left: 12rpx;
+    top: 10rpx;
+    font-size: 20rpx;
+    line-height: 1;
+    color: $text-gray;
+  }
+
+  &__input {
+    width: 100%;
+    height: 100%;
+    padding-top: 22rpx;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: 36rpx;
+    font-weight: 500;
+    color: $text-main;
+
+    &--sm {
+      font-size: 26rpx;
+      padding-top: 26rpx;
+    }
+  }
+
+  &__ph {
+    color: #b0b0b5;
+    font-size: 22rpx;
+  }
+
+  &--done {
+    background: $blue;
+
+    .set-cell__unit {
+      color: rgba(255, 255, 255, 0.75);
+    }
+
+    .set-cell__input {
+      color: #ffffff;
+    }
+  }
+}
+
+.set-check {
+  width: 116rpx;
+  height: 96rpx;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+  border-radius: 20rpx;
+  background: $cell-bg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &__tick {
+    font-size: 52rpx;
+    font-weight: 300;
+    line-height: 1;
+    color: #b9b9bf;
+  }
+
+  &--done {
+    background: $blue;
+
+    .set-check__tick {
+      color: #ffffff;
+    }
+  }
+}
+
+.add-set {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 70rpx;
+  margin-top: 4rpx;
+  border-radius: 18rpx;
+  border: 2rpx dashed #d6d6da;
+  font-size: 26rpx;
+  color: $text-gray;
+
+  &__plus {
+    margin-right: 8rpx;
+    font-size: 30rpx;
+  }
+}
+
+.empty-tip {
+  padding: 120rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: $text-gray;
+}
+
+.tail {
+  height: 40rpx;
+}
+
+/* ===== 底部栏 ===== */
+.footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 12rpx 8rpx calc(12rpx + env(safe-area-inset-bottom));
+  background: #f2f2f4;
+
+  &__item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__ico {
+    width: 48rpx;
+    height: 48rpx;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+
+    &--min {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232c2c2e' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='4'/%3E%3Cpath d='M20 4l-5 5M15 5v4h4M4 20l5-5M9 19v-4H5'/%3E%3C/svg%3E");
+    }
+
+    &--note {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232c2c2e' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6'/%3E%3Cpath d='M8 8h6M8 13h4'/%3E%3Cpath d='M17.5 12.5l3.5 3.5-4.5 4.5H13v-3.5z'/%3E%3C/svg%3E");
+    }
+
+    &--set {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%232c2c2e'%3E%3Crect x='3' y='3' width='7.5' height='7.5' rx='2'/%3E%3Crect x='13.5' y='3' width='7.5' height='7.5' rx='2'/%3E%3Crect x='3' y='13.5' width='7.5' height='7.5' rx='2'/%3E%3Crect x='13.5' y='13.5' width='7.5' height='7.5' rx='2'/%3E%3C/svg%3E");
+    }
+  }
+
+  &__plus {
+    width: 52rpx;
+    height: 52rpx;
+    line-height: 48rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: $blue;
+    color: #ffffff;
+    font-size: 40rpx;
+    font-weight: 500;
+  }
+
+  &__label {
+    margin-top: 6rpx;
+    font-size: 24rpx;
+    color: #3a3a3c;
+  }
+}
+
+/* ===== 休息计时 ===== */
+.rest-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rest-card {
+  width: 576rpx;
+  padding: 26rpx 26rpx 34rpx;
+  box-sizing: border-box;
+  border-radius: 40rpx;
+  background: #2c2c2e;
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__pill {
+    height: 64rpx;
+    padding: 0 26rpx;
+    border-radius: 18rpx;
+    background: $blue;
+    color: #ffffff;
+    font-size: 28rpx;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &--off {
+      background: #48484a;
+      color: #b0b0b5;
+    }
+  }
+
+  &__title {
+    display: block;
+    margin-top: 30rpx;
+    text-align: center;
+    font-size: 36rpx;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    margin-top: 44rpx;
+  }
+
+  &__adj {
+    width: 130rpx;
+    height: 88rpx;
+    margin-right: 20rpx;
+    border-radius: 18rpx;
+    background: #000000;
+    color: #ffffff;
+    font-size: 32rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__ok {
+    flex: 1;
+    height: 88rpx;
+    border-radius: 18rpx;
+    background: $blue;
+    color: #ffffff;
+    font-size: 34rpx;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__tip {
+    margin-top: 30rpx;
+    padding: 22rpx 24rpx;
+    border-radius: 22rpx;
+    background: #ff9500;
+    color: #ffffff;
+    font-size: 27rpx;
+    line-height: 1.5;
+    font-weight: 500;
+  }
+}
+
+.rest-ring {
+  width: 380rpx;
+  height: 380rpx;
+  margin: 34rpx auto 0;
+  border-radius: 50%;
+  padding: 16rpx;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &__inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #2c2c2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__time {
+    font-size: 88rpx;
+    font-weight: 500;
+    color: #ffffff;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__dash {
+    width: 56rpx;
+    height: 4rpx;
+    margin-top: 20rpx;
+    border-radius: 2rpx;
+    background: #6b6b70;
+  }
+
+  &__total {
+    margin-top: 12rpx;
+    font-size: 30rpx;
+    color: #9a9a9e;
+  }
+}
+
+.rest-ball {
+  position: fixed;
+  right: 14rpx;
+  bottom: 160rpx;
+  z-index: 55;
+  width: 148rpx;
+  height: 148rpx;
+  border-radius: 50%;
+  padding: 10rpx;
+  box-sizing: border-box;
+
+  &__ring {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    padding: 8rpx;
+    box-sizing: border-box;
+  }
+
+  &__inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #0d0d0f;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__time {
+    font-size: 32rpx;
+    font-weight: 600;
+    color: #ffffff;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__total {
+    margin-top: 2rpx;
+    font-size: 22rpx;
+    color: #b0b0b5;
+  }
+}
+
+/* ===== 弹层通用 ===== */
+.modal-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== 完成弹窗 ===== */
+.finish-card {
+  width: 640rpx;
+  padding: 50rpx 40rpx 40rpx;
+  box-sizing: border-box;
+  border-radius: 44rpx;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  &__emoji {
+    font-size: 140rpx;
+    line-height: 1.1;
+  }
+
+  &__title {
+    margin-top: 22rpx;
+    font-size: 44rpx;
+    font-weight: 700;
+    color: #1c1c1e;
+  }
+
+  &__sub {
+    margin-top: 22rpx;
+    font-size: 34rpx;
+    color: #8e8e93;
+  }
+
+  &__share {
+    margin-top: 56rpx;
+    min-width: 420rpx;
+    height: 104rpx;
+    padding: 0 48rpx;
+    box-sizing: border-box;
+    border-radius: 52rpx;
+    background: $blue;
+    color: #ffffff;
+    font-size: 36rpx;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      opacity: 0.88;
+    }
+  }
+
+  &__plain {
+    margin-top: 44rpx;
+    font-size: 36rpx;
+    font-weight: 600;
+    color: #8e8e93;
+  }
+
+  &__cancel {
+    margin-top: 42rpx;
+    font-size: 34rpx;
+    color: #8e8e93;
+  }
+}
+
+/* ===== 设置底部弹层 ===== */
+.settings-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 75;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.settings-sheet {
+  border-radius: 40rpx 40rpx 0 0;
+  background: #f2f2f4;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.settings-grid {
+  display: flex;
+  padding: 40rpx 20rpx 36rpx;
+}
+
+.settings-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  &__box {
+    width: 112rpx;
+    height: 112rpx;
+    border-radius: 26rpx;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &--on {
+      background: #e3efff;
+      box-shadow: inset 0 0 0 3rpx $blue;
+    }
+  }
+
+  &__emoji {
+    font-size: 50rpx;
+    line-height: 1;
+  }
+
+  &__label {
+    margin-top: 16rpx;
+    font-size: 25rpx;
+    color: #333333;
+  }
+}
+
+.settings-cancel {
+  height: 120rpx;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  color: #111111;
+}
+
+/* ===== 写心得 ===== */
+.note-page {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 85;
+  display: flex;
+  flex-direction: column;
+  background: #f0f0f0;
+
+  &__top {
+    flex-shrink: 0;
+    padding: 18rpx 26rpx 0;
+  }
+
+  &__back {
+    width: 110rpx;
+    height: 110rpx;
+    border-radius: 50%;
+    background: #d4d4d6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32rpx;
+    color: #111111;
+  }
+
+  &__input {
+    flex: 1;
+    width: 100%;
+    padding: 40rpx 34rpx;
+    box-sizing: border-box;
+    font-size: 34rpx;
+    line-height: 1.7;
+    color: #111111;
+  }
+
+  &__ph {
+    color: #a8a8ad;
+    font-size: 34rpx;
+    line-height: 1.7;
+  }
+}
+
+/* ===== 菜单 ===== */
+.menu-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.menu-card {
+  width: 430rpx;
+  margin-right: 30rpx;
+  padding: 8rpx 0;
+  border-radius: 28rpx;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  height: 100rpx;
+  padding: 0 34rpx;
+  font-size: 32rpx;
+  color: $text-main;
+
+  &:active {
+    background: #f5f5f5;
+  }
+
+  &--danger {
+    border-top: 1rpx solid #ededed;
+    color: #ff3b30;
+  }
+
+  &__ico {
+    width: 44rpx;
+    margin-right: 6rpx;
+    font-size: 32rpx;
+
+    &--blue {
+      color: $blue;
+    }
+
+    &--red {
+      color: #ff3b30;
+    }
+  }
+}
+
+/* ===== 组间休息设置 ===== */
+.restset-card {
+  width: 600rpx;
+  padding: 40rpx 34rpx 34rpx;
+  box-sizing: border-box;
+  border-radius: 36rpx;
+  background: #ffffff;
+
+  &__title {
+    display: block;
+    font-size: 34rpx;
+    font-weight: 700;
+    color: $text-main;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  &__label {
+    display: block;
+    margin-top: 30rpx;
+    font-size: 28rpx;
+    color: #6b6b70;
+  }
+
+  &__input {
+    margin-top: 14rpx;
+    height: 88rpx;
+    padding: 0 26rpx;
+    border-radius: 18rpx;
+    background: #f0f0f3;
+    font-size: 34rpx;
+    color: $text-main;
+  }
+
+  &__actions {
+    display: flex;
+    margin-top: 44rpx;
+  }
+
+  &__cancel,
+  &__save {
+    flex: 1;
+    height: 88rpx;
+    border-radius: 22rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32rpx;
+  }
+
+  &__cancel {
+    margin-right: 20rpx;
+    background: #f0f0f3;
+    color: #3a3a3c;
+  }
+
+  &__save {
+    background: $blue;
+    color: #ffffff;
+    font-weight: 600;
+  }
+}
+
+/* ===== 动作排序 ===== */
+.sort-page {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: #dcdcdc;
+
+  &__tip {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20rpx 24rpx;
+    background: #f3f3f3;
+  }
+
+  &__tip-icon {
+    margin-right: 10rpx;
+    font-size: 30rpx;
+  }
+
+  &__tip-text {
+    font-size: 27rpx;
+    color: #4a4a4e;
+  }
+
+  &__list {
+    flex: 1;
+    min-height: 0;
+  }
+
+  &__bar {
+    flex-shrink: 0;
+    display: flex;
+    height: 110rpx;
+  }
+
+  &__save,
+  &__cancel {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 34rpx;
+  }
+
+  &__save {
+    background: $blue;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  &__cancel {
+    background: #ffffff;
+    color: #4a4a4e;
+  }
+}
+
+.sort-row {
+  display: flex;
+  align-items: center;
+  height: 154rpx;
+  padding: 0 30rpx;
+  background: #ffffff;
+  border-bottom: 1rpx solid #dcdcdc;
+
+  &__thumb {
+    width: 96rpx;
+    height: 96rpx;
+    margin-right: 24rpx;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14rpx;
+    background: #f6f6f6;
+    overflow: hidden;
+  }
+
+  &__img {
+    width: 92rpx;
+    height: 92rpx;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    font-size: 34rpx;
+    color: $text-main;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &__ops {
+    display: flex;
+    align-items: center;
+  }
+
+  &__btn {
+    width: 62rpx;
+    height: 62rpx;
+    line-height: 58rpx;
+    margin-left: 12rpx;
+    text-align: center;
+    border-radius: 50%;
+    border: 2rpx solid #cfcfcf;
+    font-size: 30rpx;
+    color: #4a4a4e;
+
+    &--off {
+      opacity: 0.28;
+    }
+  }
+}
+</style>

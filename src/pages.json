@@ -163,6 +163,34 @@
       }
     },
     {
+      "path": "pages/template/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "训练模板"
+      }
+    },
+    {
+      "path": "pages/template/detail/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "模板详情"
+      }
+    },
+    {
+      "path": "pages/template/edit/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "模版编辑"
+      }
+    },
+    {
+      "path": "pages/workout/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "训练中"
+      }
+    },
+    {
       "path": "pages/settings/index",
       "style": {
         "navigationStyle": "custom",
