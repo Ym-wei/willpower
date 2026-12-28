@@ -71,12 +71,14 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { resolveMovementKind, resolveCardioUnit } from '@/shared/constant/officialMovementType'
 import {
   countTemplateSets,
   getTemplate,
   type TemplateSetSeed,
   type WorkoutTemplate,
 } from '@/shared/utils/templateStore'
+import { formatCardioDuration } from '@/shared/utils/workoutSession'
 
 const FACTORS = [
   { label: '100%', value: 1 },
@@ -94,8 +96,15 @@ const totalSets = computed(() => (tpl.value ? countTemplateSets(tpl.value) : 0))
 const trimNumber = (value: number) => String(Math.round(value * 100) / 100)
 
 const setText = (movement: WorkoutTemplate['movements'][number], set: TemplateSetSeed) => {
-  if (movement.cardio || set.unit === 'km') {
-    return set.weight > 0 ? `${trimNumber(set.weight)}km` : '距离待填'
+  const kind = resolveMovementKind(movement)
+  const durationText = set.time ? formatCardioDuration(set.time) : ''
+  if (kind === 'record') return durationText ? `用时 ${durationText}` : '用时待填'
+  if (kind === 'cardio') {
+    const unit = resolveCardioUnit(movement.key, set.unit || 'km')
+    const parts: string[] = []
+    if (set.weight > 0) parts.push(`${trimNumber(set.weight)}${unit}`)
+    if (durationText) parts.push(`用时 ${durationText}`)
+    return parts.length ? parts.join(' · ') : unit === 'km' ? '距离待填' : '待填写'
   }
   const tags: string[] = []
   if (set.setType === '热') tags.push('热身')

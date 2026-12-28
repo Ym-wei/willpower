@@ -16,13 +16,10 @@
           <text class="iconfont icon-guanbi" />
         </view>
       </view>
-      <view v-if="!pickMode" class="bind" @click="goBind">
-        <text class="bind__text">配图</text>
       </view>
-    </view>
 
     <view v-if="!hasAccess" class="notice">
-      <text class="notice__text">未绑定 Gitee，精确 webp 缓存不可用；官方视频和在线动图仍可加载</text>
+      <text class="notice__text">绑定 Gitee 仓库后，动作动图会自动下载并缓存到本机，之后离线也能看</text>
       <text class="notice__btn" @click="goBackup">去绑定</text>
     </view>
 
@@ -101,34 +98,6 @@
         {{ multi ? '完成' : '取消' }}
       </view>
     </view>
-
-    <view v-if="active" class="modal">
-      <view class="modal__mask" @click="active = null" />
-      <view class="modal__panel">
-        <view class="modal__thumb">
-          <video
-            v-if="videoOf(active)"
-            class="modal__video"
-            :src="videoOf(active)"
-            autoplay
-            muted
-            loop
-            controls
-            object-fit="contain"
-          />
-          <image v-else-if="srcOf(active)" class="modal__img" :src="srcOf(active)" mode="aspectFit" />
-          <text v-else class="card__ph">{{ active.name.slice(0, 1) }}</text>
-        </view>
-        <view class="modal__info">
-          <text class="modal__name">{{ active.name }}</text>
-          <text class="modal__sub">{{ partLabel }} · {{ active.equip || '其他' }}</text>
-          <text v-if="active.equipments.length" class="modal__sub">{{ active.equipments.join(' / ') }}</text>
-          <text class="modal__sub">{{
-            videoOf(active) ? '官方演示视频' : srcOf(active) ? '官方精确动图' : '暂无官方素材'
-          }}</text>
-        </view>
-      </view>
-    </view>
   </view>
 </template>
 
@@ -138,10 +107,9 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
 import { filterCatalogItems, getEquipmentChips, groupCatalogByEquipment } from '@/shared/utils/catalogView'
-import { getMap } from '@/shared/utils/fitMap'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { setPickerResult } from '@/shared/utils/exercisePicker'
-import { assetSrc, hasAssetAccess, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { hasAssetAccess, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 
 const parts: CatalogPart[] = EXERCISE_CATALOG
 const partKey = ref(parts[0].key)
@@ -149,8 +117,6 @@ const subKey = ref('')
 const equipKey = ref('')
 const keyword = ref('')
 const tick = ref(0)
-const bindings = ref<Record<string, string>>({ ...getMap() })
-const active = ref<CatalogItem | null>(null)
 const hasAccess = ref(hasAssetAccess())
 
 /** 从训练/模板编辑页进入的选择模式：点卡片勾选，完成回传 */
@@ -180,19 +146,13 @@ const videoOf = (item: CatalogItem | null) => mediaOf(item)?.video || ''
 const srcOf = (item: CatalogItem | null) => {
   void tick.value
   if (!item) return ''
-  const media = getExerciseMedia(item.key)
-  if (media.image) return media.image
-  // 旧映射只在官方完全没有素材时兜底，避免模糊匹配顶替官方精确素材
-  if (media.kind === 'none' && bindings.value[item.key]) return assetSrc(bindings.value[item.key])
-  return ''
+  return getExerciseMedia(item.key).image || ''
 }
 
 const assetFilesOf = (items: CatalogItem[]) =>
   items.flatMap((item) => {
     const media = getExerciseMedia(item.key)
-    if (media.asset) return [media.asset]
-    if (media.kind === 'none' && bindings.value[item.key]) return [bindings.value[item.key]]
-    return []
+    return media.asset ? [media.asset] : []
   })
 
 const switchPart = (key: string) => {
@@ -214,7 +174,7 @@ const switchEquip = (value: string) => {
 }
 
 const openItem = (item: CatalogItem) => {
-  active.value = item
+  uni.navigateTo({ url: `/pages/exercise/detail/index?key=${encodeURIComponent(item.key)}` })
 }
 
 const isPicked = (item: CatalogItem) => pickMode.value && picked.value.some((pickedItem) => pickedItem.key === item.key)
@@ -260,16 +220,11 @@ watch(groups, () => {
 
 onShow(async () => {
   hasAccess.value = hasAssetAccess()
-  bindings.value = { ...getMap() }
   await scanCachedAssets()
   tick.value++
   const files = groups.value.flatMap((group) => assetFilesOf(group.items))
   prefetchAssets(files, 4)
 })
-
-const goBind = () => {
-  uni.navigateTo({ url: '/pages/exercise/bind/index' })
-}
 
 const goBackup = () => {
   uni.navigateTo({ url: '/pages/backup/index' })
@@ -333,24 +288,6 @@ const goBackup = () => {
       font-size: 22rpx;
       color: $text-muted;
     }
-  }
-}
-
-.bind {
-  flex-shrink: 0;
-  height: 68rpx;
-  padding: 0 22rpx;
-  margin-left: 12rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999rpx;
-  background: $color-surface;
-  border: 1rpx solid $color-border;
-
-  &__text {
-    font-size: 24rpx;
-    color: $text-secondary;
   }
 }
 
@@ -585,80 +522,6 @@ const goBackup = () => {
 
 .tail {
   height: 40rpx;
-}
-
-.modal {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 20;
-
-  &__mask {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.45);
-  }
-
-  &__panel {
-    position: absolute;
-    left: 60rpx;
-    right: 60rpx;
-    top: 50%;
-    transform: translateY(-50%);
-    padding: 24rpx;
-    border-radius: 24rpx;
-    background: $color-surface;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  &__thumb {
-    width: 100%;
-    height: 420rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #ffffff;
-    border-radius: 16rpx;
-    overflow: hidden;
-  }
-
-  &__img {
-    width: 100%;
-    height: 100%;
-  }
-
-  &__video {
-    width: 100%;
-    height: 100%;
-    background: #000000;
-  }
-
-  &__info {
-    margin-top: 20rpx;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  &__name {
-    font-size: 32rpx;
-    font-weight: 600;
-    color: $text-title;
-  }
-
-  &__sub {
-    margin-top: 8rpx;
-    font-size: 23rpx;
-    color: $text-muted;
-  }
 }
 
 /* ===== 动作选择模式 ===== */

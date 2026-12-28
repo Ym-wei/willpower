@@ -1,8 +1,8 @@
 @font-face {
   font-family: "iconfont"; /* Project id 5259584 */
-  src: url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.woff2?t=1797838531003') format('woff2'),
-  url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.woff?t=1797838531003') format('woff'),
-  url('https://at.alicdn.com/t/c/font_5259584_62g3j97k8ve.ttf?t=1797838531003') format('truetype');
+  src: url('https://at.alicdn.com/t/c/font_5259584_b0rxn6xu2k.woff2?t=1798447704450') format('woff2'),
+  url('https://at.alicdn.com/t/c/font_5259584_b0rxn6xu2k.woff?t=1798447704450') format('woff'),
+  url('https://at.alicdn.com/t/c/font_5259584_b0rxn6xu2k.ttf?t=1798447704450') format('truetype');
 }
 
 .iconfont {
@@ -11,6 +11,14 @@
   font-style: normal;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-shezhi1:before {
+  content: "\e643";
+}
+
+.icon-gengduomore10:before {
+  content: "\e61e";
 }
 
 .icon-qingtian:before {

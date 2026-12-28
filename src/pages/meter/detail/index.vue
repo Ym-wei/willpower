@@ -1,7 +1,10 @@
 <template>
   <common-nav-bar :title="record ? `${formatRecordMonth(record.date)} 抄表明细` : '抄表明细'">
     <template #right>
-      <text v-if="record" class="nav-bar-del" @click="onDelete">删除</text>
+      <view v-if="record" class="nav-bar-actions">
+        <text class="nav-bar-actions__item" @click="onEdit">修改</text>
+        <text class="nav-bar-actions__item" @click="onDelete">删除</text>
+      </view>
     </template>
   </common-nav-bar>
   <view class="page" :style="[themeVarsRef]">
@@ -81,7 +84,7 @@
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
 import { computed, nextTick, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { roomStyle } from '@/shared/utils/roomColors'
 import {
   deleteMeterRecord,
@@ -100,9 +103,8 @@ const template = ref<MeterTemplateItem[]>([])
 const loading = ref(true)
 const activeIndex = ref(0)
 
-onLoad(async (query: any) => {
+onLoad((query: any) => {
   recordId.value = Number(query?.id || 0)
-  await load()
 })
 
 const load = async () => {
@@ -113,10 +115,18 @@ const load = async () => {
     const index = list.findIndex((item) => Number(item.id) === recordId.value)
     record.value = index > -1 ? list[index] : null
     prevRecord.value = index > -1 ? list[index + 1] || null : null
+    if (record.value?.items.length) {
+      activeIndex.value = Math.min(Math.max(activeIndex.value, 0), record.value.items.length - 1)
+    } else {
+      activeIndex.value = 0
+    }
   } finally {
     loading.value = false
   }
 }
+
+// 从修改页返回后重新加载，展示最新读数
+onShow(load)
 
 const onSwiperChange = (event: any) => {
   const current = Number(event?.detail?.current)
@@ -292,13 +302,33 @@ const drawShareCanvas = (
   ctx.setFontSize(22)
   ctx.fillText(formatRecordTime(current.date), pad, 104)
 
-  // 房号
+  // 房号（与明细页同字号：60rpx 按画布宽度换算）
+  const roomText = String(item.room || '')
+  const roomFont = Math.round((60 * width) / 750)
+  const roomH = Math.round(roomFont * 1.7)
+  const roomPadX = Math.round(roomFont * 0.6)
+  ctx.setFontSize(roomFont)
+  let roomTextW = 0
+  try {
+    const metrics = ctx.measureText(roomText)
+    roomTextW = Number(metrics?.width) || 0
+  } catch (e) {
+    // 个别环境不支持 measureText，走下方估算
+  }
+  if (!roomTextW) {
+    roomTextW = Array.from(roomText).reduce(
+      (total, char) => total + (char.charCodeAt(0) > 255 ? roomFont : roomFont * 0.6),
+      0
+    )
+  }
+  const roomW = Math.max(Math.round(roomFont * 2.6), Math.ceil(roomTextW + roomPadX * 2))
+  const roomTop = Math.round((140 - roomH) / 2)
+  const roomLeft = width - pad - roomW
   ctx.setFillStyle('#2f6bff')
-  ctx.fillRect(width - pad - 140, 44, 140, 60)
+  ctx.fillRect(roomLeft, roomTop, roomW, roomH)
   ctx.setFillStyle('#ffffff')
-  ctx.setFontSize(28)
   ctx.setTextAlign('center')
-  ctx.fillText(item.room, width - pad - 70, 84)
+  ctx.fillText(roomText, roomLeft + roomW / 2, roomTop + roomH / 2 + roomFont * 0.36)
   ctx.setTextAlign('left')
 
   // 本月 / 上月 / 差额
@@ -517,6 +547,12 @@ const goBack = () => {
   uni.navigateBack()
 }
 
+const onEdit = () => {
+  const current = record.value
+  if (!current) return
+  uni.navigateTo({ url: `/pages/meter/add/index?id=${current.id}` })
+}
+
 const onDelete = () => {
   const current = record.value
   if (!current) return
@@ -630,14 +666,14 @@ const onDelete = () => {
 }
 
 .room-cell {
-  min-width: 140rpx;
-  height: 70rpx;
-  line-height: 70rpx;
-  padding: 0 18rpx;
+  min-width: 180rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  padding: 0 24rpx;
   box-sizing: border-box;
   text-align: center;
   border-radius: $smallRadius;
-  font-size: 36rpx;
+  font-size: 60rpx;
   font-weight: 700;
   flex-shrink: 0;
 }

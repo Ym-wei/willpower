@@ -108,6 +108,7 @@
                 v-for="item in visibleColumns"
                 :key="item.ci"
                 class="table__cell"
+                :class="{ 'table__cell--date': item.col.type === 'date' }"
                 :style="{ width: colWidth(item.col, item.ci) }"
               >
                 <!-- 单选 / 多选：以带颜色的 tag 展示 -->
@@ -124,16 +125,23 @@
                     —
                   </text>
                 </view>
-                <text
-                  v-else
-                  class="table__value"
-                  :class="{
-                    'table__value--empty': !entry.row[item.ci],
-                    'table__value--wrap': shouldWrap(entry.row[item.ci]),
-                  }"
-                >
-                  {{ cellText(item.col, entry.row[item.ci]) || '—' }}
-                </text>
+                <template v-else>
+                  <text
+                    class="table__value"
+                    :class="{
+                      'table__value--empty': !entry.row[item.ci],
+                      'table__value--wrap': shouldWrap(entry.row[item.ci]),
+                    }"
+                  >
+                    {{ cellText(item.col, entry.row[item.ci]) || '—' }}
+                  </text>
+                  <text
+                    v-if="item.col.type === 'date' && dateGap(item.ci, entry.ri) !== null"
+                    class="table__day-tag"
+                  >
+                    {{ dateGap(item.ci, entry.ri) }}
+                  </text>
+                </template>
               </view>
             </view>
             <!-- 合计行：数值列求和 -->
@@ -666,6 +674,49 @@ const cellText = (col: FieldDraft, value: unknown): string => {
   if (m) return `${m[1].slice(2)}-${pad(Number(m[2]))}${pad(Number(m[3]))}`
   return raw
 }
+/** 解析日期单元格为 UTC 毫秒时间戳，无法解析返回 null */
+const parseDateValue = (value: unknown): number | null => {
+  const raw = String(value ?? '').trim()
+  if (!raw) return null
+  const m = raw.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/) || raw.match(/^(\d{4})(\d{2})(\d{2})$/)
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  const time = Date.UTC(y, mo - 1, d)
+  const date = new Date(time)
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null
+  return time
+}
+
+/** 日期列每行距离上一次（更早一条）日期的天数：按列索引 → 原始行索引缓存 */
+const dateGapMap = computed(() => {
+  const result: Record<number, Record<number, number>> = {}
+  columns.value.forEach((col, ci) => {
+    if (col.type !== 'date') return
+    const entries: { ri: number; time: number }[] = []
+    rows.value.forEach((row, ri) => {
+      const time = parseDateValue(row[ci])
+      if (time !== null) entries.push({ ri, time })
+    })
+    // 同一天可能有多条记录：按去重后的日期升序找前一个更早日期
+    const uniqueTimes = Array.from(new Set(entries.map((entry) => entry.time))).sort((a, b) => a - b)
+    const prevGap: Record<number, number> = {}
+    for (let i = 1; i < uniqueTimes.length; i++) {
+      prevGap[uniqueTimes[i]] = Math.round((uniqueTimes[i] - uniqueTimes[i - 1]) / 86400000)
+    }
+    const perRow: Record<number, number> = {}
+    entries.forEach((entry) => {
+      const gap = prevGap[entry.time]
+      if (gap !== undefined) perRow[entry.ri] = gap
+    })
+    result[ci] = perRow
+  })
+  return result
+})
+
+const dateGap = (ci: number, ri: number): number | null => dateGapMap.value[ci]?.[ri] ?? null
+
 /** 内容超过 15 字符才换行完整显示，否则保持单行不省略 */
 const shouldWrap = (value: unknown) => String(value ?? '').length > 15
 const popupHeight = computed(() => {
@@ -1335,6 +1386,24 @@ const onDelete = () => {
     color: $text-muted;
     background: $color-surface;
     border-radius: 6rpx;
+  }
+
+  // 日期列：右下角小 tag 展示距上次记录天数（absolute 定位，不影响单元格原有间距）
+  &__cell--date {
+    position: relative;
+  }
+
+  &__day-tag {
+    position: absolute;
+    right: 6rpx;
+    bottom: 2rpx;
+    padding: 0 5rpx;
+    border-radius: 4rpx;
+    background: rgba(var(--theme-color-rgb), 0.1);
+    font-size: 15rpx;
+    line-height: 21rpx;
+    color: $theme-color;
+    white-space: nowrap;
   }
 
   &__del {

@@ -17,7 +17,7 @@
       @input="input"
       @confirm="search"
     />
-    <text v-if="selfValue?.length && close && !disabled" class="iconfont icon-guanbi1" @click="clickClose" />
+    <text v-if="selfValue?.length && close && !disabled" class="iconfont icon-guanbi" @click="clickClose" />
   </view>
 </template>
 

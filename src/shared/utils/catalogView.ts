@@ -1,4 +1,20 @@
-import { EQUIP_LABEL, EQUIP_ORDER, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+import {
+  EQUIP_LABEL,
+  EQUIP_ORDER,
+  EXERCISE_CATALOG,
+  type CatalogItem,
+  type CatalogPart,
+} from '@/shared/constant/exerciseCatalog'
+
+/** 动作 key -> 一级部位中文名（用于模板弹层等只有 key 的场景） */
+const PART_LABEL_BY_KEY = new Map<string, string>()
+EXERCISE_CATALOG.forEach((part) => {
+  part.items.forEach((item) => {
+    if (!PART_LABEL_BY_KEY.has(item.key)) PART_LABEL_BY_KEY.set(item.key, part.label)
+  })
+})
+
+export const getPartLabelOf = (key?: string) => (key ? PART_LABEL_BY_KEY.get(key) || '' : '')
 
 export interface EquipmentChip {
   key: string

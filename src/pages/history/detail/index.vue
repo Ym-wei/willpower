@@ -52,16 +52,19 @@
         <view v-if="movement.sets.length" class="move__sets">
           <view v-for="(set, si) in movement.sets" :key="si" class="setrow">
             <text class="setrow__index">{{ si + 1 }}{{ set.warm ? '(热)' : '' }}</text>
-            <template v-if="movement.cardio">
+            <template v-if="kindOf(movement) === 'cardio'">
               <text class="setrow__val">{{ set.w || 0 }}</text>
               <text class="setrow__unit">{{ movement.unit || 'km' }}</text>
               <text v-if="set.tl" class="setrow__time">用时: {{ cleanTime(set.tl) }}</text>
+            </template>
+            <template v-else-if="kindOf(movement) === 'record'">
+              <text class="setrow__time">{{ set.tl ? `用时: ${cleanTime(set.tl)}` : '用时未填' }}</text>
             </template>
             <text v-else class="setrow__val">{{ set.w || 0 }} {{ movement.unit || 'kg' }} × {{ set.r || 0 }}</text>
             <text v-if="set.note" class="setrow__note">{{ set.note }}</text>
           </view>
         </view>
-        <text v-else class="move__none">{{ movement.cardio ? '按时间记录，无组数明细' : '未记录组数' }}</text>
+        <text v-else class="move__none">{{ kindOf(movement) === 'weight' ? '未记录组数' : '按时间记录，无组数明细' }}</text>
       </view>
 
       <!-- 心得 -->
@@ -169,6 +172,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { resolveMovementKind } from '@/shared/constant/officialMovementType'
 import {
   copyTrainToDate,
   deleteLocalTrain,
@@ -230,6 +234,9 @@ const labelOfDate = (value: string) => {
 }
 
 /** 历史动作与官方目录共用 key，直接取精确官方素材 */
+const kindOf = (movement: HistoryMovement) =>
+  resolveMovementKind({ key: movement.key, exetype: movement.exetype, cardio: movement.cardio })
+
 const srcOf = (movement: { key?: string }) => {
   void cachedTick.value
   return getExerciseMedia(movement.key).image

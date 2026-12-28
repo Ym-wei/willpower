@@ -30,3 +30,6 @@ yarn-error.log*
 *.hbuilderx
 *.wgt
 
+
+xunji-assets/
+.xunji-assets-uploaded.json

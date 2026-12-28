@@ -11,7 +11,7 @@
       <template #customTitle>
         <view class="select-head">
           <view class="select-head__title">{{ finalPopupTitle }}</view>
-          <text class="select-head__close iconfont icon-guanbi1" @click="close"></text>
+          <text class="select-head__close iconfont icon-guanbi" @click="close"></text>
           <view v-if="search" class="select-head__search">
             <common-search
               v-model="keyword"

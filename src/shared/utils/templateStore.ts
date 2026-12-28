@@ -1,6 +1,6 @@
 /**
  * 训练模板数据源：训记导入的内置种子 + 本地覆盖 + Gitee 备份。
- * 存取方式与 fitMap / historySource 保持一致。
+ * 存取方式与 historySource 保持一致。
  */
 import { TEMPLATE_SEED, type WorkoutTemplateSeed } from '../constant/templateSeed'
 import { exportToRepo, fetchRepoFile } from './repoBackup'

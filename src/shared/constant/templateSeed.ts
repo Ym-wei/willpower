@@ -12,8 +12,10 @@ export interface TemplateSetSeed {
   unit: string
   /** 计时组秒数 */
   time?: number
-  /** 组类型，如「热」表示热身组 */
+  /** 组类型，如「热」表示热身组，「递」表示递减组 */
   setType?: string
+  /** RPE 用力程度，如 8 / 8.5 */
+  rpe?: string
 }
 
 export interface TemplateMovementSeed {

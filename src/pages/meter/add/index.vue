@@ -1,9 +1,9 @@
 <template>
-  <common-nav-bar title="新增抄表" />
+  <common-nav-bar :title="editingId ? '修改抄表' : '新增抄表'" />
   <view class="page" :style="[themeVarsRef]">
 
     <view class="tip">
-      <text>填写本次各房间的电表、水表读数，两项都留空的房间不会记录。</text>
+      <text>{{ editingId ? '修改本次各房间的电表、水表读数，两项都留空的房间不会记录。' : '填写本次各房间的电表、水表读数，两项都留空的房间不会记录。' }}</text>
       <text class="tip__link" @click="goTemplate">修改房间模板 ›</text>
     </view>
 
@@ -56,12 +56,13 @@
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getCurrentTime } from '@/shared/utils/date'
 import {
   addMeterRecord,
   getMeterRecords,
   getMeterTemplate,
+  updateMeterRecord,
   type MeterItem,
   type MeterRecord,
 } from '@/shared/db'
@@ -77,21 +78,51 @@ type ReadingKey = 'value' | 'water'
 
 const rows = ref<DraftRow[]>([])
 const latest = ref<MeterRecord | null>(null)
+const editingId = ref(0)
+const initialized = ref(false)
+
+onLoad((query: any) => {
+  editingId.value = Number(query?.id || 0)
+})
 
 const load = async () => {
   const [records, template] = await Promise.all([getMeterRecords(), getMeterTemplate()])
-  latest.value = records[0] || null
-  const filled = new Set(
-    rows.value.filter((row) => row.value !== '' || row.water !== '').map((row) => row.room),
-  )
-  rows.value = template.map((item) => {
-    const prevRow = filled.has(item.room) ? rows.value.find((row) => row.room === item.room) : null
+  const editIndex = editingId.value
+    ? records.findIndex((record) => Number(record.id) === editingId.value)
+    : -1
+  const editing = editIndex > -1 ? records[editIndex] : null
+  if (editingId.value && !editing) {
+    rows.value = []
+    initialized.value = true
+    uni.showToast({ title: '记录不存在', icon: 'none' })
+    setTimeout(() => uni.navigateBack(), 400)
+    return
+  }
+  // 新增时以上一条记录为参照；修改时以被修改记录的上一条为参照
+  latest.value = editing ? records[editIndex + 1] || null : records[0] || null
+
+  const draftByRoom = new Map(rows.value.map((row) => [row.room, row]))
+  const rooms: string[] = []
+  template.forEach((item) => {
+    if (!rooms.includes(item.room)) rooms.push(item.room)
+  })
+  // 修改时保留原记录里已不在模板中的房间，避免编辑时丢数据
+  editing?.items.forEach((item) => {
+    if (!rooms.includes(item.room)) rooms.push(item.room)
+  })
+
+  rows.value = rooms.map((room) => {
+    // 从模板页返回时保留当前已填写的内容（包括被清空的内容）
+    const draft = initialized.value ? draftByRoom.get(room) : null
+    if (draft) return { room, value: draft.value, water: draft.water }
+    const item = editing?.items.find((entry) => entry.room === room)
     return {
-      room: item.room,
-      value: prevRow?.value || '',
-      water: prevRow?.water || '',
+      room,
+      value: item ? String(item.value) : '',
+      water: item && item.water !== undefined && item.water !== null ? String(item.water) : '',
     }
   })
+  initialized.value = true
 }
 
 onShow(load)
@@ -144,15 +175,19 @@ const onSubmit = async () => {
     return
   }
   try {
-    await addMeterRecord(getCurrentTime(true), items)
-    // 新增抄表记录后自动备份 meter.json
+    if (editingId.value) {
+      await updateMeterRecord(editingId.value, items)
+    } else {
+      await addMeterRecord(getCurrentTime(true), items)
+    }
+    // 新增或修改抄表记录后自动备份 meter.json
     autoBackupMeter()
-    uni.showToast({ title: '已保存', icon: 'success' })
+    uni.showToast({ title: editingId.value ? '已修改' : '已保存', icon: 'success' })
     setTimeout(() => {
       uni.navigateBack()
     }, 400)
   } catch (e) {
-    console.error('add meter record error:', e)
+    console.error(editingId.value ? 'update meter record error:' : 'add meter record error:', e)
     uni.showToast({ title: '保存失败，请重试', icon: 'none' })
   }
 }

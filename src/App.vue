@@ -6,6 +6,7 @@ import { checkAppUpdate } from '@/shared/utils/wgtUpdate'
 import { initTheme, checkAutoThemeSwitch } from '@/shared/theme'
 import { initPermission, roleRef } from '@/shared/permission'
 import { autoSyncMeterData } from '@/shared/utils/meterSync'
+import { syncAssetVersion } from '@/shared/utils/xunjiAsset'
 
 onLaunch(() => {
   // 应用用户保存的主题配置（写入 CSS 变量，全局换肤）
@@ -16,6 +17,10 @@ onLaunch(() => {
   initAddToHome()
   // App：启动时检查整包 / wgt 资源更新
   checkAppUpdate()
+  // App：核对云端动作动图版本，版本变了就清掉旧缓存，重新按需下载
+  syncAssetVersion()
+  // 清理已下线的旧版「动作配图」人工绑定数据
+  uni.removeStorageSync('wp_fit_map')
 })
 
 // 受限权限（仅抄电表）进入应用时自动同步云端数据

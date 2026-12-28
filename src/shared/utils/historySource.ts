@@ -37,6 +37,8 @@ export interface HistoryMovement {
   volume: number
   /** 是否为有氧类 */
   cardio: boolean
+  /** 官方动作类型：cardio 有氧（主指标 + 用时）/ record 仅计时 */
+  exetype?: 'cardio' | 'record'
   sets: HistorySet[]
 }
 

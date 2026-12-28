@@ -189,6 +189,7 @@ interface Driver {
   setDayNote(date: string, note: string): Promise<void>
   listMeterRecords(): Promise<MeterRecord[]>
   addMeterRecord(date: string, items: MeterItem[]): Promise<MeterRecord>
+  updateMeterRecord(id: number, items: MeterItem[]): Promise<void>
   deleteMeterRecord(id: number): Promise<void>
   getMeterTemplate(): Promise<MeterTemplateItem[]>
   saveMeterTemplate(items: MeterTemplateItem[]): Promise<void>
@@ -619,6 +620,12 @@ const createSqliteDriver = (sqlite: any): Driver => {
       const row = rows[0]
       return { id: Number(row.id), date: row.date, items: parseMeterItems(row.items) }
     },
+    async updateMeterRecord(id, items) {
+      await ensure()
+      await exec(
+        `UPDATE wp_meter_records SET items = '${escapeSql(JSON.stringify(items))}' WHERE id = ${Number(id)}`
+      )
+    },
     async deleteMeterRecord(id) {
       await ensure()
       await exec(`DELETE FROM wp_meter_records WHERE id = ${Number(id)}`)
@@ -1023,6 +1030,15 @@ const createStorageDriver = (): Driver => {
       write(METER_KEY, [...list, record])
       return record
     },
+    async updateMeterRecord(id, items) {
+      await ensure()
+      const next = read<MeterRecord[]>(METER_KEY, []).map((record) =>
+        Number(record.id) === Number(id)
+          ? { ...record, items: items.map((item) => ({ ...item })) }
+          : record
+      )
+      write(METER_KEY, next)
+    },
     async deleteMeterRecord(id) {
       await ensure()
       write(
@@ -1293,6 +1309,9 @@ export const getMeterRecords = async () => (await getDriver()).listMeterRecords(
 
 export const addMeterRecord = async (date: string, items: MeterItem[]) =>
   (await getDriver()).addMeterRecord(date, items)
+
+export const updateMeterRecord = async (id: number, items: MeterItem[]) =>
+  (await getDriver()).updateMeterRecord(id, items)
 
 export const deleteMeterRecord = async (id: number) => (await getDriver()).deleteMeterRecord(id)
 

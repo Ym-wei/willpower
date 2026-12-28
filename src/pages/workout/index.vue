@@ -58,7 +58,7 @@
                 <text class="card__name">{{ movement.name }}</text>
                 <text class="card__volume">{{ cardVolumeText(movement) }}</text>
                 <view class="card__divider" />
-                <view class="card__gear" @click.stop="openMoveMenu(mi)" />
+                <text class="iconfont icon-shezhi1 card__gear" @click.stop="openMoveMenu(mi)" />
               </view>
               <text class="card__sets">{{ movement.sets.length }}组</text>
               <view class="card__dots">
@@ -80,7 +80,7 @@
               placeholder-class="panel__note-ph"
             />
 
-            <view class="clock-chip" :class="{ 'clock-chip--on': perSetTiming }" @click="perSetTiming = !perSetTiming">
+            <view v-if="moveKind(movement) === 'weight'" class="clock-chip" :class="{ 'clock-chip--on': perSetTiming }" @click="perSetTiming = !perSetTiming">
               <view class="clock-chip__tick"><text>✓</text></view>
               <text class="clock-chip__text">每组计时</text>
             </view>
@@ -90,21 +90,48 @@
                 {{ set.warm ? '热' : si + 1 }}
               </view>
 
-              <view class="set-cell" :class="{ 'set-cell--done': set.done }">
-                <text class="set-cell__unit">{{ movement.cardio ? 'km' : 'kg' }}</text>
-                <input
-                  v-model="set.weight"
-                  class="set-cell__input"
-                  type="digit"
-                  :disabled="false"
-                />
-              </view>
+              <!-- 力量动作：重量 + 次数 -->
+              <template v-if="moveKind(movement) === 'weight'">
+                <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                  <text class="set-cell__unit">{{ movement.unit || 'kg' }}</text>
+                  <input
+                    v-model="set.weight"
+                    class="set-cell__input"
+                    type="digit"
+                    :disabled="false"
+                  />
+                </view>
+                <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                  <text class="set-cell__unit">次</text>
+                  <input v-model="set.reps" class="set-cell__input" type="number" />
+                </view>
+              </template>
 
-              <view v-if="!movement.cardio" class="set-cell" :class="{ 'set-cell--done': set.done }">
-                <text class="set-cell__unit">次</text>
-                <input v-model="set.reps" class="set-cell__input" type="number" />
-              </view>
-              <view v-else class="set-cell" :class="{ 'set-cell--done': set.done }">
+              <!-- 有氧动作：主指标（距离/次数/楼层）+ 用时 -->
+              <template v-else-if="moveKind(movement) === 'cardio'">
+                <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                  <text class="set-cell__unit">{{ movement.unit || 'km' }}</text>
+                  <input
+                    v-model="set.weight"
+                    class="set-cell__input"
+                    :type="(movement.unit || 'km') === 'km' ? 'digit' : 'number'"
+                    :disabled="false"
+                  />
+                </view>
+                <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                  <text class="set-cell__unit">用时</text>
+                  <input
+                    v-model="set.duration"
+                    class="set-cell__input set-cell__input--sm"
+                    type="text"
+                    placeholder="mm:ss"
+                    placeholder-class="set-cell__ph"
+                  />
+                </view>
+              </template>
+
+              <!-- 计时动作（record）：只记用时 -->
+              <view v-else class="set-cell set-cell--wide" :class="{ 'set-cell--done': set.done }">
                 <text class="set-cell__unit">用时</text>
                 <input
                   v-model="set.duration"
@@ -122,7 +149,7 @@
               <view class="set-row__tail">
                 <text v-if="set.timeText" class="set-row__time">{{ set.timeText }}</text>
                 <view class="set-row__more" @click.stop="openSetMenu(mi, si)">
-                  <text class="set-row__dots">•••</text>
+                  <text class="iconfont icon-gengduomore10 set-row__dots" />
                 </view>
               </view>
             </view>
@@ -342,8 +369,10 @@ import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { openExercisePicker, takePickerResult } from '@/shared/utils/exercisePicker'
 import { getTemplate, type WorkoutTemplate } from '@/shared/utils/templateStore'
+import { resolveMovementKind, type MovementKind } from '@/shared/constant/officialMovementType'
 import {
   applyDraftToTrain,
+  applyMovementMeta,
   buildTrainFromDraft,
   clearActiveSession,
   countAllSets,
@@ -354,6 +383,7 @@ import {
   draftDoneVolume,
   draftFromTrain,
   draftTargetVolume,
+  formatCardioDuration,
   formatDuration,
   formatVolume,
   getActiveSession,
@@ -418,11 +448,17 @@ const thumbOf = (key: string) => {
   return getExerciseMedia(key).image
 }
 
+const moveKind = (movement: DraftMovement): MovementKind => resolveMovementKind(movement)
+
 const cardioSeconds = (movement: DraftMovement) =>
   movement.sets.reduce((sum, set) => sum + parseDuration(set.duration || ''), 0)
 
 const cardVolumeText = (movement: DraftMovement) => {
-  if (movement.cardio) return `${cardioSeconds(movement)}s`
+  const kind = moveKind(movement)
+  if (kind === 'cardio' || kind === 'record') {
+    const text = formatCardioDuration(cardioSeconds(movement))
+    return text || (kind === 'record' ? '仅计时' : '有氧')
+  }
   if (hideVolume.value) return '--'
   return `${formatVolume(movementDoneVolume(movement), true)}/${formatVolume(movementTargetVolume(movement), true)}`
 }
@@ -530,6 +566,11 @@ const toggleSet = (mi: number, si: number) => {
   set.done = !set.done
   if (set.done) {
     if (mode.value === 'work' && !running.value) running.value = true
+    // 官方有氧 / 计时动作不启动组间休息计时
+    if (moveKind(movement) !== 'weight') {
+      set.timeText = ''
+      return
+    }
     const seconds = movement.restTime || 60
     set.timeText = formatDuration(seconds)
     startRest(seconds)
@@ -924,8 +965,7 @@ onShow(async () => {
   if (pickPurpose.value === 'replace' && replaceIndex.value >= 0) {
     const target = draft.value[replaceIndex.value]
     if (target) {
-      target.key = picked[0].key
-      target.name = picked[0].name
+      applyMovementMeta(target, picked[0])
       tick.value++
     }
     return
@@ -1163,13 +1203,10 @@ $cell-bg: #ebebf0;
   }
 
   &__gear {
-    width: 46rpx;
-    height: 46rpx;
     flex-shrink: 0;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: contain;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007AFF'%3E%3Cpath fill-rule='evenodd' d='M11.078 2.25c-.917 0-1.687.69-1.792 1.604l-.09.786a.75.75 0 0 1-.533.635 7.5 7.5 0 0 0-.978.566.75.75 0 0 1-.81-.057l-.64-.46c-.747-.536-1.79-.32-2.27.47l-.85 1.473c-.48.83-.2 1.88.62 2.37l.7.416a.75.75 0 0 1 .37.65c-.01.34-.01.68 0 1.02a.75.75 0 0 1-.37.65l-.7.416c-.82.49-1.1 1.54-.62 2.37l.85 1.473c.48.79 1.523 1.006 2.27.47l.64-.46a.75.75 0 0 1 .81-.057c.32.2.646.39.978.566a.75.75 0 0 1 .533.635l.09.786c.105.914.875 1.604 1.792 1.604h1.704c.917 0 1.687-.69 1.792-1.604l.09-.786a.75.75 0 0 1 .533-.635c.332-.176.658-.366.978-.566a.75.75 0 0 1 .81.057l.64.46c.747.536 1.79.32 2.27-.47l.85-1.473c.48-.83.2-1.88-.62-2.37l-.7-.416a.75.75 0 0 1-.37-.65c.01-.34.01-.68 0-1.02a.75.75 0 0 1 .37-.65l.7-.416c.82-.49 1.1-1.54.62-2.37l-.85-1.473c-.48-.79-1.523-1.006-2.27-.47l-.64.46a.75.75 0 0 1-.81.057 7.5 7.5 0 0 0-.978-.566.75.75 0 0 1-.533-.635l-.09-.786c-.105-.914-.875-1.604-1.792-1.604h-1.704ZM12 15.75a3.75 3.75 0 1 1 0-7.5 3.75 3.75 0 0 1 0 7.5Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    font-size: 44rpx;
+    line-height: 1;
+    color: $blue;
   }
 
   &__sets {
@@ -1302,9 +1339,8 @@ $cell-bg: #ebebf0;
 
   &__dots {
     color: $blue;
-    font-size: 30rpx;
-    font-weight: 700;
-    letter-spacing: 2rpx;
+    font-size: 36rpx;
+    line-height: 1;
   }
 }
 
@@ -1320,6 +1356,12 @@ $cell-bg: #ebebf0;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+
+  &--wide {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
 
   &__unit {
     position: absolute;

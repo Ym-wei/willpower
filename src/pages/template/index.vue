@@ -1,54 +1,31 @@
 <template>
   <view class="page">
-    <view :style="{ height: `${statusBarHeight}px` }" />
-
-    <!-- 顶部行：返回 + 朋友入口 + 更多（对齐训记训练页顶部） -->
-    <view class="topbar">
-      <view class="topbar__back" @click="goBack">
-        <text class="iconfont icon-Left" />
-      </view>
-      <view class="topbar__right">
-        <view class="friend">
-          <text class="iconfont icon-personal friend__icon" />
-          <text class="friend__text">朋友</text>
-          <view class="top-dots">
-            <view class="top-dots__dot" />
-            <view class="top-dots__dot" />
-            <view class="top-dots__dot" />
-          </view>
-        </view>
-      </view>
-    </view>
-
-    <!-- 官方计划 / 个人模版 / 个人计划 -->
-    <view class="tabs">
-      <text class="tabs__item" @click="showPending">官方计划</text>
-      <view class="tabs__item tabs__item--active">
-        <text class="tabs__label">个人模版</text>
-        <view class="tabs__underline" />
-      </view>
-      <text class="tabs__item" @click="showPending">个人计划</text>
-    </view>
+    <common-nav-bar title="个人模板" />
 
     <scroll-view class="body" scroll-y :show-scrollbar="false">
       <view v-for="section in sections" :key="section.id" class="folder">
         <view class="folder__head" @click="toggle(section.id)">
-          <text class="iconfont icon-Right folder__chevron" />
-          <text class="folder__title">{{ section.name }}({{ section.count }})</text>
+          <text
+            class="iconfont icon-Right folder__chevron"
+            :class="{ 'folder__chevron--open': !isCollapsed(section.id) }"
+          />
+          <text class="folder__title">{{ section.name }}</text>
+          <text class="folder__count">{{ section.count }}</text>
           <view class="folder__pill" @click.stop="openFolderMenu(section)">
-            <view class="folder__pill-dot" />
-            <view class="folder__pill-dot" />
-            <view class="folder__pill-dot" />
+            <text class="iconfont icon-gengduomore10 folder__pill-icon" />
           </view>
         </view>
 
-        <view v-show="!isCollapsed(section.id)" class="grid">
-          <view v-for="tpl in section.items" :key="tpl.id" class="tpl-card" @click="openDetail(tpl.id)">
-            <view class="tpl-card__head">
-              <text class="tpl-card__title">{{ tpl.name }}</text>
-              <view class="tpl-card__gear" @click.stop="openCardMenu(tpl.id)" />
+        <view v-show="!isCollapsed(section.id)" class="list">
+          <view v-for="tpl in section.items" :key="tpl.id" class="tpl-row" @click="openDetail(tpl.id)">
+            <view class="tpl-row__main">
+              <view class="tpl-row__head">
+                <text class="tpl-row__title">{{ tpl.name }}</text>
+                <text class="tpl-row__meta">{{ tpl.movements.length }} 个动作 · {{ totalSets(tpl) }} 组</text>
+              </view>
+              <text class="tpl-row__desc">{{ movementText(tpl) }}</text>
             </view>
-            <text class="tpl-card__desc">{{ movementText(tpl) }}</text>
+            <text class="iconfont icon-shezhi1 tpl-row__gear" @click.stop="openCardMenu(tpl.id)" />
           </view>
         </view>
 
@@ -120,52 +97,43 @@
       </view>
     </view>
 
-    <!-- 官方模板快捷弹层：尺寸/结构按 720×1280 真机控件坐标还原 -->
-    <view v-if="sheetTpl" class="sheet-mask" @click="closeSheet">
-      <view class="sheet" @click.stop>
-        <view class="sheet__head">
-          <view class="sheet__view-toggle">列表</view>
-          <text class="sheet__title">{{ sheetTpl.name }}</text>
-          <view class="sheet__close" @click="closeSheet">
-            <text class="iconfont icon-guanbi" />
-          </view>
-        </view>
-
-        <scroll-view class="sheet__scroller" scroll-x :show-scrollbar="false">
-          <view class="sheet__cards">
-            <view v-for="(movement, index) in sheetTpl.movements" :key="movement.key" class="move-card">
-              <view class="move-card__badge">{{ index + 1 }}</view>
-              <image
-                v-if="thumbOf(movement.key)"
-                class="move-card__img"
-                :src="thumbOf(movement.key)"
-                mode="aspectFit"
-              />
-              <view v-else class="move-card__ph">{{ movement.name.slice(0, 1) }}</view>
-              <text class="move-card__name">{{ movement.name }}</text>
-              <text class="move-card__sets">{{ workingSets(movement) }} 组</text>
-            </view>
-          </view>
-        </scroll-view>
-
-        <view class="sheet__grow">
-          <view class="grow-icon" />
-          <text class="grow-label">智能成长模式</text>
-          <view class="grow-help"><text>?</text></view>
-          <view class="grow-switch"><view class="grow-switch__knob" /></view>
-        </view>
-
-        <view class="sheet__actions">
-          <view class="sheet__btn sheet__btn--edit" @click="editTemplate">编辑模版</view>
-          <view class="sheet__btn sheet__btn--start" @click="startWorkout">用模版开始训练</view>
+    <!-- 模板快捷弹层：common-popup 底部弹出 -->
+    <common-popup
+      ref="tplPopupRef"
+      :title="sheetTpl?.name || ''"
+      height="auto"
+      no-padding
+      show-bottom
+      @close="onTplPopupClose"
+    >
+      <view v-if="sheetTpl" class="tpl-pop__grid">
+        <view v-for="(movement, index) in sheetTpl.movements" :key="movement.key" class="move-card">
+          <view class="move-card__badge">{{ index + 1 }}</view>
+          <text v-if="partOf(movement.key)" class="move-card__part">{{ partOf(movement.key) }}</text>
+          <image
+            v-if="thumbOf(movement.key)"
+            class="move-card__img"
+            :src="thumbOf(movement.key)"
+            mode="aspectFit"
+          />
+          <view v-else class="move-card__ph">{{ movement.name.slice(0, 1) }}</view>
+          <text class="move-card__name">{{ movement.name }}</text>
+          <text class="move-card__sets">{{ workingSets(movement) }} 组</text>
         </view>
       </view>
-    </view>
+
+      <template #bottom>
+        <view class="tpl-pop__actions">
+          <view class="tpl-pop__btn tpl-pop__btn--edit" @click="editTemplate">编辑模版</view>
+          <view class="tpl-pop__btn tpl-pop__btn--start" @click="startWorkout">用模版开始训练</view>
+        </view>
+      </template>
+    </common-popup>
   </view>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
   createFolder,
@@ -181,8 +149,8 @@ import {
 } from '@/shared/utils/templateStore'
 import { getActiveSession, formatDuration } from '@/shared/utils/workoutSession'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
-
-const statusBarHeight = uni.getSystemInfoSync().statusBarHeight || 0
+import { getPartLabelOf } from '@/shared/utils/catalogView'
+import CommonNavBar from "@/components/common/common-nav-bar.vue";
 
 const MINE_ID = '__mine__'
 /** 官方文件夹展示顺序（新版三分在前、有氧在后），其余新文件夹按创建顺序追加 */
@@ -251,40 +219,40 @@ const movementText = (tpl: WorkoutTemplate) => tpl.movements.map((movement) => m
 const workingSets = (movement: WorkoutTemplate['movements'][number]) =>
   movement.sets.filter((set) => set.setType !== '热').length
 
-/** 官方模板快捷弹层（真机取证：点卡片弹出居中浮动卡片） */
+/** 模板全部动作的正式组数 */
+const totalSets = (tpl: WorkoutTemplate) => tpl.movements.reduce((sum, movement) => sum + workingSets(movement), 0)
+
+/** 模板快捷弹层（common-popup 底部弹出） */
 const sheetTpl = ref<WorkoutTemplate | null>(null)
+const tplPopupRef = ref<any>(null)
 
 const openDetail = (id: string) => {
   const tpl = templates.value.find((item) => item.id === id) || getTemplates().find((item) => item.id === id)
-  if (tpl) sheetTpl.value = tpl
+  if (!tpl) return
+  sheetTpl.value = tpl
+  nextTick(() => tplPopupRef.value?.open())
 }
 
-const closeSheet = () => {
+/** 弹层关闭动画结束后再清空当前模板 */
+const onTplPopupClose = () => {
   sheetTpl.value = null
 }
 
 const thumbOf = (key: string) => getExerciseMedia(key).image
+const partOf = (key: string) => getPartLabelOf(key)
 
 const startWorkout = () => {
   if (!sheetTpl.value) return
   const id = sheetTpl.value.id
-  sheetTpl.value = null
+  tplPopupRef.value?.close()
   uni.navigateTo({ url: `/pages/workout/index?templateId=${id}` })
 }
 
 const editTemplate = () => {
   if (!sheetTpl.value) return
   const id = sheetTpl.value.id
-  sheetTpl.value = null
+  tplPopupRef.value?.close()
   uni.navigateTo({ url: `/pages/template/edit/index?id=${id}` })
-}
-
-const goBack = () => {
-  uni.navigateBack({ fail: () => uni.reLaunch({ url: '/pages/mine/index' }) })
-}
-
-const showPending = () => {
-  uni.showToast({ title: '该板块待逐页对标', icon: 'none' })
 }
 
 /** ===== 模板齿轮 / 文件夹 ••• 菜单 ===== */
@@ -473,204 +441,150 @@ $chevron: #b1b1b1;
   background: $page-bg;
 }
 
-.topbar {
-  flex-shrink: 0;
-  height: 88rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 24rpx;
-
-  &__back {
-    width: 64rpx;
-    height: 64rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    .iconfont {
-      font-size: 38rpx;
-      color: $title;
-    }
-  }
-
-  &__right {
-    display: flex;
-    align-items: center;
-  }
-}
-
-.friend {
-  display: flex;
-  align-items: center;
-
-  &__icon {
-    font-size: 42rpx;
-    color: $title;
-    margin-right: 12rpx;
-  }
-
-  &__text {
-    font-size: 32rpx;
-    color: $title;
-    margin-right: 28rpx;
-  }
-}
-
-.top-dots {
-  display: flex;
-  align-items: center;
-
-  &__dot {
-    width: 12rpx;
-    height: 12rpx;
-    border-radius: 50%;
-    background: #111111;
-    margin-left: 8rpx;
-  }
-}
-
-.tabs {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  padding: 18rpx 40rpx 26rpx;
-
-  &__item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-size: 31rpx;
-    color: #c6c6cc;
-  }
-
-  &__item--active {
-    color: #000000;
-  }
-
-  &__label {
-    font-size: 42rpx;
-    font-weight: 700;
-    line-height: 1.2;
-  }
-
-  &__underline {
-    width: 58rpx;
-    height: 8rpx;
-    border-radius: 4rpx;
-    background: #000000;
-    margin-top: 14rpx;
-  }
-}
-
 .body {
   flex: 1;
   min-height: 0;
 }
 
 .folder {
-  margin-bottom: 8rpx;
+  margin-bottom: 12rpx;
 
   &__head {
     position: relative;
     display: flex;
     align-items: center;
-    padding: 22rpx 40rpx 20rpx 44rpx;
+    padding: 28rpx 28rpx 16rpx 32rpx;
   }
 
   &__chevron {
-    font-size: 34rpx;
-    color: $chevron;
-    margin-right: 14rpx;
+    flex-shrink: 0;
+    font-size: 26rpx;
+    color: #b4b4b9;
+    margin-right: 8rpx;
+    transition: transform 0.2s ease;
+
+    &--open {
+      transform: rotate(90deg);
+    }
   }
 
   &__title {
-    font-size: 42rpx;
-    font-weight: 700;
-    color: $title;
-    line-height: 1.2;
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #1f1f24;
+    line-height: 1.3;
+    letter-spacing: 0.5rpx;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__count {
+    flex-shrink: 0;
+    min-width: 36rpx;
+    height: 34rpx;
+    line-height: 34rpx;
+    margin-left: 12rpx;
+    padding: 0 12rpx;
+    border-radius: 17rpx;
+    background: #e4e7ec;
+    font-size: 22rpx;
+    color: #7c7f87;
+    text-align: center;
+    box-sizing: border-box;
   }
 
   &__pill {
+    flex-shrink: 0;
     margin-left: auto;
-    width: 82rpx;
-    height: 48rpx;
-    border-radius: 24rpx;
+    width: 74rpx;
+    height: 44rpx;
+    border-radius: 22rpx;
     background: #dce9fb;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
-  &__pill-dot {
-    width: 11rpx;
-    height: 11rpx;
-    border-radius: 50%;
-    background: $official-blue;
-    margin: 0 4rpx;
+  &__pill-icon {
+    font-size: 32rpx;
+    line-height: 1;
+    color: $official-blue;
   }
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28rpx 30rpx;
-  padding: 6rpx 40rpx 12rpx;
-}
-
-.tpl-card {
-  min-height: 286rpx;
-  box-sizing: border-box;
-  padding: 26rpx 24rpx 24rpx;
-  border-radius: 28rpx;
-  background: $card-bg;
+.list {
   display: flex;
   flex-direction: column;
+  gap: 16rpx;
+  padding: 4rpx 28rpx 14rpx;
+}
+
+.tpl-row {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 22rpx 24rpx 28rpx;
+  border-radius: 24rpx;
+  background: $card-bg;
+  box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.03);
 
   &:active {
-    opacity: 0.88;
+    opacity: 0.86;
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
   }
 
   &__head {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
+    align-items: center;
   }
 
   &__title {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
-    font-size: 38rpx;
+    font-size: 34rpx;
     font-weight: 600;
+    line-height: 1.3;
     color: $card-title;
-    line-height: 1.25;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  &__gear {
+  &__meta {
     flex-shrink: 0;
-    width: 42rpx;
-    height: 42rpx;
-    margin-left: 12rpx;
-    margin-top: 2rpx;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: contain;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%233897FE'%3E%3Cpath fill-rule='evenodd' d='M11.078 2.25c-.917 0-1.687.69-1.792 1.604l-.09.786a.75.75 0 0 1-.533.635 7.5 7.5 0 0 0-.978.566.75.75 0 0 1-.81-.057l-.64-.46c-.747-.536-1.79-.32-2.27.47l-.85 1.473c-.48.83-.2 1.88.62 2.37l.7.416a.75.75 0 0 1 .37.65c-.01.34-.01.68 0 1.02a.75.75 0 0 1-.37.65l-.7.416c-.82.49-1.1 1.54-.62 2.37l.85 1.473c.48.79 1.523 1.006 2.27.47l.64-.46a.75.75 0 0 1 .81-.057c.32.2.646.39.978.566a.75.75 0 0 1 .533.635l.09.786c.105.914.875 1.604 1.792 1.604h1.704c.917 0 1.687-.69 1.792-1.604l.09-.786a.75.75 0 0 1 .533-.635c.332-.176.658-.366.978-.566a.75.75 0 0 1 .81.057l.64.46c.747.536 1.79.32 2.27-.47l.85-1.473c.48-.83.2-1.88-.62-2.37l-.7-.416a.75.75 0 0 1-.37-.65c.01-.34.01-.68 0-1.02a.75.75 0 0 1 .37-.65l.7-.416c.82-.49 1.1-1.54.62-2.37l-.85-1.473c-.48-.79-1.523-1.006-2.27-.47l-.64.46a.75.75 0 0 1-.81.057 7.5 7.5 0 0 0-.978-.566.75.75 0 0 1-.533-.635l-.09-.786c-.105-.914-.875-1.604-1.792-1.604h-1.704ZM12 15.75a3.75 3.75 0 1 1 0-7.5 3.75 3.75 0 0 1 0 7.5Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    margin-left: 16rpx;
+    padding: 4rpx 16rpx;
+    border-radius: 999rpx;
+    background: #e8f1ff;
+    font-size: 21rpx;
+    line-height: 1.5;
+    color: $gear-blue;
+    white-space: nowrap;
   }
 
   &__desc {
-    margin-top: 26rpx;
-    font-size: 27rpx;
-    line-height: 1.55;
+    margin-top: 8rpx;
+    font-size: 25rpx;
+    line-height: 1.45;
     color: $body-gray;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
+    -webkit-line-clamp: 2;
     overflow: hidden;
+  }
+
+  &__gear {
+    flex-shrink: 0;
+    margin-left: 18rpx;
+    font-size: 44rpx;
+    line-height: 1;
+    color: $gear-blue;
   }
 }
 
@@ -701,142 +615,85 @@ $chevron: #b1b1b1;
 }
 
 .tail {
-  height: 60rpx;
+  height: calc(60rpx + env(safe-area-inset-bottom));
 }
 
-/* ===== 官方模板快捷弹层（尺寸按 720×1280 真机坐标换算） ===== */
-.sheet-mask {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 50;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* ===== 模板快捷弹层（common-popup 底部弹出） ===== */
+/* 高度随内容自适应，动作特别多时最多占 78% 屏高、内部纵向滚动 */
+.page :deep(.cont-warp) {
+  max-height: 78vh;
 }
 
-.sheet {
-  width: 683rpx;
-  max-height: 920rpx;
-  background: #efefef;
-  border-radius: 40rpx;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+.page :deep(.popup-content) {
+  min-height: 0;
 }
 
-.sheet__head {
-  position: relative;
-  flex-shrink: 0;
-  height: 120rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 34rpx;
-  border-bottom: 1rpx solid rgba(0, 0, 0, 0.06);
-}
-
-.sheet__view-toggle {
-  width: 92rpx;
-  height: 58rpx;
-  border-radius: 29rpx;
-  background: #d9d9de;
-  color: #111111;
-  font-size: 28rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.sheet__title {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 380rpx;
-  font-size: 44rpx;
-  font-weight: 700;
-  color: #000000;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sheet__close {
-  width: 66rpx;
-  height: 66rpx;
-  border-radius: 50%;
-  background: #d9d9de;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  .iconfont {
-    font-size: 30rpx;
-    color: #333333;
-  }
-}
-
-.sheet__scroller {
-  flex-shrink: 0;
-  height: 348rpx;
-}
-
-.sheet__cards {
-  display: inline-flex;
-  gap: 24rpx;
-  height: 348rpx;
-  padding: 24rpx 26rpx;
+.tpl-pop__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+  padding: 20rpx 30rpx 10rpx;
   box-sizing: border-box;
 }
 
 .move-card {
   position: relative;
-  width: 302rpx;
-  height: 285rpx;
-  flex-shrink: 0;
-  background: #ffffff;
-  border-radius: 28rpx;
+  height: 390rpx;
+  background: #f3f4f6;
+  border-radius: 24rpx;
+  overflow: hidden;
 }
 
 .move-card__badge {
   position: absolute;
-  left: 14rpx;
-  top: 14rpx;
+  left: 10rpx;
+  top: 10rpx;
   z-index: 2;
-  min-width: 34rpx;
-  height: 36rpx;
+  min-width: 30rpx;
+  height: 32rpx;
   padding: 0 6rpx;
   border-radius: 8rpx;
   background: #8e8e93;
   color: #ffffff;
-  font-size: 22rpx;
-  line-height: 36rpx;
+  font-size: 20rpx;
+  line-height: 32rpx;
   text-align: center;
+}
+
+.move-card__part {
+  position: absolute;
+  right: 12rpx;
+  top: 10rpx;
+  z-index: 2;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 122, 255, 0.12);
+  color: #007aff;
+  font-size: 20rpx;
+  line-height: 1.4;
+  font-weight: 600;
 }
 
 .move-card__img {
   position: absolute;
-  top: 30rpx;
+  top: 14rpx;
   left: 50%;
   transform: translateX(-50%);
-  width: 104rpx;
-  height: 104rpx;
+  width: 85%;
+  height: 285rpx;
 }
 
 .move-card__ph {
   position: absolute;
-  top: 30rpx;
+  top: 14rpx;
   left: 50%;
   transform: translateX(-50%);
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 50%;
-  background: #f0f0f0;
+  width: 85%;
+  height: 285rpx;
+  border-radius: 24rpx;
+  background: #e6e8ec;
   color: #737373;
-  font-size: 40rpx;
+  font-size: 60rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -846,8 +703,8 @@ $chevron: #b1b1b1;
   position: absolute;
   left: 20rpx;
   right: 20rpx;
-  bottom: 52rpx;
-  font-size: 30rpx;
+  bottom: 46rpx;
+  font-size: 28rpx;
   color: #111111;
   overflow: hidden;
   white-space: nowrap;
@@ -857,76 +714,17 @@ $chevron: #b1b1b1;
 .move-card__sets {
   position: absolute;
   left: 20rpx;
-  bottom: 18rpx;
-  font-size: 24rpx;
-  color: #8e8e93;
-}
-
-.sheet__grow {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  padding: 22rpx 42rpx 6rpx;
-}
-
-.grow-icon {
-  width: 50rpx;
-  height: 50rpx;
-  margin-right: 16rpx;
-  border-radius: 50%;
-  background-color: #dce9fb;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 32rpx 32rpx;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236F9FD8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 15L15 3l6 6L9 21z'/%3E%3Cpath d='M7 11l2 2M10 8l2 2M13 5l2 2'/%3E%3C/svg%3E");
-}
-
-.grow-label {
-  font-size: 30rpx;
-  color: #111111;
-}
-
-.grow-help {
-  width: 34rpx;
-  height: 34rpx;
-  margin-left: 12rpx;
-  border-radius: 50%;
-  border: 2rpx solid #8e8e93;
-  color: #8e8e93;
+  bottom: 16rpx;
   font-size: 22rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  color: #8e8e93;
 }
 
-.grow-switch {
-  position: relative;
-  margin-left: auto;
-  width: 94rpx;
-  height: 54rpx;
-  border-radius: 27rpx;
-  background: #3a3a3c;
-}
-
-.grow-switch__knob {
-  position: absolute;
-  left: 4rpx;
-  top: 4rpx;
-  width: 46rpx;
-  height: 46rpx;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.2);
-}
-
-.sheet__actions {
-  flex-shrink: 0;
+.tpl-pop__actions {
   display: flex;
   gap: 24rpx;
-  padding: 24rpx 34rpx 34rpx;
 }
 
-.sheet__btn {
+.tpl-pop__btn {
   height: 101rpx;
   border-radius: 24rpx;
   display: flex;
@@ -941,7 +739,7 @@ $chevron: #b1b1b1;
   &--edit {
     width: 196rpx;
     flex-shrink: 0;
-    background: #ffffff;
+    background: #f2f3f5;
     color: #111111;
   }
 

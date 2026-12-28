@@ -1,145 +1,92 @@
 <template>
-  <common-nav-bar title="动作详情" />
   <view class="page" :style="[themeVarsRef]">
-    <template v-if="current">
+    <common-nav-bar title="动作详情" />
+
+    <scroll-view v-if="item" class="body" scroll-y :show-scrollbar="false">
       <view class="stage">
-        <image v-if="!current.isCustom" class="stage__img" :src="srcOf(current.file)" mode="aspectFit" />
-        <view v-else class="stage__ghost">
-          <text>{{ current.name.slice(0, 1) }}</text>
-        </view>
-        <text v-if="pinned" class="stage__badge">已置顶</text>
+        <video
+          v-if="video"
+          class="stage__video"
+          :src="video"
+          :poster="image"
+          autoplay
+          muted
+          loop
+          controls
+          object-fit="contain"
+        />
+        <image v-else-if="image" class="stage__img" :src="image" mode="aspectFit" />
+        <text v-else class="stage__ph">{{ item.name.slice(0, 1) }}</text>
       </view>
 
       <view class="head">
-        <text class="head__name">{{ current.name }}</text>
-        <view class="head__badges">
-          <text class="badge">{{ partLabel }}</text>
-          <text v-if="subLabel" class="badge">{{ subLabel }}</text>
-          <text class="badge">{{ equipLabel }}</text>
+        <text class="head__name">{{ item.name }}</text>
+        <view class="tags">
+          <text class="tag tag--part">{{ partLabel }}</text>
+          <text v-if="subLabel" class="tag">{{ subLabel }}</text>
+          <text class="tag">{{ item.equip }}</text>
+          <text v-if="degree" class="tag">凳子倾斜 {{ degree }}°</text>
         </view>
       </view>
 
-      <view class="tabs">
-        <view
-          v-for="tab in tabs"
-          :key="tab.key"
-          class="tabs__item"
-          :class="{ 'tabs__item--on': activeTab === tab.key }"
-          @click="activeTab = tab.key"
-        >
-          {{ tab.label }}
+      <view v-if="mainMuscles.length || subMuscles.length" class="card">
+        <text class="card__title">训练肌群</text>
+        <view v-if="mainMuscles.length" class="muscle">
+          <text class="muscle__label">主要</text>
+          <view class="muscle__tags">
+            <text v-for="m in mainMuscles" :key="m" class="muscle__tag muscle__tag--main">{{ m }}</text>
+          </view>
+        </view>
+        <view v-if="subMuscles.length" class="muscle">
+          <text class="muscle__label">辅助</text>
+          <view class="muscle__tags">
+            <text v-for="m in subMuscles" :key="m" class="muscle__tag">{{ m }}</text>
+          </view>
         </view>
       </view>
 
-      <view v-if="activeTab === 'point'" class="panel">
-        <view class="rows">
-          <view class="rows__item">
-            <text class="rows__label">部位</text>
-            <text class="rows__value">{{ partLabel }}</text>
+      <view class="card">
+        <text class="card__title">动作要点</text>
+        <template v-if="steps.length">
+          <view v-for="(line, index) in steps" :key="index" class="step">
+            <text class="step__no">{{ index + 1 }}</text>
+            <text class="step__text">{{ line }}</text>
           </view>
-          <view class="rows__item">
-            <text class="rows__label">细分</text>
-            <text class="rows__value">{{ subLabel || '未细分' }}</text>
-          </view>
-          <view class="rows__item">
-            <text class="rows__label">器械</text>
-            <text class="rows__value">{{ equipLabel }}</text>
-          </view>
-          <view class="rows__item">
-            <text class="rows__label">训练次数</text>
-            <text class="rows__value">{{ records.length }} 次</text>
-          </view>
-        </view>
-        <view class="note">
-          <text class="note__text">训记的动作要点为视频讲解（PRO 内容），暂未收录。</text>
+        </template>
+        <text v-else class="card__empty">官方暂未整理该动作的要点</text>
+      </view>
+
+      <view v-if="tips.length" class="card">
+        <text class="card__title">注意事项</text>
+        <view v-for="(line, index) in tips" :key="index" class="step">
+          <text class="step__no step__no--tip">{{ index + 1 }}</text>
+          <text class="step__text">{{ line }}</text>
         </view>
       </view>
 
-      <view v-else-if="activeTab === 'history'" class="panel">
-        <view class="panel__head">
-          <text class="panel__title">训练记录</text>
-          <text class="panel__action" @click="openForm">{{ formVisible ? '取消' : '+ 记一次' }}</text>
+      <view v-if="moreUrls.length" class="card">
+        <view class="card__head">
+          <text class="card__title card__title--inline">多角度示范</text>
+          <text class="card__count">{{ moreUrls.length }} 个视频</text>
         </view>
-
-        <view v-if="formVisible" class="form">
-          <picker mode="date" :value="formDate" @change="onDateChange">
-            <view class="form__date">
-              <text class="rows__label">日期</text>
-              <text class="rows__value">{{ formDate }}</text>
-            </view>
-          </picker>
-          <view v-for="(set, index) in formSets" :key="index" class="form__set">
-            <input v-model="set.weight" class="form__input" type="digit" placeholder="重量kg" />
-            <text class="form__x">×</text>
-            <input v-model="set.reps" class="form__input" type="number" placeholder="次数" />
-            <text class="form__del" @click="removeSet(index)">删</text>
-          </view>
-          <view class="form__actions">
-            <text class="form__add" @click="addSet">+ 加一组</text>
-            <text class="form__save" @click="saveRecord">保存</text>
-          </view>
-        </view>
-
-        <view v-if="records.length" class="recs">
-          <view v-for="record in records" :key="record.id" class="rec" @longpress="removeRecord(record)">
-            <view class="rec__head">
-              <text class="rec__date">{{ record.date }}</text>
-              <text class="rec__meta">
-                {{ record.sets.length }} 组 · 容量 {{ volumeOf(record) }}kg · 1RM {{ oneRmOf(record) }}kg
-              </text>
-            </view>
-            <text class="rec__sets">{{ setsText(record) }}</text>
-          </view>
-        </view>
-        <common-empty v-else-if="!formVisible" title="还没有训练记录" />
-      </view>
-
-      <view v-else-if="activeTab === 'chart'" class="panel">
-        <view class="panel__head">
-          <text class="panel__title">容量趋势（近 10 次）</text>
-        </view>
-        <view v-if="chartBars.length" class="chart">
-          <view v-for="bar in chartBars" :key="bar.id" class="chart__col">
-            <text class="chart__value">{{ bar.volume }}</text>
-            <view class="chart__bar-wrap">
-              <view class="chart__bar" :style="{ height: bar.height }" />
-            </view>
-            <text class="chart__date">{{ bar.label }}</text>
-          </view>
-        </view>
-        <common-empty v-else title="还没有训练记录" />
-      </view>
-
-      <view v-else class="panel">
-        <view class="pin" :class="{ 'pin--on': pinned }" @click="togglePin">
-          <text class="pin__title">{{ pinned ? '已置顶' : '置顶动作' }}</text>
-          <text class="pin__desc">
-            {{ pinned ? '点此取消置顶' : '置顶后可在动作库的「置顶」筛选中快速找到' }}
-          </text>
-        </view>
-      </view>
-
-      <view class="section">
-        <view class="section__head">
-          <text class="section__title">同部位动作</text>
-          <text class="section__count">{{ related.length }} 个</text>
-        </view>
-        <scroll-view class="rail" scroll-x :show-scrollbar="false">
-          <view class="rail__inner">
-            <view
-              v-for="item in related"
-              :key="item.file"
-              class="rail__item"
-              :class="{ 'rail__item--on': item.file === current.key }"
-              @click="pick(item)"
-            >
-              <image class="rail__img" :src="srcOf(item.file)" mode="aspectFit" lazy-load />
-              <text class="rail__name">{{ item.name }}</text>
+        <scroll-view class="angles" scroll-x :show-scrollbar="false">
+          <view class="angles__inner">
+            <view v-for="(url, index) in moreUrls" :key="index" class="angle">
+              <video class="angle__video" :src="url" controls muted object-fit="cover" />
             </view>
           </view>
         </scroll-view>
       </view>
-    </template>
+
+      <view v-if="article" class="card card--link" @click="copyArticle">
+        <view class="link">
+          <text class="link__title">查看图文精讲</text>
+          <text class="link__arrow">›</text>
+        </view>
+      </view>
+
+      <view class="tail" />
+    </scroll-view>
 
     <common-empty v-else title="未找到该动作" />
   </view>
@@ -148,610 +95,318 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { EXERCISE_EQUIPMENTS, EXERCISE_PARTS, EXERCISES, getToday, themeVarsRef, type ExerciseItem } from '@/shared'
-import {
-  addExerciseRecord,
-  deleteExerciseRecord,
-  getCustomExercises,
-  getExercisePins,
-  getExerciseRecords,
-  toggleExercisePin,
-  type CustomExercise,
-  type ExerciseRecord,
-} from '@/shared/db'
-import { assetSrc, ensureAsset, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { themeVarsRef } from '@/shared'
+import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
+import { EXERCISE_INFO } from '@/shared/constant/exerciseInfo'
+import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { ensureAsset, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 
-interface DetailItem {
-  key: string
-  name: string
-  part: string
-  sub: string
-  equip: string
-  equipment: string
-  isCustom: boolean
-}
+/** 官方多角度示范视频的 CDN 前缀（需页面 no-referrer） */
+const OFFICIAL_CDN = 'https://tupian.xunjiapp.cn/xunjipro/'
 
-type TabKey = 'point' | 'history' | 'chart' | 'pin'
-
-const tabs: Array<{ key: TabKey; label: string }> = [
-  { key: 'point', label: '要点' },
-  { key: 'history', label: '历史' },
-  { key: 'chart', label: '图表' },
-  { key: 'pin', label: '置顶' },
-]
-
-const file = ref('')
-const current = ref<DetailItem | null>(null)
-const customs = ref<CustomExercise[]>([])
-const records = ref<ExerciseRecord[]>([])
-const pinned = ref(false)
-const activeTab = ref<TabKey>('point')
-/** 缓存扫描完成后自增，触发图片地址重算 */
+const key = ref('')
+/** 缓存扫描/下载完成后自增，触发图片地址重算 */
 const cachedTick = ref(0)
 
-const formVisible = ref(false)
-const formDate = ref(getToday())
-const formSets = ref([{ weight: '', reps: '' }])
-
-const srcOf = (path: string) => {
-  void cachedTick.value
-  return assetSrc(path)
-}
-
-const resolve = () => {
-  const key = file.value
-  if (key.startsWith('custom:')) {
-    const id = Number(key.slice('custom:'.length))
-    const found = customs.value.find((item) => item.id === id)
-    current.value = found
-      ? {
-          key,
-          name: found.name,
-          part: found.part,
-          sub: found.sub,
-          equip: found.equip,
-          equipment: '',
-          isCustom: true,
-        }
-      : null
-    return
+const found = computed<{ item: CatalogItem; part: CatalogPart } | null>(() => {
+  for (const part of EXERCISE_CATALOG) {
+    const item = part.items.find((it) => it.key === key.value)
+    if (item) return { item, part }
   }
-  const found = EXERCISES.find((item) => item.file === key)
-  current.value = found
-    ? {
-        key,
-        name: found.name,
-        part: found.part,
-        sub: found.sub,
-        equip: found.equip,
-        equipment: found.equipment,
-        isCustom: false,
-      }
-    : null
-}
+  return null
+})
 
-const loadRecords = async () => {
-  const all = await getExerciseRecords()
-  records.value = all.filter((item) => item.file === file.value)
-}
+const item = computed(() => found.value?.item || null)
+const info = computed(() => (key.value ? EXERCISE_INFO[key.value] : undefined))
+const partLabel = computed(() => found.value?.part.label || '')
+const subLabel = computed(() => {
+  const subs = found.value?.part.subs || []
+  return (item.value?.sub || [])
+    .map((subKey) => subs.find((sub) => sub.key === subKey)?.label || '')
+    .filter(Boolean)
+    .join(' / ')
+})
 
-const loadPinned = async () => {
-  const pins = await getExercisePins()
-  pinned.value = pins.includes(file.value)
+const media = computed(() => (item.value ? getExerciseMedia(item.value.key) : null))
+const image = computed(() => {
+  void cachedTick.value
+  return media.value?.image || ''
+})
+const video = computed(() => media.value?.video || '')
+
+const steps = computed(() => info.value?.steps || [])
+const tips = computed(() => info.value?.tips || [])
+const mainMuscles = computed(() => info.value?.main || [])
+const subMuscles = computed(() => info.value?.sub || [])
+const degree = computed(() => info.value?.degree || '')
+const moreUrls = computed(() => (info.value?.more || []).map((file) => OFFICIAL_CDN + file))
+const article = computed(() => info.value?.article || '')
+
+const copyArticle = () => {
+  if (!article.value) return
+  uni.setClipboardData({
+    data: article.value,
+    success: () => uni.showToast({ title: '链接已复制，可在浏览器打开', icon: 'none' }),
+  })
 }
 
 onLoad((options) => {
-  file.value = decodeURIComponent(String(options?.file || ''))
+  key.value = decodeURIComponent(String(options?.key || ''))
 })
 
 onShow(async () => {
-  customs.value = await getCustomExercises()
-  resolve()
-  await Promise.all([loadRecords(), loadPinned()])
   await scanCachedAssets()
   cachedTick.value++
-  if (file.value && !file.value.startsWith('custom:')) {
+  const asset = media.value?.asset
+  if (asset) {
     try {
-      // 大图落盘，下次进入直接读本地
-      await ensureAsset(file.value)
+      // 动图落盘，下次进入直接读本地
+      await ensureAsset(asset)
       cachedTick.value++
     } catch {
       // 下载失败仍用远端地址展示
     }
   }
 })
-
-const partLabel = computed(() => {
-  if (!current.value) return ''
-  return EXERCISE_PARTS.find((item) => item.key === current.value?.part)?.label || ''
-})
-
-const subLabel = computed(() => {
-  if (!current.value) return ''
-  const parts = EXERCISE_PARTS.find((item) => item.key === current.value?.part)
-  return parts?.subs?.find((item) => item.key === current.value?.sub)?.label || ''
-})
-
-const equipLabel = computed(() => {
-  if (!current.value) return '自重'
-  return EXERCISE_EQUIPMENTS.find((item) => item.key === current.value?.equip)?.label || '其他'
-})
-
-const related = computed(() => {
-  if (!current.value) return []
-  return EXERCISES.filter((item) => item.part === current.value?.part).slice(0, 40)
-})
-
-const volumeOf = (record: ExerciseRecord) => record.sets.reduce((total, item) => total + item.weight * item.reps, 0)
-
-/** Epley 公式估算单次极限 */
-const oneRmOf = (record: ExerciseRecord) => {
-  const best = record.sets.reduce((max, item) => Math.max(max, item.weight * (1 + item.reps / 30)), 0)
-  return Math.round(best * 10) / 10
-}
-
-const setsText = (record: ExerciseRecord) => record.sets.map((item) => `${item.weight}kg×${item.reps}`).join(' / ')
-
-const chartBars = computed(() => {
-  const list = records.value.slice(0, 10).slice().reverse()
-  const volumes = list.map(volumeOf)
-  const max = Math.max(...volumes, 0)
-  return list.map((record, index) => ({
-    id: record.id,
-    label: record.date.slice(5),
-    volume: volumes[index],
-    height: max > 0 ? `${Math.max(6, Math.round((volumes[index] / max) * 100))}%` : '6%',
-  }))
-})
-
-const openForm = () => {
-  formVisible.value = !formVisible.value
-  formDate.value = getToday()
-  formSets.value = [{ weight: '', reps: '' }]
-}
-
-const addSet = () => {
-  formSets.value.push({ weight: '', reps: '' })
-}
-
-const removeSet = (index: number) => {
-  if (formSets.value.length <= 1) return
-  formSets.value.splice(index, 1)
-}
-
-const onDateChange = (event: any) => {
-  formDate.value = String(event.detail.value)
-}
-
-const saveRecord = async () => {
-  if (!current.value) return
-  const sets = formSets.value
-    .map((item) => ({ weight: Number(item.weight) || 0, reps: Number(item.reps) || 0 }))
-    .filter((item) => item.reps > 0)
-  if (!sets.length) {
-    uni.showToast({ title: '请填写次数', icon: 'none' })
-    return
-  }
-  await addExerciseRecord({ file: current.value.key, date: formDate.value, sets })
-  formVisible.value = false
-  formSets.value = [{ weight: '', reps: '' }]
-  await loadRecords()
-  uni.showToast({ title: '已记录', icon: 'none' })
-}
-
-const removeRecord = (record: ExerciseRecord) => {
-  uni.showModal({
-    title: '删除记录',
-    content: `删除 ${record.date} 的这条记录？`,
-    success: async (res) => {
-      if (!res.confirm) return
-      await deleteExerciseRecord(record.id)
-      await loadRecords()
-    },
-  })
-}
-
-const togglePin = async () => {
-  pinned.value = await toggleExercisePin(file.value)
-}
-
-const pick = (item: ExerciseItem) => {
-  file.value = item.file
-  resolve()
-  loadRecords()
-  loadPinned()
-  activeTab.value = 'point'
-}
 </script>
 
 <style lang="scss" scoped>
 .page {
-  min-height: calc(100vh - 140rpx);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: $color-bg;
-  box-sizing: border-box;
-  padding-bottom: 60rpx;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
 }
 
 .stage {
-  position: relative;
+  margin: 20rpx 24rpx 0;
+  height: 420rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 20rpx 24rpx 0;
-  height: 520rpx;
-  border-radius: $smallRadius;
+  border-radius: 24rpx;
   background: #ffffff;
-  box-shadow: 0 10rpx 30rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.1);
+  overflow: hidden;
 
+  &__video,
   &__img {
-    width: 460rpx;
-    height: 460rpx;
+    width: 100%;
+    height: 100%;
   }
 
-  &__ghost {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 300rpx;
-    height: 300rpx;
-    border-radius: 40rpx;
-    background: $theme-soft;
-    border: 4rpx dashed $theme-line;
-    font-size: 120rpx;
-    color: $theme-color;
+  &__video {
+    background: #000000;
   }
 
-  &__badge {
-    position: absolute;
-    top: 20rpx;
-    right: 20rpx;
-    padding: 6rpx 18rpx;
-    border-radius: 999rpx;
-    background: $theme-color;
-    font-size: 20rpx;
-    color: #ffffff;
+  &__ph {
+    font-size: 88rpx;
+    color: $text-weak;
   }
 }
 
 .head {
-  margin: 28rpx 24rpx 0;
+  padding: 24rpx 30rpx 4rpx;
 
   &__name {
     display: block;
-    font-size: 38rpx;
-    font-weight: 600;
-    line-height: 1.35;
+    font-size: 40rpx;
+    font-weight: 700;
+    line-height: 1.3;
     color: $text-title;
   }
-
-  &__badges {
-    display: flex;
-    flex-wrap: wrap;
-    margin-top: 16rpx;
-  }
 }
 
-.badge {
-  height: 48rpx;
-  line-height: 48rpx;
-  padding: 0 20rpx;
-  margin: 0 12rpx 12rpx 0;
-  border-radius: 999rpx;
-  background: $theme-soft;
-  border: 1rpx solid $theme-line;
-  font-size: 22rpx;
-  color: $theme-color;
-}
-
-.tabs {
+.tags {
   display: flex;
-  margin: 12rpx 24rpx 0;
-  border-bottom: 1rpx solid $color-border;
+  flex-wrap: wrap;
+  margin-top: 14rpx;
+}
 
-  &__item {
-    flex: 1;
-    height: 84rpx;
-    line-height: 84rpx;
-    text-align: center;
-    font-size: 27rpx;
-    color: $text-muted;
-  }
+.tag {
+  margin: 0 12rpx 10rpx 0;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 22rpx;
+  line-height: 1.4;
+  color: $text-secondary;
 
-  &__item--on {
-    position: relative;
-    font-weight: 600;
+  &--part {
+    background: rgba(var(--theme-color-rgb, 47, 142, 242), 0.12);
     color: $theme-color;
-  }
-
-  &__item--on::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    transform: translateX(-50%);
-    width: 48rpx;
-    height: 6rpx;
-    border-radius: 6rpx;
-    background: $theme-color;
+    font-weight: 600;
   }
 }
 
-.panel {
+.card {
   margin: 20rpx 24rpx 0;
-  padding: 24rpx;
-  border-radius: $smallRadius;
+  padding: 26rpx 28rpx;
+  border-radius: 24rpx;
   background: $color-surface;
 
   &__head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 12rpx;
   }
 
   &__title {
-    font-size: 27rpx;
-    font-weight: 500;
-    color: $text-secondary;
-  }
-
-  &__action {
-    padding: 6rpx 20rpx;
-    border-radius: 999rpx;
-    background: $theme-soft;
-    font-size: 23rpx;
-    color: $theme-color;
-  }
-}
-
-.rows {
-  &__item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    height: 80rpx;
-    border-bottom: 1rpx solid $color-border;
-  }
-
-  &__label {
-    font-size: 26rpx;
-    color: $text-muted;
-  }
-
-  &__value {
-    font-size: 26rpx;
-    color: $text-title;
-  }
-}
-
-.note {
-  margin-top: 20rpx;
-  padding: 20rpx;
-  border-radius: $smallRadius;
-  background: $color-surface-soft;
-
-  &__text {
-    font-size: 23rpx;
-    line-height: 1.6;
-    color: $text-muted;
-  }
-}
-
-.form {
-  margin-bottom: 16rpx;
-  padding: 8rpx 0 4rpx;
-
-  &__date {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 78rpx;
-  }
-
-  &__set {
-    display: flex;
-    align-items: center;
-    margin-top: 12rpx;
-  }
-
-  &__input {
-    flex: 1;
-    height: 76rpx;
-    padding: 0 18rpx;
-    border-radius: $smallRadius;
-    background: $color-surface-soft;
-    font-size: 26rpx;
-    color: $text-title;
-  }
-
-  &__x {
-    margin: 0 14rpx;
-    font-size: 24rpx;
-    color: $text-weak;
-  }
-
-  &__del {
-    margin-left: 14rpx;
-    font-size: 23rpx;
-    color: $text-muted;
-  }
-
-  &__actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 20rpx;
-  }
-
-  &__add {
-    font-size: 24rpx;
-    color: $text-secondary;
-  }
-
-  &__save {
-    padding: 12rpx 40rpx;
-    border-radius: 999rpx;
-    background: $theme-color;
-    font-size: 25rpx;
-    color: #ffffff;
-  }
-}
-
-.rec {
-  padding: 18rpx 0;
-  border-bottom: 1rpx solid $color-border;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  &__date {
-    font-size: 26rpx;
-    font-weight: 500;
-    color: $text-title;
-  }
-
-  &__meta {
-    font-size: 21rpx;
-    color: $text-muted;
-  }
-
-  &__sets {
-    display: block;
-    margin-top: 8rpx;
-    font-size: 22rpx;
-    line-height: 1.5;
-    color: $text-secondary;
-  }
-}
-
-.chart {
-  display: flex;
-  align-items: flex-end;
-  padding: 12rpx 0 0;
-
-  &__col {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-  }
-
-  &__value {
-    font-size: 18rpx;
-    color: $text-weak;
-  }
-
-  &__bar-wrap {
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    width: 100%;
-    height: 240rpx;
-    margin-top: 8rpx;
-  }
-
-  &__bar {
-    width: 28rpx;
-    border-radius: 8rpx 8rpx 0 0;
-    background: $theme-color;
-  }
-
-  &__date {
-    margin-top: 10rpx;
-    font-size: 18rpx;
-    color: $text-weak;
-  }
-}
-
-.pin {
-  padding: 40rpx 24rpx;
-  border-radius: $smallRadius;
-  border: 2rpx dashed $color-border;
-  text-align: center;
-
-  &__title {
-    display: block;
     font-size: 30rpx;
-    font-weight: 600;
+    font-weight: 700;
     color: $text-title;
-  }
 
-  &__desc {
-    display: block;
-    margin-top: 12rpx;
-    font-size: 23rpx;
-    color: $text-muted;
-  }
+    &::before {
+      content: '';
+      width: 6rpx;
+      height: 28rpx;
+      margin-right: 12rpx;
+      border-radius: 6rpx;
+      background: $theme-color;
+    }
 
-  &--on {
-    border-color: $theme-line;
-    background: $theme-soft;
-  }
-}
-
-.section {
-  margin-top: 20rpx;
-
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12rpx 24rpx;
-  }
-
-  &__title {
-    font-size: 28rpx;
-    font-weight: 500;
-    color: $text-secondary;
+    &--inline {
+      margin-bottom: 18rpx;
+    }
   }
 
   &__count {
     font-size: 22rpx;
-    color: $text-weak;
+    color: $text-muted;
+  }
+
+  &__empty {
+    display: block;
+    font-size: 25rpx;
+    color: $text-muted;
+  }
+
+  &--link:active {
+    opacity: 0.85;
   }
 }
 
-.rail {
+.muscle {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 16rpx;
+
+  &:first-of-type {
+    margin-top: 0;
+  }
+
+  &__label {
+    flex-shrink: 0;
+    width: 80rpx;
+    line-height: 48rpx;
+    font-size: 24rpx;
+    color: $text-muted;
+  }
+
+  &__tags {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  &__tag {
+    margin: 0 12rpx 12rpx 0;
+    padding: 6rpx 20rpx;
+    border-radius: 999rpx;
+    background: #f2f3f5;
+    font-size: 24rpx;
+    line-height: 1.4;
+    color: $text-secondary;
+
+    &--main {
+      background: rgba(var(--theme-color-rgb, 47, 142, 242), 0.12);
+      color: $theme-color;
+      font-weight: 600;
+    }
+  }
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 18rpx;
+
+  &__no {
+    flex-shrink: 0;
+    width: 36rpx;
+    height: 36rpx;
+    margin: 4rpx 14rpx 0 0;
+    line-height: 36rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: rgba(var(--theme-color-rgb, 47, 142, 242), 0.12);
+    color: $theme-color;
+    font-size: 20rpx;
+    font-weight: 600;
+
+    &--tip {
+      background: rgba(255, 159, 67, 0.16);
+      color: #f08c1a;
+    }
+  }
+
+  &__text {
+    flex: 1;
+    font-size: 27rpx;
+    line-height: 1.65;
+    color: $text-secondary;
+  }
+}
+
+.angles {
   white-space: nowrap;
 
   &__inner {
     display: inline-flex;
-    padding: 0 24rpx;
+  }
+}
+
+.angle {
+  flex-shrink: 0;
+  width: 320rpx;
+  height: 200rpx;
+  margin-right: 18rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #000000;
+
+  &__video {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  &__title {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: $theme-color;
   }
 
-  &__item {
-    flex-shrink: 0;
-    width: 168rpx;
-    margin-right: 16rpx;
-    padding: 12rpx;
-    border-radius: $smallRadius;
-    background: $color-surface;
-    border: 2rpx solid transparent;
-    box-sizing: border-box;
-
-    &--on {
-      border-color: $theme-color;
-      background: $theme-soft;
-    }
+  &__arrow {
+    font-size: 36rpx;
+    line-height: 1;
+    color: $text-weak;
   }
+}
 
-  &__img {
-    width: 144rpx;
-    height: 144rpx;
-    background: #ffffff;
-    border-radius: 12rpx;
-  }
-
-  &__name {
-    display: block;
-    margin-top: 10rpx;
-    font-size: 22rpx;
-    line-height: 1.3;
-    color: $text-body;
-    white-space: normal;
-  }
+.tail {
+  height: calc(60rpx + env(safe-area-inset-bottom));
 }
 </style>

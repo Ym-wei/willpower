@@ -1,12 +1,10 @@
 <template>
   <view class="wrapper" :style="[themeVarsRef]">
-    <view :style="{ height: `${statusBarHeight}px` }" />
-
-    <view class="topbar">
-      <view class="topbar__back" @click="goBack">返回</view>
-      <text class="topbar__title">模版编辑</text>
-      <view class="topbar__save" @click="save">保存</view>
-    </view>
+    <common-nav-bar title="模版编辑">
+      <template #right>
+        <view class="nav-save" @click="save">保存</view>
+      </template>
+    </common-nav-bar>
 
     <view class="name-row">
       <view class="name-row__pen" />
@@ -16,11 +14,18 @@
         placeholder="模版名称"
         placeholder-class="name-row__ph"
         confirm-type="done"
+        @focus="dismissKeyboard"
       />
       <text class="name-row__stat">{{ totalSets }}组 {{ draft.length }}动作</text>
     </view>
 
-    <scroll-view class="body" scroll-y :show-scrollbar="false">
+    <scroll-view
+      class="body"
+      scroll-y
+      :show-scrollbar="false"
+      :scroll-top="scrollTop"
+      @scroll="onBodyScroll"
+    >
       <view
         v-for="(movement, mi) in draft"
         :key="movement.key + '-' + mi"
@@ -43,9 +48,9 @@
               <text class="card__name">{{ movement.name }}</text>
               <text class="card__volume">{{ volumeText(movement) }}</text>
               <view class="card__divider" />
-              <view class="card__gear" @click.stop="openMoveMenu(mi)" />
+              <text class="iconfont icon-shezhi1 card__gear" @click.stop="openMoveMenu(mi)" />
             </view>
-            <text class="card__sets">{{ movement.cardio ? cardioText(movement) : `${movement.sets.length}组` }}</text>
+            <text class="card__sets">{{ summaryText(movement) }}{{ movement.singleSide ? ' · 单边' : '' }}</text>
           </view>
         </view>
 
@@ -55,31 +60,101 @@
             class="card__note"
             placeholder="点击输入备注"
             placeholder-class="card__note-ph"
+            @focus="dismissKeyboard"
           />
 
-          <view class="clock-chip">
+          <view v-if="kindOf(movement) === 'weight'" class="clock-chip">
             <view class="clock-chip__tick"><text>✓</text></view>
             <text class="clock-chip__text">每组计时</text>
           </view>
 
-          <view v-for="(set, si) in movement.sets" :key="si" class="set-row">
-            <view class="set-row__index" :class="{ 'set-row__index--warm': set.warm }">
-              {{ set.warm ? '热' : si + 1 }}
+          <view
+            v-for="(set, si) in movement.sets"
+            :key="si"
+            class="set-row"
+            :class="{ 'set-row--active': activeCell?.mi === mi && activeCell?.si === si }"
+          >
+            <view
+              class="set-row__index"
+              :class="{
+                'set-row__index--warm': set.warm,
+                'set-row__index--drop': set.drop && !set.warm,
+              }"
+            >
+              {{ set.warm ? '热' : set.drop ? '递' : si + 1 }}
             </view>
-            <view class="cell">
-              <text class="cell__unit">{{ movement.cardio ? 'km' : 'kg' }}</text>
-              <input v-model="set.weight" class="cell__input" type="digit" />
-            </view>
-            <view v-if="!movement.cardio" class="cell">
-              <text class="cell__unit">次</text>
-              <input v-model="set.reps" class="cell__input" type="number" />
-            </view>
-            <view v-else class="cell">
+            <!-- 力量动作：重量 + 次数 -->
+            <template v-if="kindOf(movement) === 'weight'">
+              <view
+                class="cell"
+                :class="{ 'cell--active': isCellActive(mi, si, 'weight') }"
+                @click="focusCell(mi, si, 'weight')"
+              >
+                <text class="cell__unit">{{ movement.unit || 'kg' }}</text>
+                <text
+                  class="cell__value"
+                  :class="{ 'cell__value--sel': isCellSelectAll(mi, si, 'weight') }"
+                >{{ set.weight }}</text>
+              </view>
+              <view
+                class="cell"
+                :class="{ 'cell--active': isCellActive(mi, si, 'reps') }"
+                @click="focusCell(mi, si, 'reps')"
+              >
+                <text class="cell__unit">次</text>
+                <text
+                  class="cell__value"
+                  :class="{ 'cell__value--sel': isCellSelectAll(mi, si, 'reps') }"
+                >{{ set.reps }}</text>
+              </view>
+            </template>
+
+            <!-- 有氧动作：主指标（距离/次数/楼层）+ 用时 -->
+            <template v-else-if="kindOf(movement) === 'cardio'">
+              <view
+                class="cell"
+                :class="{ 'cell--active': isCellActive(mi, si, 'weight') }"
+                @click="focusCell(mi, si, 'weight')"
+              >
+                <text class="cell__unit">{{ movement.unit || 'km' }}</text>
+                <text
+                  class="cell__value"
+                  :class="{ 'cell__value--sel': isCellSelectAll(mi, si, 'weight') }"
+                >{{ set.weight }}</text>
+              </view>
+              <view
+                class="cell"
+                :class="{ 'cell--active': isCellActive(mi, si, 'duration') }"
+                @click="focusCell(mi, si, 'duration')"
+              >
+                <text class="cell__unit">用时</text>
+                <text
+                  v-if="set.duration"
+                  class="cell__value cell__value--duration"
+                  :class="{ 'cell__value--sel': isCellSelectAll(mi, si, 'duration') }"
+                >{{ set.duration }}</text>
+                <text v-else class="cell__ph">mm:ss</text>
+              </view>
+            </template>
+
+            <!-- 计时动作（record）：只记用时 -->
+            <view
+              v-else
+              class="cell cell--full"
+              :class="{ 'cell--active': isCellActive(mi, si, 'duration') }"
+              @click="focusCell(mi, si, 'duration')"
+            >
               <text class="cell__unit">用时</text>
-              <input v-model="set.duration" class="cell__input" type="text" placeholder="mm:ss" placeholder-class="cell__ph" />
+              <text
+                v-if="set.duration"
+                class="cell__value cell__value--duration"
+                :class="{ 'cell__value--sel': isCellSelectAll(mi, si, 'duration') }"
+              >{{ set.duration }}</text>
+              <text v-else class="cell__ph">mm:ss</text>
             </view>
             <view class="set-row__more" @click.stop="openSetMenu(mi, si)">
-              <text class="set-row__dots">•••</text>
+              <text v-if="set.rpe" class="set-row__rpe">RPE {{ set.rpe }}</text>
+              <text class="iconfont icon-gengduomore10 set-row__dots" />
             </view>
           </view>
 
@@ -91,11 +166,11 @@
       </view>
 
       <view v-if="!draft.length" class="empty-tip">还没有动作，点底部「添加动作」开始</view>
-      <view class="tail" />
+      <view class="tail" :style="{ height: activeCell ? '660rpx' : '160rpx' }" />
     </scroll-view>
 
     <view class="footer">
-      <view class="footer__item" @click="colorOpen = true">
+      <view class="footer__item" @click="openColor">
         <text class="footer__emoji footer__emoji--palette">🎨</text>
         <text class="footer__label">模版配色</text>
       </view>
@@ -110,6 +185,103 @@
       <view class="footer__item footer__item--vol">
         <text class="footer__vol">{{ totalVolumeText }}</text>
         <text class="footer__label">容量</text>
+      </view>
+    </view>
+
+    <!-- 自定义数字键盘（官方同款：点击输入框呼出） -->
+    <view v-if="activeCell" class="kb" @click.stop>
+      <view class="kb__hide" @click="dismissKeyboard">
+        <view class="kb__hide-mark" />
+      </view>
+
+      <!-- RPE 选择 -->
+      <view v-if="rpeMode" class="rpe-panel">
+        <view class="rpe-panel__head">
+          <view class="rpe-panel__back" @click="rpeMode = false">返回</view>
+          <text class="rpe-panel__desc">{{ rpeDesc }}</text>
+          <view class="rpe-panel__spacer" />
+        </view>
+        <view class="rpe-panel__grid">
+          <view
+            v-for="opt in RPE_OPTIONS"
+            :key="opt"
+            class="rpe-panel__key"
+            :class="{ 'rpe-panel__key--on': activeSet?.rpe === opt }"
+            @click="selectRpe(opt)"
+          >
+            {{ opt }}
+          </view>
+          <view class="rpe-panel__key rpe-panel__key--clear" @click="clearRpe">清除</view>
+        </view>
+        <text class="rpe-panel__hint">做完这一组，你还能再做几次？RPE 8 = 还能做 2 次，RPE 10 = 力竭。</text>
+      </view>
+
+      <!-- 数字键盘 -->
+      <view v-else class="kb__main">
+        <view class="kb__side">
+          <view
+            class="kb__key kb__key--action"
+            :class="{ 'kb__key--disabled': !isWeightMove(activeMovement) }"
+            @click="toggleUnit"
+          >
+            kg/lbs
+          </view>
+          <view
+            class="kb__key kb__key--action"
+            :class="{ 'kb__key--warm': activeSet?.warm, 'kb__key--disabled': !isWeightMove(activeMovement) }"
+            @click="toggleWarm"
+          >
+            热身组
+          </view>
+          <view
+            class="kb__key kb__key--action"
+            :class="{ 'kb__key--on': activeSet?.drop && !activeSet?.warm, 'kb__key--disabled': !isWeightMove(activeMovement) }"
+            @click="toggleDrop"
+          >
+            递减组
+          </view>
+          <view
+            class="kb__key kb__key--action"
+            :class="{ 'kb__key--on': activeMovement?.singleSide, 'kb__key--disabled': !isWeightMove(activeMovement) }"
+            @click="toggleSingleSide"
+          >
+            记录左右
+          </view>
+        </view>
+
+        <view class="kb__digits">
+          <view
+            v-for="key in NUM_KEYS"
+            :key="key"
+            class="kb__key kb__key--num"
+            :class="{ 'kb__key--disabled': key === '.' && isIntegerInput }"
+            @click="pressKey(key)"
+          >
+            <view v-if="key === 'clear'" class="kb__del-icon" />
+            <text v-else>{{ key }}</text>
+          </view>
+        </view>
+
+        <view class="kb__side">
+          <view class="kb__key kb__key--action" @click="kbAddSet">加一组</view>
+          <view
+            class="kb__key kb__key--action kb__key--two"
+            :class="{ 'kb__key--disabled': isDurationInput }"
+            @click="applyAll('up')"
+          >
+            <text>一键改</text>
+            <text class="kb__key-sub">向上</text>
+          </view>
+          <view
+            class="kb__key kb__key--action kb__key--two"
+            :class="{ 'kb__key--disabled': isDurationInput }"
+            @click="applyAll('down')"
+          >
+            <text>一键改</text>
+            <text class="kb__key-sub">向下</text>
+          </view>
+          <view class="kb__key kb__key--action" @click="openRpe">RPE</view>
+        </view>
       </view>
     </view>
 
@@ -220,7 +392,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
@@ -228,12 +400,15 @@ import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { openExercisePicker, takePickerResult } from '@/shared/utils/exercisePicker'
 import { getTemplate, saveTemplate, type WorkoutTemplate } from '@/shared/utils/templateStore'
 import {
+  applyMovementMeta,
   createDraftMovement,
   draftToTemplateMovement,
   formatVolume,
+  movementSummaryText,
   templateToEditDraft,
   type DraftMovement,
 } from '@/shared/utils/workoutSession'
+import { resolveMovementKind, type MovementKind } from '@/shared/constant/officialMovementType'
 
 const PALETTE = [
   { value: '#e7fca8' },
@@ -249,8 +424,6 @@ const PALETTE = [
   { value: '#22c55e' },
   { value: '#111111' },
 ]
-
-const statusBarHeight = uni.getSystemInfoSync().statusBarHeight || 0
 
 const tpl = ref<WorkoutTemplate | null>(null)
 const name = ref('')
@@ -272,21 +445,281 @@ const colorOpen = ref(false)
 const pickPurpose = ref<'add' | 'replace'>('add')
 const replaceIndex = ref(-1)
 
+/* ===== 自定义数字键盘（官方同款输入框） ===== */
+type CellField = 'weight' | 'reps' | 'duration'
+interface ActiveCell {
+  mi: number
+  si: number
+  field: CellField
+}
+
+const NUM_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'clear']
+const RPE_OPTIONS = ['6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10']
+const RPE_DESC: Record<string, string> = {
+  '6': 'RPE < 6: 难以准确估计（剩余 4+ 次）',
+  '6.5': 'RPE 6.5: 剩余 3-4 次',
+  '7': 'RPE 7: 剩余 3 次',
+  '7.5': 'RPE 7.5: 剩余 2-3 次',
+  '8': 'RPE 8: 剩余 2 次',
+  '8.5': 'RPE 8.5: 剩余 1-2 次',
+  '9': 'RPE 9: 剩余 1 次',
+  '9.5': 'RPE 9.5: 可能剩余 1 次',
+  '10': 'RPE 10: 力竭（0 次剩余）',
+}
+
+const activeCell = ref<ActiveCell | null>(null)
+const activeSelectWhole = ref(false)
+const rpeMode = ref(false)
+const scrollTop = ref(0)
+let bodyScrollTop = 0
+
+const activeSet = computed(() => {
+  const a = activeCell.value
+  if (!a) return null
+  return draft.value[a.mi]?.sets[a.si] || null
+})
+
+const activeMovement = computed(() => {
+  const a = activeCell.value
+  if (!a) return null
+  return draft.value[a.mi] || null
+})
+
+const kindOf = (movement: DraftMovement): MovementKind => resolveMovementKind(movement)
+const isWeightMove = (movement?: DraftMovement | null) => !!movement && kindOf(movement) === 'weight'
+
+const isDurationInput = computed(() => activeCell.value?.field === 'duration')
+const isIntegerInput = computed(() => {
+  if (activeCell.value?.field === 'duration' || activeCell.value?.field === 'reps') return true
+  // 有氧主指标不是 km 时（跳绳记次数、爬楼梯记楼层）只能输整数
+  const movement = activeMovement.value
+  return (
+    activeCell.value?.field === 'weight' &&
+    !!movement &&
+    kindOf(movement) === 'cardio' &&
+    (movement.unit || 'km') !== 'km'
+  )
+})
+const rpeDesc = computed(() => (activeSet.value?.rpe && RPE_DESC[activeSet.value.rpe]) || 'RPE（用力程度）')
+
+const dismissKeyboard = () => {
+  activeCell.value = null
+  activeSelectWhole.value = false
+  rpeMode.value = false
+}
+
+const isCellActive = (mi: number, si: number, field: CellField) =>
+  activeCell.value?.mi === mi && activeCell.value?.si === si && activeCell.value?.field === field
+
+const isCellSelectAll = (mi: number, si: number, field: CellField) =>
+  isCellActive(mi, si, field) && activeSelectWhole.value && !!activeValue()
+
+const onBodyScroll = (e: any) => {
+  bodyScrollTop = Number(e?.detail?.scrollTop || 0)
+  scrollTop.value = bodyScrollTop
+}
+
+const scrollActiveIntoView = () => {
+  nextTick(() => {
+    setTimeout(() => {
+      const query = uni.createSelectorQuery()
+      query.select('.set-row--active').boundingClientRect()
+      query.select('.kb').boundingClientRect()
+      query.exec((res: any[]) => {
+        const row = res?.[0]
+        const kb = res?.[1]
+        if (!row || !kb) return
+        const limit = kb.top - 10
+        if (row.bottom > limit) {
+          scrollTop.value = Math.max(0, Math.round(bodyScrollTop + row.bottom - limit))
+        }
+      })
+    }, 60)
+  })
+}
+
+const focusCell = (mi: number, si: number, field: CellField) => {
+  setMenu.value = null
+  moveMenu.value = null
+  activeCell.value = { mi, si, field }
+  activeSelectWhole.value = true
+  rpeMode.value = false
+  scrollActiveIntoView()
+}
+
+const activeValue = () => {
+  const a = activeCell.value
+  const set = activeSet.value
+  if (!a || !set) return ''
+  const v = a.field === 'duration' ? set.duration : a.field === 'reps' ? set.reps : set.weight
+  return v ? String(v) : ''
+}
+
+const writeActiveValue = (val: string) => {
+  const a = activeCell.value
+  if (!a) return
+  const set = draft.value[a.mi]?.sets[a.si]
+  if (!set) return
+  if (a.field === 'duration') set.duration = val
+  else if (a.field === 'reps') set.reps = val
+  else set.weight = val
+}
+
+const pressKey = (key: string) => {
+  const a = activeCell.value
+  if (!a) return
+  const cur = activeValue()
+  const selectWhole = activeSelectWhole.value
+
+  if (key === 'clear') {
+    if (!cur) return
+    let next = ''
+    if (!selectWhole) {
+      if (a.field === 'duration' && cur.length === 4 && cur.includes(':')) next = cur.slice(0, 2)
+      else next = cur.slice(0, -1)
+    }
+    writeActiveValue(next)
+    activeSelectWhole.value = false
+    return
+  }
+
+  // 有氧用时：mm:ss（输满两位自动补冒号）
+  if (a.field === 'duration') {
+    if (key === '.') return
+    if (!selectWhole && cur.length >= 5) return
+    let next = selectWhole ? key : cur + key
+    if (!selectWhole && cur.length === 2) next = `${cur}:${key}`
+    writeActiveValue(next)
+    activeSelectWhole.value = false
+    return
+  }
+
+  // 次数 / 楼层等整数（非 km 的有氧主指标）
+  if (a.field === 'reps' || (a.field === 'weight' && isIntegerInput.value)) {
+    if (key === '.') return
+    const next = selectWhole ? key : cur === '0' ? key : cur + key
+    if (next.length > 3) return
+    writeActiveValue(next)
+    activeSelectWhole.value = false
+    return
+  }
+
+  // 重量 / 距离：小数最多 2 位
+  if (key === '.') {
+    if (!selectWhole && cur.includes('.')) return
+    const next = selectWhole || cur === '' ? '0.' : `${cur}.`
+    writeActiveValue(next)
+    activeSelectWhole.value = false
+    return
+  }
+  const next = selectWhole ? key : cur === '0' ? key : cur + key
+  const [intPart, decPart = ''] = next.split('.')
+  if (next.includes('.')) {
+    if (decPart.length > 2 || intPart.length > 4) return
+  } else if (next.length > 4) return
+  writeActiveValue(next)
+  activeSelectWhole.value = false
+}
+
+/** 一键改：向上 = 当前值覆盖上方所有组（含当前），向下 = 覆盖下方所有组（含当前） */
+const applyAll = (direction: 'up' | 'down') => {
+  const a = activeCell.value
+  if (!a || a.field === 'duration') return
+  const movement = draft.value[a.mi]
+  const cur = movement?.sets[a.si]
+  if (!movement || !cur) return
+  const field = a.field
+  const value = field === 'reps' ? cur.reps : cur.weight
+  const curWarm = !!cur.warm
+  movement.sets.forEach((set, i) => {
+    if (direction === 'up' && i > a.si) return
+    if (direction === 'down' && i < a.si) return
+    if (curWarm ? !set.warm : set.warm) return
+    if (field === 'reps') set.reps = value
+    else set.weight = value
+  })
+  activeSelectWhole.value = false
+}
+
+const toggleWarm = () => {
+  if (!isWeightMove(activeMovement.value)) return
+  const set = activeSet.value
+  if (!set) return
+  set.warm = !set.warm
+  if (set.warm) set.drop = false
+  activeSelectWhole.value = false
+}
+
+const toggleDrop = () => {
+  if (!isWeightMove(activeMovement.value)) return
+  const set = activeSet.value
+  if (!set) return
+  set.drop = !set.drop
+  if (set.drop) set.warm = false
+  activeSelectWhole.value = false
+}
+
+const toggleSingleSide = () => {
+  if (!isWeightMove(activeMovement.value)) return
+  const movement = activeMovement.value
+  if (!movement) return
+  movement.singleSide = !movement.singleSide
+  activeSelectWhole.value = false
+}
+
+const toggleUnit = () => {
+  const movement = activeMovement.value
+  if (!movement || !isWeightMove(movement)) return
+  const nextUnit = movement.unit === 'lbs' ? 'kg' : 'lbs'
+  movement.sets.forEach((set) => {
+    const num = parseFloat(set.weight)
+    if (!Number.isFinite(num) || num <= 0) return
+    const converted = nextUnit === 'lbs' ? num / 0.45 : num * 0.45
+    set.weight = String(Math.max(1, Math.round(converted)))
+  })
+  movement.unit = nextUnit
+  activeSelectWhole.value = false
+}
+
+const kbAddSet = () => {
+  const a = activeCell.value
+  if (!a) return
+  const movement = draft.value[a.mi]
+  const cur = movement?.sets[a.si]
+  if (!movement || !cur) return
+  movement.sets.splice(a.si + 1, 0, { ...cur, done: false })
+  activeSelectWhole.value = false
+}
+
+const openRpe = () => {
+  if (!activeCell.value) return
+  rpeMode.value = true
+}
+
+const selectRpe = (opt: string) => {
+  const set = activeSet.value
+  if (!set) return
+  set.rpe = set.rpe === opt ? '' : opt
+  activeSelectWhole.value = false
+}
+
+const clearRpe = () => {
+  const set = activeSet.value
+  if (set) set.rpe = ''
+}
+
 const thumbOf = (key: string) => {
   void tick.value
   return getExerciseMedia(key).image
 }
 
 const volumeOf = (movement: DraftMovement) =>
-  movement.sets.reduce((sum, set) => sum + (parseFloat(set.weight) || 0) * (parseInt(set.reps, 10) || 0), 0)
+  movement.sets.reduce((sum, set) => sum + (parseFloat(set.weight) || 0) * (parseInt(set.reps, 10) || 0), 0) *
+  (movement.singleSide ? 2 : 1)
 
 const volumeText = (movement: DraftMovement) => formatVolume(volumeOf(movement), true)
 
-const cardioText = (movement: DraftMovement) => {
-  const first = movement.sets[0]
-  if (first?.weight) return `${first.weight} km`
-  return `${movement.sets.length} 组`
-}
+const summaryText = (movement: DraftMovement) => movementSummaryText(movement)
 
 const totalSets = computed(() => draft.value.reduce((sum, movement) => sum + movement.sets.length, 0))
 
@@ -300,18 +733,22 @@ const currentSet = computed(() => {
 })
 
 const toggleOpen = (index: number) => {
+  dismissKeyboard()
   openIndex.value = openIndex.value === index ? -1 : index
 }
 
 const addSet = (mi: number) => {
+  dismissKeyboard()
   draft.value[mi]?.sets.push({ weight: '', reps: '', done: false })
 }
 
 const openSetMenu = (mi: number, si: number) => {
+  dismissKeyboard()
   setMenu.value = { mi, si }
 }
 
 const copySet = () => {
+  dismissKeyboard()
   if (!setMenu.value) return
   const { mi, si } = setMenu.value
   const movement = draft.value[mi]
@@ -321,14 +758,19 @@ const copySet = () => {
 }
 
 const toggleWarmSet = () => {
+  dismissKeyboard()
   if (!setMenu.value) return
   const { mi, si } = setMenu.value
   const set = draft.value[mi]?.sets[si]
-  if (set) set.warm = !set.warm
+  if (set) {
+    set.warm = !set.warm
+    if (set.warm) set.drop = false
+  }
   setMenu.value = null
 }
 
 const deleteSet = () => {
+  dismissKeyboard()
   if (!setMenu.value) return
   const { mi, si } = setMenu.value
   draft.value[mi]?.sets.splice(si, 1)
@@ -336,10 +778,17 @@ const deleteSet = () => {
 }
 
 const openMoveMenu = (mi: number) => {
+  dismissKeyboard()
   moveMenu.value = mi
 }
 
+const openColor = () => {
+  dismissKeyboard()
+  colorOpen.value = true
+}
+
 const openRestDialog = () => {
+  dismissKeyboard()
   if (moveMenu.value === null) return
   restDialog.value = moveMenu.value
   const movement = draft.value[moveMenu.value]
@@ -356,6 +805,7 @@ const saveRest = () => {
 }
 
 const openSort = () => {
+  dismissKeyboard()
   sortList.value = draft.value.map((movement) => ({ ...movement, sets: movement.sets.map((set) => ({ ...set })) }))
   sortOpen.value = true
   moveMenu.value = null
@@ -377,6 +827,7 @@ const saveSort = () => {
 }
 
 const replaceMovement = () => {
+  dismissKeyboard()
   if (moveMenu.value === null) return
   replaceIndex.value = moveMenu.value
   pickPurpose.value = 'replace'
@@ -385,6 +836,7 @@ const replaceMovement = () => {
 }
 
 const deleteMovement = () => {
+  dismissKeyboard()
   const index = moveMenu.value
   moveMenu.value = null
   if (index === null) return
@@ -400,6 +852,7 @@ const deleteMovement = () => {
 }
 
 const addMovements = () => {
+  dismissKeyboard()
   pickPurpose.value = 'add'
   openExercisePicker(true)
 }
@@ -425,6 +878,7 @@ const buildTemplate = (): WorkoutTemplate | null => {
 }
 
 const save = () => {
+  dismissKeyboard()
   if (!name.value.trim()) {
     uni.showToast({ title: '给模版起个名字', icon: 'none' })
     return
@@ -437,6 +891,7 @@ const save = () => {
 }
 
 const startTrain = () => {
+  dismissKeyboard()
   if (!draft.value.length) {
     uni.showToast({ title: '先添加动作', icon: 'none' })
     return
@@ -445,10 +900,6 @@ const startTrain = () => {
   if (!built) return
   saveTemplate(built)
   uni.navigateTo({ url: `/pages/workout/index?templateId=${built.id}` })
-}
-
-const goBack = () => {
-  uni.navigateBack({ fail: () => uni.reLaunch({ url: '/pages/template/index' }) })
 }
 
 onLoad((options) => {
@@ -479,6 +930,7 @@ onLoad((options) => {
 })
 
 onShow(async () => {
+  dismissKeyboard()
   await scanCachedAssets()
   tick.value++
   const picked = takePickerResult()
@@ -486,8 +938,7 @@ onShow(async () => {
   if (pickPurpose.value === 'replace' && replaceIndex.value >= 0) {
     const target = draft.value[replaceIndex.value]
     if (target) {
-      target.key = picked[0].key
-      target.name = picked[0].name
+      applyMovementMeta(target, picked[0])
       tick.value++
     }
   } else {
@@ -513,38 +964,18 @@ $page-bg: #efefef;
   background: linear-gradient(180deg, #e9e9e9 0%, #f1f1f1 30%, #efefef 100%);
 }
 
-.topbar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12rpx 26rpx 0;
+.nav-save {
+  padding: 10rpx 30rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  color: $blue;
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
 
-  &__back,
-  &__save {
-    width: 100rpx;
-    height: 100rpx;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 34rpx;
-    color: $text-main;
-  }
-
-  &__back {
-    background: #cfcfcf;
-  }
-
-  &__save {
-    background: $blue;
-    color: #ffffff;
-  }
-
-  &__title {
-    font-size: 38rpx;
-    font-weight: 600;
-    color: $text-main;
+  &:active {
+    opacity: 0.85;
   }
 }
 
@@ -663,13 +1094,10 @@ $page-bg: #efefef;
   }
 
   &__gear {
-    width: 46rpx;
-    height: 46rpx;
     flex-shrink: 0;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: contain;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23007AFF'%3E%3Cpath fill-rule='evenodd' d='M11.078 2.25c-.917 0-1.687.69-1.792 1.604l-.09.786a.75.75 0 0 1-.533.635 7.5 7.5 0 0 0-.978.566.75.75 0 0 1-.81-.057l-.64-.46c-.747-.536-1.79-.32-2.27.47l-.85 1.473c-.48.83-.2 1.88.62 2.37l.7.416a.75.75 0 0 1 .37.65c-.01.34-.01.68 0 1.02a.75.75 0 0 1-.37.65l-.7.416c-.82.49-1.1 1.54-.62 2.37l.85 1.473c.48.79 1.523 1.006 2.27.47l.64-.46a.75.75 0 0 1 .81-.057c.32.2.646.39.978.566a.75.75 0 0 1 .533.635l.09.786c.105.914.875 1.604 1.792 1.604h1.704c.917 0 1.687-.69 1.792-1.604l.09-.786a.75.75 0 0 1 .533-.635c.332-.176.658-.366.978-.566a.75.75 0 0 1 .81.057l.64.46c.747.536 1.79.32 2.27-.47l.85-1.473c.48-.83.2-1.88-.62-2.37l-.7-.416a.75.75 0 0 1-.37-.65c.01-.34.01-.68 0-1.02a.75.75 0 0 1 .37-.65l.7-.416c.82-.49 1.1-1.54.62-2.37l-.85-1.473c-.48-.79-1.523-1.006-2.27-.47l-.64.46a.75.75 0 0 1-.81.057 7.5 7.5 0 0 0-.978-.566.75.75 0 0 1-.533-.635l-.09-.786c-.105-.914-.875-1.604-1.792-1.604h-1.704ZM12 15.75a3.75 3.75 0 1 1 0-7.5 3.75 3.75 0 0 1 0 7.5Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    font-size: 44rpx;
+    line-height: 1;
+    color: $blue;
   }
 
   &__sets {
@@ -747,6 +1175,11 @@ $page-bg: #efefef;
       color: #f29a1f;
       font-size: 28rpx;
     }
+
+    &--drop {
+      color: $blue;
+      font-size: 28rpx;
+    }
   }
 
   &__more {
@@ -757,11 +1190,18 @@ $page-bg: #efefef;
     height: 80rpx;
   }
 
+  &__rpe {
+    margin-right: 8rpx;
+    font-size: 20rpx;
+    font-weight: 600;
+    color: $blue;
+    line-height: 1;
+  }
+
   &__dots {
     color: $blue;
-    font-size: 30rpx;
-    font-weight: 700;
-    letter-spacing: 2rpx;
+    font-size: 36rpx;
+    line-height: 1;
   }
 }
 
@@ -776,9 +1216,17 @@ $page-bg: #efefef;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  transition: box-shadow 0.12s ease;
 
-  &:first-of-type {
-    width: 128rpx;
+  &--full {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  &--active {
+    box-shadow: inset 0 0 0 5rpx #323232;
   }
 
   &__unit {
@@ -790,17 +1238,28 @@ $page-bg: #efefef;
     line-height: 1;
   }
 
-  &__input {
-    width: 100%;
-    height: 100%;
-    padding-top: 20rpx;
-    box-sizing: border-box;
-    text-align: center;
+  &__value {
+    margin-top: 16rpx;
     font-size: 34rpx;
+    font-weight: 500;
     color: $text-main;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+
+    &--duration {
+      font-size: 30rpx;
+    }
+
+    &--sel {
+      padding: 6rpx 10rpx;
+      border-radius: 8rpx;
+      background: $blue;
+      color: #ffffff;
+    }
   }
 
   &__ph {
+    margin-top: 16rpx;
     color: #b0b0b5;
     font-size: 24rpx;
   }
@@ -887,6 +1346,236 @@ $page-bg: #efefef;
     margin-top: 4rpx;
     font-size: 24rpx;
     color: #4a4a4e;
+  }
+}
+
+/* ===== 自定义数字键盘 ===== */
+.kb {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  padding: 16rpx 18rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-top: 1rpx solid #e2e2e6;
+  box-shadow: 0 -8rpx 24rpx rgba(0, 0, 0, 0.06);
+  animation: kbUp 0.18s ease-out;
+
+  &__hide {
+    position: absolute;
+    top: -88rpx;
+    right: 14rpx;
+    width: 68rpx;
+    height: 68rpx;
+    border-radius: 50%;
+    background: #e6e6eb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.08);
+  }
+
+  &__hide-mark {
+    width: 18rpx;
+    height: 18rpx;
+    margin-top: -8rpx;
+    border-right: 4rpx solid #4a4a4e;
+    border-bottom: 4rpx solid #4a4a4e;
+    transform: rotate(45deg);
+  }
+
+  &__main {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  &__side {
+    width: 140rpx;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__digits {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    padding: 0 8rpx;
+  }
+
+  &__key {
+    height: 96rpx;
+    margin-bottom: 8rpx;
+    border-radius: 16rpx;
+    background: #f2f3f5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    color: #1c1c1e;
+    font-weight: 600;
+    user-select: none;
+
+    &:active {
+      background: #e4e5e9;
+    }
+
+    &--action {
+      width: 100%;
+      font-size: 23rpx;
+    }
+
+    &--num {
+      width: calc((100% - 16rpx) / 3);
+      margin-left: 8rpx;
+      font-size: 46rpx;
+      font-weight: 700;
+
+      &:nth-child(3n + 1) {
+        margin-left: 0;
+      }
+    }
+
+    &--two {
+      line-height: 1.15;
+    }
+
+    &--warm {
+      background: #fa8c16;
+      color: #ffffff;
+
+      &:active {
+        background: #e97d09;
+      }
+    }
+
+    &--on {
+      background: $blue;
+      color: #ffffff;
+
+      &:active {
+        background: #0068db;
+      }
+
+      .kb__key-sub {
+        color: rgba(255, 255, 255, 0.85);
+      }
+    }
+
+    &--disabled {
+      opacity: 0.35;
+    }
+  }
+
+  &__key-sub {
+    margin-top: 2rpx;
+    font-size: 19rpx;
+    font-weight: 500;
+    color: #8a8a8e;
+  }
+
+  &__del-icon {
+    width: 46rpx;
+    height: 46rpx;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23333333' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 5H8l-6 7 6 7h13a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1Z'/%3E%3Cpath d='M12 9l6 6M18 9l-6 6'/%3E%3C/svg%3E");
+  }
+}
+
+@keyframes kbUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* ===== RPE 面板 ===== */
+.rpe-panel {
+  min-height: 408rpx;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    height: 64rpx;
+    margin-bottom: 10rpx;
+  }
+
+  &__back {
+    padding: 10rpx 22rpx;
+    border-radius: 12rpx;
+    background: #f2f3f5;
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #1c1c1e;
+  }
+
+  &__desc {
+    flex: 1;
+    padding: 0 12rpx;
+    text-align: center;
+    font-size: 23rpx;
+    color: #555555;
+    line-height: 1.25;
+  }
+
+  &__spacer {
+    width: 96rpx;
+    flex-shrink: 0;
+  }
+
+  &__grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  &__key {
+    width: 18.4%;
+    height: 88rpx;
+    margin-bottom: 10rpx;
+    border-radius: 14rpx;
+    background: #f2f3f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #1c1c1e;
+
+    &:active {
+      background: #e4e5e9;
+    }
+
+    &--on {
+      background: $blue;
+      color: #ffffff;
+
+      &:active {
+        background: #0068db;
+      }
+    }
+
+    &--clear {
+      font-size: 24rpx;
+      font-weight: 500;
+      color: #666666;
+    }
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 4rpx;
+    text-align: center;
+    font-size: 20rpx;
+    color: #8a8a8e;
+    line-height: 1.4;
   }
 }
 
