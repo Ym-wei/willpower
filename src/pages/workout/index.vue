@@ -85,7 +85,8 @@
               <text class="clock-chip__text">每组计时</text>
             </view>
 
-            <view v-for="(set, si) in movement.sets" :key="si" class="set-row">
+            <view v-for="(set, si) in movement.sets" :key="si" class="set-block">
+              <view class="set-row">
               <view class="set-row__index" :class="{ 'set-row__index--warm': set.warm }">
                 {{ set.warm ? '热' : si + 1 }}
               </view>
@@ -118,28 +119,29 @@
                     :disabled="false"
                   />
                 </view>
-                <view class="set-cell" :class="{ 'set-cell--done': set.done }">
+                <view
+                  class="set-cell set-cell--time"
+                  :class="{ 'set-cell--done': set.done }"
+                  @click="openManualTimer(mi, si)"
+                >
                   <text class="set-cell__unit">用时</text>
-                  <input
-                    v-model="set.duration"
-                    class="set-cell__input set-cell__input--sm"
-                    type="text"
-                    placeholder="mm:ss"
-                    placeholder-class="set-cell__ph"
-                  />
+                  <text class="set-cell__value set-cell__value--sm" :class="{ 'set-cell__value--ph': !set.duration }">
+                    {{ set.duration || '--:--' }}
+                  </text>
                 </view>
               </template>
 
               <!-- 计时动作（record）：只记用时 -->
-              <view v-else class="set-cell set-cell--wide" :class="{ 'set-cell--done': set.done }">
+              <view
+                v-else
+                class="set-cell set-cell--wide set-cell--time"
+                :class="{ 'set-cell--done': set.done }"
+                @click="openManualTimer(mi, si)"
+              >
                 <text class="set-cell__unit">用时</text>
-                <input
-                  v-model="set.duration"
-                  class="set-cell__input set-cell__input--sm"
-                  type="text"
-                  placeholder="mm:ss"
-                  placeholder-class="set-cell__ph"
-                />
+                <text class="set-cell__value" :class="{ 'set-cell__value--ph': !set.duration }">
+                  {{ set.duration || '--:--' }}
+                </text>
               </view>
 
               <view class="set-check" :class="{ 'set-check--done': set.done }" @click="toggleSet(mi, si)">
@@ -150,6 +152,24 @@
                 <text v-if="set.timeText" class="set-row__time">{{ set.timeText }}</text>
                 <view class="set-row__more" @click.stop="openSetMenu(mi, si)">
                   <text class="iconfont icon-gengduomore10 set-row__dots" />
+                </view>
+              </view>
+              </view>
+
+              <!-- 有氧 / 计时：官方同款开始计时、手动记录、重置 -->
+              <view v-if="moveKind(movement) !== 'weight'" class="timer-actions">
+                <view class="timer-actions__btn timer-actions__btn--primary" @click="startSetTimer(mi, si)">
+                  <text>开始计时</text>
+                </view>
+                <view class="timer-actions__btn timer-actions__btn--secondary" @click="openManualTimer(mi, si)">
+                  <text>手动记录</text>
+                </view>
+                <view
+                  v-if="set.duration"
+                  class="timer-actions__btn timer-actions__btn--reset"
+                  @click="resetSetTimer(mi, si)"
+                >
+                  <text>重置</text>
                 </view>
               </view>
             </view>
@@ -309,6 +329,178 @@
       </view>
     </view>
 
+    <!-- ===== 开始计时：官方 5 秒准备倒数 + 计时弹窗 ===== -->
+    <template v-if="timerSession">
+      <view
+        v-if="timerSession.minimized"
+        class="set-timer-pill"
+        :class="timerSession.phase === 'prepare' ? 'set-timer-pill--prep' : 'set-timer-pill--work'"
+        :style="{ left: `${timerPill.x}px`, top: `${timerPill.y}px` }"
+        @touchstart="onTimerPillTouchStart"
+        @touchmove.stop.prevent="onTimerPillTouchMove"
+        @touchend="onTimerPillTouchEnd"
+        @click="onTimerPillClick"
+      >
+        <view class="set-timer-pill__dot" />
+        <text class="set-timer-pill__text">{{ timerPillText }}</text>
+      </view>
+
+      <view v-else class="set-timer-mask" @click="onTimerMaskClick">
+        <view class="set-timer-card" @click.stop>
+          <view class="set-timer-card__head">
+            <text class="set-timer-card__title">{{ timerSession.settingAlert ? '设置提醒时间' : '当前训练' }}</text>
+            <view v-if="timerSession.settingAlert" class="set-timer-live">
+              <view class="set-timer-live__dot" />
+              <text class="set-timer-live__text">{{ timerClockText }}</text>
+            </view>
+            <view v-else class="set-timer-min" @click="minimizeTimerSession">
+              <view class="set-timer-min__bar" />
+            </view>
+          </view>
+
+          <!-- 设置正计时提醒 -->
+          <view v-if="timerSession.settingAlert" class="set-timer-alert">
+            <text class="set-timer-alert__desc">到达设定秒数后会响铃并震动提醒，计时会继续运行；设为 0 可关闭提醒。</text>
+            <view class="set-timer-alert__input-box">
+              <input
+                class="set-timer-alert__input"
+                type="number"
+                :value="timerSession.alertInput"
+                maxlength="4"
+                placeholder="输入提醒秒数，例如 60"
+                placeholder-class="set-timer-alert__ph"
+                @input="onAlertInput"
+              />
+              <text class="set-timer-alert__unit">秒</text>
+              <view class="set-timer-alert__badge">
+                <text class="set-timer-alert__badge-text">{{ alertPreviewText }}</text>
+              </view>
+            </view>
+            <view class="set-timer-alert__presets">
+              <view
+                v-for="item in [
+                  { label: '不提醒', seconds: 0 },
+                  { label: '30秒', seconds: 30 },
+                  { label: '45秒', seconds: 45 },
+                  { label: '1分钟', seconds: 60 },
+                  { label: '1分30秒', seconds: 90 },
+                  { label: '2分钟', seconds: 120 },
+                ]"
+                :key="item.seconds"
+                class="set-timer-alert__preset"
+                :class="{ 'set-timer-alert__preset--on': (parseInt(timerSession.alertInput || '', 10) || 0) === item.seconds }"
+                @click="selectAlertPreset(item.seconds)"
+              >
+                <text>{{ item.label }}</text>
+              </view>
+            </view>
+            <view class="set-timer-alert__actions">
+              <view class="set-timer-alert__action set-timer-alert__action--cancel" @click="timerSession.settingAlert = false">
+                <text>取消</text>
+              </view>
+              <view class="set-timer-alert__action set-timer-alert__action--save" @click="saveAlertSetting">
+                <text>保存</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 准备倒数（5 秒） -->
+          <view v-else-if="timerSession.phase === 'prepare'" class="set-timer-prepare">
+            <view class="set-timer-ring" :style="prepareRingStyle">
+              <view class="set-timer-ring__inner">
+                <text class="set-timer-ring__label">准备</text>
+                <text class="set-timer-ring__count">{{ timerSession.prepareLeft }}</text>
+                <view class="set-timer-ring__pill">
+                  <text>总共 {{ timerSession.prepareTotal }} 秒</text>
+                </view>
+              </view>
+            </view>
+            <view class="set-timer-btn set-timer-btn--skip" @click="skipTimerPrepare">
+              <text>跳过准备</text>
+            </view>
+          </view>
+
+          <!-- 正计时 -->
+          <view v-else class="set-timer-clock">
+            <view class="set-timer-badge">
+              <view class="set-timer-badge__dot" />
+              <text class="set-timer-badge__text">正计时进行中</text>
+            </view>
+            <text class="set-timer-clock__time">{{ timerClockText }}</text>
+            <view class="set-timer-meta">
+              <view class="set-timer-meta__item">
+                <text class="set-timer-meta__label">状态</text>
+                <text class="set-timer-meta__value">持续训练中</text>
+              </view>
+              <view class="set-timer-meta__divider" />
+              <view class="set-timer-meta__item set-timer-meta__item--alert" @click="openCountUpAlertSetting">
+                <text class="set-timer-meta__label">提醒 · 点击设置</text>
+                <view class="set-timer-meta__value-row">
+                  <text class="set-timer-meta__value set-timer-meta__value--alert">{{ timerAlertText }}</text>
+                  <text class="set-timer-meta__chevron">›</text>
+                </view>
+              </view>
+            </view>
+            <view class="set-timer-btn set-timer-btn--done" @click="finishSetTimerSession">
+              <text>完成</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </template>
+
+    <!-- ===== 手动设置计时（官方时/分/秒弹层） ===== -->
+    <view v-if="manualOpen" class="timer-modal-mask" @click="closeManualTimer">
+      <view class="timer-modal" @click.stop>
+        <view class="timer-modal__head">
+          <text class="timer-modal__btn" @click="closeManualTimer">取消</text>
+          <text class="timer-modal__title">设置时间</text>
+          <text class="timer-modal__btn timer-modal__btn--save" @click="saveManualTimer">保存</text>
+        </view>
+        <view class="timer-modal__body">
+          <view class="timer-modal__row">
+            <view class="timer-modal__group">
+              <input
+                class="timer-modal__input"
+                type="number"
+                :value="manualH"
+                maxlength="2"
+                placeholder="0"
+                placeholder-class="timer-modal__ph"
+                @input="onManualTimerInput('h', $event)"
+              />
+              <text class="timer-modal__label">时</text>
+            </view>
+            <view class="timer-modal__group">
+              <input
+                class="timer-modal__input"
+                type="number"
+                :value="manualM"
+                maxlength="2"
+                placeholder="0"
+                placeholder-class="timer-modal__ph"
+                @input="onManualTimerInput('m', $event)"
+              />
+              <text class="timer-modal__label">分</text>
+            </view>
+            <view class="timer-modal__group">
+              <input
+                class="timer-modal__input"
+                type="number"
+                :value="manualS"
+                maxlength="2"
+                placeholder="0"
+                placeholder-class="timer-modal__ph"
+                @input="onManualTimerInput('s', $event)"
+              />
+              <text class="timer-modal__label">秒</text>
+            </view>
+          </view>
+          <text class="timer-modal__hint">手动设置计时器时间</text>
+        </view>
+      </view>
+    </view>
+
     <!-- ===== 设置组间休息 ===== -->
     <view v-if="restSetIndex !== null" class="modal-mask">
       <view class="restset-card" @click.stop>
@@ -436,6 +628,379 @@ const togglePlay = () => {
   running.value = !running.value
 }
 
+/** ===== 有氧 / 计时动作：开始计时（官方准备倒数 + 弹窗）、手动记录、重置 ===== */
+const TIMER_PREPARE_SECONDS = 5
+const COUNT_UP_ALERT_KEY = 'wp_count_up_alert_seconds'
+
+interface SetTimerSession {
+  mi: number
+  si: number
+  phase: 'prepare' | 'clock'
+  phaseStartedAt: number
+  prepareTotal: number
+  prepareLeft: number
+  clockStartedAt: number
+  elapsed: number
+  minimized: boolean
+  alertSeconds: number
+  alertTriggered: boolean
+  settingAlert: boolean
+  alertInput: string
+}
+
+const timerSession = ref<SetTimerSession | null>(null)
+let timerSessionTick: ReturnType<typeof setInterval> | null = null
+
+const formatStopwatchTime = (seconds: number) => {
+  const total = Math.max(0, Math.floor(seconds || 0))
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+const loadSavedAlertSeconds = () => {
+  try {
+    const raw = uni.getStorageSync(COUNT_UP_ALERT_KEY)
+    if (raw !== '' && raw !== null && raw !== undefined) {
+      const parsed = parseInt(String(raw), 10)
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed
+    }
+  } catch {
+    /* 读取不到用默认 60 秒 */
+  }
+  return 60
+}
+
+const saveAlertSeconds = (seconds: number) => {
+  try {
+    uni.setStorageSync(COUNT_UP_ALERT_KEY, String(seconds))
+  } catch {
+    /* 存不下不影响计时 */
+  }
+}
+
+const buzzShort = () => {
+  if (!vibrateOn.value) return
+  try {
+    const api = uni as any
+    if (api.vibrateShort) {
+      const ret = api.vibrateShort({})
+      if (ret && typeof ret.catch === 'function') ret.catch(() => {})
+    }
+  } catch {
+    /* 部分端不支持短震动 */
+  }
+}
+
+const stopTimerSessionTick = () => {
+  if (timerSessionTick) {
+    clearInterval(timerSessionTick)
+    timerSessionTick = null
+  }
+}
+
+const tickTimerSession = () => {
+  const session = timerSession.value
+  if (!session) return
+  const now = Date.now()
+  if (session.phase === 'prepare') {
+    const passed = Math.floor((now - session.phaseStartedAt) / 1000)
+    const left = Math.max(0, session.prepareTotal - passed)
+    if (left > 0) {
+      if (left !== session.prepareLeft) {
+        session.prepareLeft = left
+        buzzShort()
+      }
+      return
+    }
+    session.phase = 'clock'
+    session.prepareLeft = 0
+    session.clockStartedAt = session.phaseStartedAt + session.prepareTotal * 1000
+    session.elapsed = 0
+    session.alertTriggered = false
+    doVibrate()
+    speak('开始计时')
+    return
+  }
+  const seconds = Math.max(0, Math.floor((now - session.clockStartedAt) / 1000))
+  if (seconds !== session.elapsed) session.elapsed = seconds
+  if (!session.alertTriggered && session.alertSeconds > 0 && seconds >= session.alertSeconds) {
+    session.alertTriggered = true
+    doVibrate()
+    speak('计时提醒')
+  }
+}
+
+const cancelSetTimerSession = () => {
+  stopTimerSessionTick()
+  timerSession.value = null
+}
+
+const finishSetTimerSession = () => {
+  const session = timerSession.value
+  if (!session) return
+  if (session.phase === 'clock') {
+    const seconds = Math.max(0, Math.floor((Date.now() - session.clockStartedAt) / 1000))
+    const set = draft.value[session.mi]?.sets[session.si]
+    if (set) set.duration = seconds > 0 ? formatDuration(seconds) : ''
+  }
+  cancelSetTimerSession()
+}
+
+/** 离开页面/切换动作前的收尾：倒数阶段取消，计时阶段按当前秒数保存 */
+const settleSetTimerSession = () => {
+  const session = timerSession.value
+  if (!session) return
+  if (session.phase === 'clock') finishSetTimerSession()
+  else cancelSetTimerSession()
+}
+
+const winInfo = uni.getSystemInfoSync()
+const timerPill = ref({
+  x: Math.max(16, (winInfo.windowWidth || 375) - 220),
+  y: Math.max(80, (winInfo.windowHeight || 700) - 170),
+})
+
+const startSetTimer = (mi: number, si: number) => {
+  const movement = draft.value[mi]
+  const set = movement?.sets[si]
+  if (!movement || !set) return
+  const existing = timerSession.value
+  if (existing) {
+    if (existing.mi === mi && existing.si === si) {
+      existing.minimized = false
+      return
+    }
+    settleSetTimerSession()
+  }
+  if (mode.value === 'work' && !running.value) running.value = true
+  timerSession.value = {
+    mi,
+    si,
+    phase: 'prepare',
+    phaseStartedAt: Date.now(),
+    prepareTotal: TIMER_PREPARE_SECONDS,
+    prepareLeft: TIMER_PREPARE_SECONDS,
+    clockStartedAt: 0,
+    elapsed: 0,
+    minimized: false,
+    alertSeconds: loadSavedAlertSeconds(),
+    alertTriggered: false,
+    settingAlert: false,
+    alertInput: '',
+  }
+  buzzShort()
+  stopTimerSessionTick()
+  timerSessionTick = setInterval(tickTimerSession, 200)
+}
+
+const skipTimerPrepare = () => {
+  const session = timerSession.value
+  if (!session) return
+  if (session.phase === 'prepare') {
+    session.phase = 'clock'
+    session.prepareLeft = 0
+    session.clockStartedAt = Date.now()
+    session.elapsed = 0
+    session.alertTriggered = false
+    doVibrate()
+    speak('开始计时')
+    return
+  }
+  finishSetTimerSession()
+}
+
+const minimizeTimerSession = () => {
+  const session = timerSession.value
+  if (!session) return
+  session.settingAlert = false
+  session.minimized = true
+}
+
+const restoreTimerSession = () => {
+  const session = timerSession.value
+  if (session) session.minimized = false
+}
+
+const onTimerMaskClick = () => {
+  const session = timerSession.value
+  if (!session) return
+  if (session.settingAlert) {
+    session.settingAlert = false
+    return
+  }
+  minimizeTimerSession()
+}
+
+const openCountUpAlertSetting = () => {
+  const session = timerSession.value
+  if (!session || session.phase !== 'clock') return
+  session.alertInput = session.alertSeconds > 0 ? String(session.alertSeconds) : '0'
+  session.settingAlert = true
+}
+
+const onAlertInput = (event: any) => {
+  const session = timerSession.value
+  if (!session) return
+  const raw = String(event?.detail?.value ?? event?.target?.value ?? '')
+  const digits = raw.replace(/[^0-9]/g, '').slice(0, 4)
+  session.alertInput = digits
+  const el = event?.target as any
+  const nativeInput = el?.tagName === 'INPUT' ? el : el?.querySelector?.('input')
+  if (nativeInput && nativeInput.value !== digits) nativeInput.value = digits
+}
+
+const selectAlertPreset = (seconds: number) => {
+  const session = timerSession.value
+  if (session) session.alertInput = String(seconds)
+}
+
+const saveAlertSetting = () => {
+  const session = timerSession.value
+  if (!session) return
+  const parsed = parseInt(session.alertInput || '', 10)
+  const value = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+  session.alertSeconds = value
+  session.alertInput = String(value)
+  session.alertTriggered = false
+  session.settingAlert = false
+  saveAlertSeconds(value)
+}
+
+const prepareRingStyle = computed(() => {
+  const session = timerSession.value
+  const percent = session && session.prepareTotal > 0 ? (session.prepareLeft / session.prepareTotal) * 100 : 0
+  return { background: `conic-gradient(#fc6060 0% ${percent}%, #000000 ${percent}% 100%)` }
+})
+
+const timerClockText = computed(() => {
+  const session = timerSession.value
+  if (!session) return '0:00'
+  return formatStopwatchTime(session.phase === 'prepare' ? session.prepareLeft : session.elapsed)
+})
+
+const timerAlertText = computed(() => {
+  const session = timerSession.value
+  if (!session || session.alertSeconds <= 0) return '未设置'
+  return formatStopwatchTime(session.alertSeconds)
+})
+
+const timerPillText = computed(() => {
+  const session = timerSession.value
+  if (!session) return ''
+  const label = session.phase === 'prepare' ? '准备' : '训练'
+  return `${label}: ${timerClockText.value}`
+})
+
+const alertPreviewText = computed(() => {
+  const session = timerSession.value
+  if (!session) return '未设置'
+  const value = parseInt(session.alertInput || '', 10)
+  return Number.isFinite(value) && value > 0 ? formatStopwatchTime(value) : '未设置'
+})
+
+let pillDrag: { x: number; y: number; left: number; top: number; moved: boolean } | null = null
+let lastPillDragAt = 0
+
+const onTimerPillTouchStart = (event: any) => {
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
+  if (!touch) return
+  pillDrag = {
+    x: touch.clientX,
+    y: touch.clientY,
+    left: timerPill.value.x,
+    top: timerPill.value.y,
+    moved: false,
+  }
+}
+
+const onTimerPillTouchMove = (event: any) => {
+  const touch = event?.touches?.[0] || event?.changedTouches?.[0]
+  if (!touch || !pillDrag) return
+  const dx = touch.clientX - pillDrag.x
+  const dy = touch.clientY - pillDrag.y
+  if (Math.abs(dx) > 4 || Math.abs(dy) > 4) pillDrag.moved = true
+  const info = uni.getSystemInfoSync()
+  const maxX = Math.max(16, (info.windowWidth || 375) - 170)
+  const maxY = Math.max(80, (info.windowHeight || 700) - 64)
+  timerPill.value = {
+    x: Math.min(maxX, Math.max(12, pillDrag.left + dx)),
+    y: Math.min(maxY, Math.max(60, pillDrag.top + dy)),
+  }
+}
+
+const onTimerPillTouchEnd = () => {
+  if (!pillDrag) return
+  if (pillDrag.moved) lastPillDragAt = Date.now()
+  pillDrag = null
+}
+
+const onTimerPillClick = () => {
+  if (Date.now() - lastPillDragAt < 300) return
+  restoreTimerSession()
+}
+
+const resetSetTimer = (mi: number, si: number) => {
+  const session = timerSession.value
+  if (session && session.mi === mi && session.si === si) cancelSetTimerSession()
+  const set = draft.value[mi]?.sets[si]
+  if (!set) return
+  set.duration = ''
+  set.done = false
+  set.timeText = ''
+}
+
+const manualOpen = ref(false)
+const manualH = ref('')
+const manualM = ref('')
+const manualS = ref('')
+const manualTarget = ref<{ mi: number; si: number } | null>(null)
+
+const openManualTimer = (mi: number, si: number) => {
+  const session = timerSession.value
+  if (session && session.mi === mi && session.si === si) settleSetTimerSession()
+  const set = draft.value[mi]?.sets[si]
+  if (!set) return
+  const seconds = parseDuration(set.duration || '')
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = seconds % 60
+  manualH.value = seconds && h ? String(h) : ''
+  manualM.value = seconds ? String(m) : ''
+  manualS.value = seconds ? String(s) : ''
+  manualTarget.value = { mi, si }
+  manualOpen.value = true
+}
+
+const closeManualTimer = () => {
+  manualOpen.value = false
+  manualTarget.value = null
+}
+
+const onManualTimerInput = (part: 'h' | 'm' | 's', event: any) => {
+  const raw = String(event?.detail?.value ?? event?.target?.value ?? '')
+  const digits = raw.replace(/[^0-9]/g, '').slice(0, 2)
+  if (part === 'h') manualH.value = digits
+  else if (part === 'm') manualM.value = digits
+  else manualS.value = digits
+  const el = event?.target as any
+  const nativeInput = el?.tagName === 'INPUT' ? el : el?.querySelector?.('input')
+  if (nativeInput && nativeInput.value !== digits) nativeInput.value = digits
+}
+
+const saveManualTimer = () => {
+  const target = manualTarget.value
+  if (target) {
+    const set = draft.value[target.mi]?.sets[target.si]
+    if (set) {
+      const seconds =
+        (parseInt(manualH.value, 10) || 0) * 3600 +
+        (parseInt(manualM.value, 10) || 0) * 60 +
+        (parseInt(manualS.value, 10) || 0)
+      set.duration = seconds > 0 ? formatDuration(seconds) : ''
+    }
+  }
+  closeManualTimer()
+}
+
 /** ===== 统计 ===== */
 const doneSets = computed(() => countDoneSets(draft.value))
 const allSets = computed(() => countAllSets(draft.value))
@@ -516,7 +1081,8 @@ const speak = (text: string) => {
 const doVibrate = () => {
   if (!vibrateOn.value) return
   try {
-    uni.vibrateLong({} as any)
+    const ret = uni.vibrateLong({} as any) as any
+    if (ret && typeof ret.catch === 'function') ret.catch(() => {})
   } catch {
     /* 部分端不支持震动 */
   }
@@ -563,6 +1129,8 @@ const toggleSet = (mi: number, si: number) => {
   const movement = draft.value[mi]
   const set = movement?.sets[si]
   if (!set) return
+  const session = timerSession.value
+  if (session && session.mi === mi && session.si === si) settleSetTimerSession()
   set.done = !set.done
   if (set.done) {
     if (mode.value === 'work' && !running.value) running.value = true
@@ -638,6 +1206,11 @@ const deleteSet = () => {
   const menu = setMenu.value
   setMenu.value = null
   if (!menu) return
+  const session = timerSession.value
+  if (session && session.mi === menu.mi) {
+    if (session.si === menu.si) cancelSetTimerSession()
+    else settleSetTimerSession()
+  }
   draft.value[menu.mi]?.sets.splice(menu.si, 1)
 }
 
@@ -685,6 +1258,7 @@ const moveSort = (index: number, delta: number) => {
 }
 
 const saveSort = () => {
+  if (timerSession.value) settleSetTimerSession()
   draft.value = sortList.value
   sortOpen.value = false
   expanded.value = -1
@@ -711,6 +1285,10 @@ const deleteMovement = () => {
     content: `确定删除「${draft.value[index]?.name || ''}」吗？该动作已完成的组也会一起移除`,
     success: (res) => {
       if (!res.confirm) return
+      if (timerSession.value) {
+        if (timerSession.value.mi === index) cancelSetTimerSession()
+        else settleSetTimerSession()
+      }
       draft.value.splice(index, 1)
       expanded.value = -1
     },
@@ -756,6 +1334,7 @@ const minimize = () => {
     saveEditAndBack()
     return
   }
+  if (timerSession.value) settleSetTimerSession()
   persistActive()
   closed = true
   backToPrev()
@@ -773,6 +1352,7 @@ const deleteTraining = () => {
     confirmColor: '#ff3b30',
     success: (res) => {
       if (!res.confirm) return
+      if (timerSession.value) cancelSetTimerSession()
       if (mode.value === 'edit' && baseTrain.value) deleteLocalTrain(baseTrain.value.id)
       clearActiveSession()
       closed = true
@@ -783,6 +1363,7 @@ const deleteTraining = () => {
 
 const saveAndBack = () => {
   settingsOpen.value = false
+  if (timerSession.value) settleSetTimerSession()
   if (mode.value === 'edit') {
     saveEditAndBack()
     return
@@ -795,6 +1376,7 @@ const saveAndBack = () => {
 
 const finishWorkout = (share = false) => {
   finishOpen.value = false
+  if (timerSession.value) settleSetTimerSession()
   if (mode.value === 'edit') {
     saveEditAndBack()
     return
@@ -821,6 +1403,7 @@ const finishWorkout = (share = false) => {
 }
 
 const saveEditAndBack = () => {
+  if (timerSession.value) settleSetTimerSession()
   const base = baseTrain.value
   if (!base) {
     backToPrev()
@@ -853,6 +1436,7 @@ const saveEditAndBack = () => {
 /** ===== 初始化 ===== */
 const initNew = (tpl: WorkoutTemplate, factor: number) => {
   mode.value = 'work'
+  cancelSetTimerSession()
   template.value = { ...tpl, name: tpl.name }
   title.value = tpl.name
   color.value = tpl.color || '#4c8bf5'
@@ -867,6 +1451,7 @@ const initNew = (tpl: WorkoutTemplate, factor: number) => {
 const restoreActive = (active: ReturnType<typeof getActiveSession>) => {
   if (!active) return
   mode.value = 'work'
+  cancelSetTimerSession()
   template.value = active.template
   title.value = active.title
   color.value = active.color || active.template.color || '#4c8bf5'
@@ -880,6 +1465,7 @@ const restoreActive = (active: ReturnType<typeof getActiveSession>) => {
 
 const initEdit = (train: HistoryTrain) => {
   mode.value = 'edit'
+  cancelSetTimerSession()
   baseTrain.value = train
   template.value = trainToTemplate(train, 'edit', train.title)
   title.value = train.title
@@ -965,6 +1551,7 @@ onShow(async () => {
   if (pickPurpose.value === 'replace' && replaceIndex.value >= 0) {
     const target = draft.value[replaceIndex.value]
     if (target) {
+      if (timerSession.value && timerSession.value.mi === replaceIndex.value) cancelSetTimerSession()
       applyMovementMeta(target, picked[0])
       tick.value++
     }
@@ -976,6 +1563,8 @@ onShow(async () => {
 })
 
 onUnload(() => {
+  if (timerSession.value) settleSetTimerSession()
+  else stopTimerSessionTick()
   if (clockTimer) {
     clearInterval(clockTimer)
     clockTimer = null
@@ -1287,10 +1876,14 @@ $cell-bg: #ebebf0;
   }
 }
 
+.set-block {
+  margin-bottom: 14rpx;
+}
+
 .set-row {
   display: flex;
   align-items: center;
-  margin-bottom: 14rpx;
+  margin-bottom: 0;
 
   &__index {
     width: 92rpx;
@@ -1393,6 +1986,26 @@ $cell-bg: #ebebf0;
     font-size: 22rpx;
   }
 
+  &__value {
+    padding-top: 22rpx;
+    font-size: 34rpx;
+    font-weight: 500;
+    line-height: 1;
+    color: $text-main;
+    font-variant-numeric: tabular-nums;
+
+    &--sm {
+      padding-top: 26rpx;
+      font-size: 26rpx;
+    }
+
+    &--ph {
+      color: #b0b0b5;
+      font-size: 22rpx;
+      font-weight: 400;
+    }
+  }
+
   &--done {
     background: $blue;
 
@@ -1400,9 +2013,493 @@ $cell-bg: #ebebf0;
       color: rgba(255, 255, 255, 0.75);
     }
 
-    .set-cell__input {
+    .set-cell__input,
+    .set-cell__value {
       color: #ffffff;
     }
+  }
+}
+
+/* 有氧 / 计时动作操作按钮 */
+.timer-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 10rpx;
+  padding-left: 102rpx;
+
+  &__btn {
+    flex: 1;
+    height: 66rpx;
+    margin-right: 10rpx;
+    border-radius: 16rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26rpx;
+    font-weight: 600;
+    box-sizing: border-box;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &--primary {
+      background: $blue;
+      color: #ffffff;
+
+      &:active {
+        opacity: 0.85;
+      }
+    }
+
+    &--secondary {
+      background: #f2f2f7;
+      color: #1c1c1e;
+      border: 2rpx solid rgba(0, 0, 0, 0.06);
+
+      &:active {
+        background: #e5e5ea;
+      }
+    }
+
+    &--reset {
+      flex: 0 0 116rpx;
+      background: #f2f2f7;
+      color: #8e8e93;
+      border: 2rpx solid rgba(0, 0, 0, 0.06);
+
+      &:active {
+        background: #e5e5ea;
+      }
+    }
+  }
+}
+
+/* ===== 开始计时弹窗（官方准备倒数 + 正计时） ===== */
+.set-timer-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 999;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.set-timer-card {
+  width: 90%;
+  max-width: 680rpx;
+  padding: 44rpx 40rpx 48rpx;
+  box-sizing: border-box;
+  border-radius: 44rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.1);
+  background: #1c1c1e;
+  box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.5);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 36rpx;
+  }
+
+  &__title {
+    font-size: 34rpx;
+    font-weight: 600;
+    color: #f1f1f1;
+    letter-spacing: 1rpx;
+  }
+}
+
+.set-timer-min {
+  width: 64rpx;
+  height: 56rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &__bar {
+    width: 28rpx;
+    height: 4rpx;
+    border-radius: 2rpx;
+    background: #ffffff;
+  }
+}
+
+.set-timer-prepare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12rpx 0 4rpx;
+}
+
+.set-timer-ring {
+  width: 440rpx;
+  height: 440rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &__inner {
+    width: 392rpx;
+    height: 392rpx;
+    border-radius: 50%;
+    background: #1c1c1e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__label {
+    font-size: 28rpx;
+    font-weight: 600;
+    color: #f1f1f1;
+    margin-bottom: 10rpx;
+  }
+
+  &__count {
+    font-size: 92rpx;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__pill {
+    margin-top: 18rpx;
+    padding: 10rpx 24rpx;
+    border-radius: 40rpx;
+    border: 2rpx solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.15);
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: 1rpx;
+  }
+}
+
+.set-timer-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12rpx 0 4rpx;
+
+  &__time {
+    margin: 38rpx 0 34rpx;
+    font-size: 124rpx;
+    font-weight: 700;
+    line-height: 1.05;
+    color: #f7fff9;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+}
+
+.set-timer-badge {
+  display: flex;
+  align-items: center;
+  padding: 10rpx 24rpx;
+  border-radius: 32rpx;
+  border: 2rpx solid rgba(52, 199, 89, 0.35);
+  background: rgba(52, 199, 89, 0.14);
+
+  &__dot {
+    width: 14rpx;
+    height: 14rpx;
+    border-radius: 50%;
+    background: #34c759;
+    margin-right: 12rpx;
+  }
+
+  &__text {
+    font-size: 26rpx;
+    font-weight: 700;
+    color: #b7f4c7;
+  }
+}
+
+.set-timer-meta {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  padding: 10rpx 6rpx;
+  box-sizing: border-box;
+  border-radius: 20rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+
+  &__item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14rpx 6rpx;
+    border-radius: 16rpx;
+
+    &--alert {
+      background: rgba(52, 199, 89, 0.09);
+    }
+  }
+
+  &__label {
+    font-size: 22rpx;
+    color: rgba(255, 255, 255, 0.58);
+    margin-bottom: 6rpx;
+  }
+
+  &__value {
+    font-size: 26rpx;
+    font-weight: 700;
+    color: #ffffff;
+
+    &--alert {
+      color: #b7f4c7;
+    }
+  }
+
+  &__value-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__chevron {
+    font-size: 30rpx;
+    font-weight: 700;
+    line-height: 1;
+    color: rgba(183, 244, 199, 0.75);
+    margin-left: 6rpx;
+  }
+
+  &__divider {
+    width: 2rpx;
+    align-self: center;
+    height: 68rpx;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 8rpx;
+  }
+}
+
+.set-timer-btn {
+  margin-top: 44rpx;
+  min-width: 220rpx;
+  height: 84rpx;
+  padding: 0 48rpx;
+  box-sizing: border-box;
+  border-radius: 42rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #ffffff;
+
+  &:active {
+    opacity: 0.85;
+  }
+
+  &--skip {
+    background: #ff6b6b;
+  }
+
+  &--done {
+    background: #00c851;
+  }
+}
+
+.set-timer-live {
+  display: flex;
+  align-items: center;
+  padding: 8rpx 18rpx;
+  border-radius: 26rpx;
+  border: 2rpx solid rgba(52, 199, 89, 0.35);
+  background: rgba(52, 199, 89, 0.14);
+
+  &__dot {
+    width: 10rpx;
+    height: 10rpx;
+    border-radius: 50%;
+    background: #34c759;
+    margin-right: 10rpx;
+  }
+
+  &__text {
+    font-size: 24rpx;
+    font-weight: 700;
+    color: #b7f4c7;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.set-timer-alert {
+  &__desc {
+    display: block;
+    font-size: 24rpx;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.68);
+    margin-bottom: 28rpx;
+  }
+
+  &__input-box {
+    display: flex;
+    align-items: center;
+    height: 88rpx;
+    padding: 0 20rpx;
+    border-radius: 20rpx;
+    border: 2rpx solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    margin-bottom: 24rpx;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    font-size: 36rpx;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  &__ph {
+    color: rgba(255, 255, 255, 0.38);
+    font-size: 26rpx;
+  }
+
+  &__unit {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.65);
+    margin-left: 12rpx;
+  }
+
+  &__badge {
+    margin-left: 16rpx;
+    padding: 8rpx 16rpx;
+    border-radius: 14rpx;
+    background: rgba(52, 199, 89, 0.16);
+  }
+
+  &__badge-text {
+    font-size: 24rpx;
+    font-weight: 700;
+    color: #b7f4c7;
+  }
+
+  &__presets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 18rpx;
+  }
+
+  &__preset {
+    width: 31%;
+    height: 72rpx;
+    margin-bottom: 14rpx;
+    box-sizing: border-box;
+    border-radius: 18rpx;
+    border: 2rpx solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24rpx;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.82);
+
+    &--on {
+      border-color: #00c851;
+      background: rgba(0, 200, 81, 0.2);
+      color: #b7f4c7;
+      font-weight: 700;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    margin-top: 8rpx;
+  }
+
+  &__action {
+    flex: 1;
+    height: 76rpx;
+    border-radius: 38rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28rpx;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+
+    &--cancel {
+      background: rgba(255, 255, 255, 0.12);
+      margin-right: 16rpx;
+    }
+
+    &--save {
+      background: #00c851;
+      color: #ffffff;
+      font-weight: 700;
+    }
+  }
+}
+
+.set-timer-pill {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  height: 84rpx;
+  padding: 0 32rpx;
+  box-sizing: border-box;
+  border-radius: 44rpx;
+  border: 2rpx solid #00c851;
+  background: #1c1c1e;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.3);
+
+  &--prep {
+    border-color: #fc6060;
+
+    .set-timer-pill__dot {
+      background: #fc6060;
+    }
+  }
+
+  &--work {
+    border-color: #00c851;
+
+    .set-timer-pill__dot {
+      background: #00c851;
+    }
+  }
+
+  &__dot {
+    width: 16rpx;
+    height: 16rpx;
+    border-radius: 50%;
+    margin-right: 16rpx;
+    flex-shrink: 0;
+  }
+
+  &__text {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -1701,6 +2798,107 @@ $cell-bg: #ebebf0;
     margin-top: 2rpx;
     font-size: 22rpx;
     color: #b0b0b5;
+  }
+}
+
+/* ===== 手动设置计时弹层（官方时/分/秒） ===== */
+.timer-modal-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.timer-modal {
+  width: 100%;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top);
+  border-radius: 0 0 40rpx 40rpx;
+  background: #ffffff;
+  overflow: hidden;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 104rpx;
+    padding: 0 32rpx;
+    border-bottom: 1rpx solid rgba(0, 0, 0, 0.08);
+  }
+
+  &__btn {
+    min-width: 96rpx;
+    font-size: 32rpx;
+    color: $blue;
+
+    &--save {
+      text-align: right;
+      font-weight: 600;
+    }
+  }
+
+  &__title {
+    font-size: 34rpx;
+    font-weight: 600;
+    color: #1c1c1e;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 56rpx 32rpx 64rpx;
+  }
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+  }
+
+  &__group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 28rpx;
+  }
+
+  &__input {
+    width: 144rpx;
+    height: 104rpx;
+    padding: 0;
+    box-sizing: border-box;
+    border-radius: 24rpx;
+    border: 2rpx solid rgba(0, 0, 0, 0.14);
+    background: #f2f2f7;
+    text-align: center;
+    font-size: 52rpx;
+    font-weight: 600;
+    color: #1c1c1e;
+  }
+
+  &__ph {
+    color: #c7c7cc;
+  }
+
+  &__label {
+    margin-top: 16rpx;
+    font-size: 30rpx;
+    font-weight: 500;
+    color: rgba(0, 0, 0, 0.6);
+  }
+
+  &__hint {
+    margin-top: 40rpx;
+    font-size: 26rpx;
+    color: #8e8e93;
   }
 }
 

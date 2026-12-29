@@ -8,7 +8,7 @@
         <text class="tabs__label">历史</text>
         <view class="tabs__line" />
       </view>
-      <view class="tabs__item" @click="openPending('统计')">
+      <view class="tabs__item" @click="goStats">
         <text class="tabs__label">统计</text>
       </view>
     </view>
@@ -250,6 +250,10 @@ const openDay = (cell: CalendarCell) => {
 
 const openPending = (label: string) => {
   uni.showToast({ title: `「${label}」暂未开放`, icon: 'none' })
+}
+
+const goStats = () => {
+  uni.navigateTo({ url: '/pages/stats/index' })
 }
 
 /** 拉取：以仓库里的 willpower-fit.json 为准覆盖本地 */
