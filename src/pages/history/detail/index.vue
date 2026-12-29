@@ -52,19 +52,21 @@
         <view v-if="movement.sets.length" class="move__sets">
           <view v-for="(set, si) in movement.sets" :key="si" class="setrow">
             <text class="setrow__index">{{ si + 1 }}{{ set.warm ? '(热)' : '' }}</text>
-            <template v-if="kindOf(movement) === 'cardio'">
-              <text class="setrow__val">{{ set.w || 0 }}</text>
-              <text class="setrow__unit">{{ movement.unit || 'km' }}</text>
-              <text v-if="set.tl" class="setrow__time">用时: {{ cleanTime(set.tl) }}</text>
+            <template v-if="kindOf(movement) === 'weight'">
+              <text class="setrow__val">{{ set.w || 0 }} {{ movement.unit || 'kg' }} × {{ set.r || 0 }}</text>
             </template>
-            <template v-else-if="kindOf(movement) === 'record'">
-              <text class="setrow__time">{{ set.tl ? `用时: ${cleanTime(set.tl)}` : '用时未填' }}</text>
+            <template v-else-if="kindOf(movement) === 'record' || isTimeOnlySet(set)">
+              <text class="setrow__time setrow__time--main">用时 {{ timeTextOf(set) || '未填' }}</text>
             </template>
-            <text v-else class="setrow__val">{{ set.w || 0 }} {{ movement.unit || 'kg' }} × {{ set.r || 0 }}</text>
+            <template v-else>
+              <text v-if="cardioMetricOf(set)" class="setrow__val">{{ cardioMetricOf(set) }}</text>
+              <text v-if="cardioMetricOf(set)" class="setrow__unit">{{ movement.unit || 'km' }}</text>
+              <text v-if="timeTextOf(set)" class="setrow__time">用时 {{ timeTextOf(set) }}</text>
+            </template>
             <text v-if="set.note" class="setrow__note">{{ set.note }}</text>
           </view>
         </view>
-        <text v-else class="move__none">{{ kindOf(movement) === 'weight' ? '未记录组数' : '按时间记录，无组数明细' }}</text>
+        <text v-else class="move__none">{{ emptyTextOf(movement) }}</text>
       </view>
 
       <!-- 心得 -->
@@ -180,6 +182,7 @@ import {
   loadHistory,
   upsertLocalTrain,
   type HistoryMovement,
+  type HistorySet,
   type HistoryTrain,
 } from '@/shared/utils/historySource'
 import { saveTemplate } from '@/shared/utils/templateStore'
@@ -233,9 +236,52 @@ const labelOfDate = (value: string) => {
   return `${Number(month)}月${Number(day)}日`
 }
 
-/** 历史动作与官方目录共用 key，直接取精确官方素材 */
-const kindOf = (movement: HistoryMovement) =>
-  resolveMovementKind({ key: movement.key, exetype: movement.exetype, cardio: movement.cardio })
+const cleanTime = (tl: string) => {
+  const raw = String(tl || '').trim()
+  if (/^\d+(\.\d+)?s?$/i.test(raw)) return formatDuration(parseInt(raw, 10) || 0)
+  return raw.replace(/s$/i, '')
+}
+
+/** 兼容 tl（如 120s）、time（秒）与 trained_seconds（秒）三种计时字段 */
+const timeTextOf = (set: HistorySet) => {
+  const raw = String((set as HistorySet & { tl?: string | number }).tl ?? '').trim()
+  if (raw) return cleanTime(raw)
+  const rawSeconds = (set as HistorySet & { time?: number; trained_seconds?: number }).trained_seconds
+    ?? (set as HistorySet & { time?: number }).time
+  const seconds = Number(rawSeconds)
+  return Number.isFinite(seconds) && seconds > 0 ? formatDuration(seconds) : ''
+}
+
+/** 有氧主指标（距离 / 次数 / 楼层）；为 0 时表示只记录了时间 */
+const cardioMetricOf = (set: HistorySet) => {
+  const w = Number(set.w || 0)
+  const r = Number(set.r || 0)
+  const value = w > 0 ? w : r > 0 ? r : 0
+  if (!value) return ''
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100)
+}
+
+/** 这一组是否只有时间（例如动感单车只记用时、平板支撑计时） */
+const isTimeOnlySet = (set: HistorySet) => {
+  const w = Number(set.w || 0)
+  const r = Number(set.r || 0)
+  return w <= 0 && r <= 0 && !!timeTextOf(set)
+}
+
+/** 历史动作与官方目录共用 key，直接取精确官方素材；未知动作按组数据类型兜底识别计时 */
+const kindOf = (movement: HistoryMovement) => {
+  const kind = resolveMovementKind({ key: movement.key, exetype: movement.exetype, cardio: movement.cardio })
+  if (kind !== 'weight') return kind
+  const sets = movement.sets || []
+  if (sets.length && sets.every((set) => isTimeOnlySet(set))) return 'record'
+  return 'weight'
+}
+
+const emptyTextOf = (movement: HistoryMovement) => {
+  const kind = kindOf(movement)
+  if (kind === 'weight') return '未记录组数'
+  return kind === 'record' ? '按时间记录，无组数明细' : '有氧记录，无组数明细'
+}
 
 const srcOf = (movement: { key?: string }) => {
   void cachedTick.value
@@ -265,20 +311,15 @@ const stats = computed(() => {
   if (!t) return []
   const items: Array<{ value: string; label: string }> = []
   if (t.calorie) items.push({ value: `${Math.round(t.calorie)}大卡`, label: '热量消耗' })
-  items.push({ value: `${formatVolume(t.volume || 0)}kg`, label: '容量' })
-  const minutes = t.duration ? Math.round(t.duration / 60) : 0
+  if ((t.volume || 0) > 0) items.push({ value: `${formatVolume(t.volume || 0)}kg`, label: '容量' })
+  const seconds = Math.round(t.duration || 0)
   const range = timeRange(t)
-  if (minutes >= 1) items.push({ value: `${minutes}分钟`, label: range })
+  if (seconds >= 60) items.push({ value: `${Math.round(seconds / 60)}分钟`, label: range || '训练时长' })
+  else if (seconds > 0) items.push({ value: `${seconds}秒`, label: range || '训练时长' })
   else if (range) items.push({ value: range, label: '' })
   items.push({ value: dayText.value, label: yearText.value })
   return items
 })
-
-const cleanTime = (tl: string) => {
-  const raw = String(tl || '').trim()
-  if (/^\d+(\.\d+)?s?$/i.test(raw)) return formatDuration(parseInt(raw, 10) || 0)
-  return raw.replace(/s$/i, '')
-}
 
 /** ===== 数据加载 ===== */
 const loadTrains = () => {
@@ -306,6 +347,7 @@ const patchTrain = (next: HistoryTrain) => {
 
 /** ===== 顶部操作 ===== */
 const goBack = () => {
+  // eslint-disable-next-line no-undef
   if (getCurrentPages().length > 1) uni.navigateBack()
   else uni.reLaunch({ url: '/pages/history/index' })
 }
@@ -678,6 +720,14 @@ $btn-grey: #ececef;
     margin-left: auto;
     font-size: 28rpx;
     color: $text-gray;
+  }
+
+  &__time--main {
+    margin-left: 0;
+    font-size: 34rpx;
+    color: $text-mid;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
   }
 
   &__note {

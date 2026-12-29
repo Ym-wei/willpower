@@ -1,49 +1,46 @@
 ﻿<template>
   <view class="stats-page" :style="[themeVarsRef, accentVars]">
-    <!-- 顶部固定区：力量/自重 Tab -->
+    <!-- 顶部固定区：力量/自重 Tab + 周/月/年 -->
     <view class="stats-top" :style="{ paddingTop: statusBarHeight + 'px' }">
-      <view class="scope-tabs">
-        <view class="scope-tab" :class="{ 'scope-tab--on': scope === 'strength' }" @click="setScope('strength')">
-          <text class="scope-tab__text" :class="{ 'scope-tab__text--on': scope === 'strength' }">力量训练</text>
-          <view class="scope-tab__line" />
+      <view class="stats-top__row">
+        <view class="scope-tabs">
+          <view class="scope-tab" :class="{ 'scope-tab--on': scope === 'strength' }" @click="setScope('strength')">
+            <text class="scope-tab__text" :class="{ 'scope-tab__text--on': scope === 'strength' }">力量训练</text>
+            <view class="scope-tab__line" />
+          </view>
+          <view class="scope-tab" :class="{ 'scope-tab--on': scope === 'bodyweight' }" @click="setScope('bodyweight')">
+            <text class="scope-tab__text" :class="{ 'scope-tab__text--on': scope === 'bodyweight' }">自重训练</text>
+            <view class="scope-tab__line" />
+          </view>
         </view>
-        <view class="scope-tab" :class="{ 'scope-tab--on': scope === 'bodyweight' }" @click="setScope('bodyweight')">
-          <text class="scope-tab__text" :class="{ 'scope-tab__text--on': scope === 'bodyweight' }">自重训练</text>
-          <view class="scope-tab__line" />
+        <view class="segmented">
+          <view
+            v-for="p in calendarPeriods"
+            :key="p"
+            class="segmented__item"
+            :class="{ 'segmented__item--on': selection.period === p }"
+            @click="selectPeriod(p)"
+          >
+            <text>{{ periodShortNames[p] }}</text>
+          </view>
         </view>
       </view>
     </view>
 
     <!-- 时间筛选条：只保留周 / 月 / 年 -->
     <view class="filter-wrap">
-      <view class="filter-card">
-        <view class="filter-row1">
-          <view class="segmented">
-            <view
-              v-for="p in calendarPeriods"
-              :key="p"
-              class="segmented__item"
-              :class="{ 'segmented__item--on': selection.period === p }"
-              @click="selectPeriod(p)"
-            >
-              <text>{{ periodShortNames[p] }}</text>
-            </view>
-          </view>
+      <!-- 周期导航 -->
+      <view class="period-nav">
+        <view class="nav-arrow" @click="shiftOffset(-1)">
+          <text>‹</text>
         </view>
-
-        <!-- 周期导航 -->
-        <view class="period-nav">
-          <view class="nav-arrow" @click="shiftOffset(-1)">
-            <text>‹</text>
-          </view>
-          <view class="nav-center" @click="onPeriodTitleClick">
-            <text class="nav-title">{{ currentTitle }}</text>
-            <text class="nav-range">{{ range.start }} — {{ range.end }}</text>
-            <text v-if="selection.offset > 0" class="nav-offset">已向前 {{ selection.offset }} 期</text>
-          </view>
-          <view class="nav-arrow" :class="{ 'nav-arrow--disabled': selection.offset <= 0 }" @click="shiftOffset(1)">
-            <text>›</text>
-          </view>
+        <view class="nav-center" @click="onPeriodTitleClick">
+          <text class="nav-title">{{ currentTitle }}</text>
+          <text class="nav-range">{{ range.start }} — {{ range.end }}</text>
+          <text v-if="selection.offset > 0" class="nav-offset">已向前 {{ selection.offset }} 期</text>
+        </view>
+        <view class="nav-arrow" :class="{ 'nav-arrow--disabled': selection.offset <= 0 }" @click="shiftOffset(1)">
+          <text>›</text>
         </view>
       </view>
     </view>
@@ -132,40 +129,28 @@
 
                 <view class="overview-body">
                   <view class="avg-block">
-                    <!-- 当前周期日均 -->
-                    <view class="avg-row">
+                    <!-- 当前周期日均：全页唯一大数字 -->
+                    <view class="avg-row avg-row--main">
                       <view class="avg-main">
                         <text class="avg-value">{{ overviewCurText }}</text>
                         <text class="avg-unit">{{ overviewMetricMeta.unit }}/天</text>
                       </view>
-                      <text class="avg-tag">{{ currentPeriodTag }}</text>
                     </view>
                     <view class="avg-bar">
                       <view class="avg-bar__fill" :style="{ width: overviewCurBar + '%' }" />
                     </view>
-                    <text class="avg-date">{{ range.start }} — {{ range.end }}</text>
-
-                    <!-- 基准日均 -->
-                    <view class="avg-row avg-row--base">
-                      <view class="avg-main">
-                        <text class="avg-value">{{ overviewBaseText }}</text>
-                        <text class="avg-unit">{{ overviewMetricMeta.unit }}/天</text>
+                    <!-- 对比基准与日均变化：收敛成一行小字 -->
+                    <view class="compare-foot hero-foot">
+                      <text class="hero-base">{{ baselineInfo ? baselineInfo.tag : '基准' }} {{ overviewBaseText }} {{ overviewMetricMeta.unit }}/天</text>
+                      <view class="hero-delta">
+                        <template v-if="!overviewComp.missing">
+                          <text class="compare-foot__label">日均变化</text>
+                          <text class="compare-foot__verdict" :class="'tone--' + overviewComp.tone">{{ overviewComp.value }}</text>
+                        </template>
+                        <text v-else class="compare-foot__muted">{{ overviewComp.text }}</text>
                       </view>
-                      <text class="avg-tag">{{ baselineInfo ? baselineInfo.tag : '' }}</text>
                     </view>
-                    <view class="avg-bar">
-                      <view class="avg-bar__fill avg-bar__fill--base" :style="{ width: overviewBaseBar + '%' }" />
-                    </view>
-                    <text class="avg-date">{{ baselineInfo ? baselineInfo.start : '' }} — {{ baselineInfo ? baselineInfo.end : '' }}</text>
                   </view>
-                </view>
-
-                <view class="compare-foot">
-                  <template v-if="!overviewComp.missing">
-                    <text class="compare-foot__label">日均变化</text>
-                    <text class="compare-foot__verdict" :class="'tone--' + overviewComp.tone">{{ overviewComp.value }}</text>
-                  </template>
-                  <text v-else class="compare-foot__muted">{{ overviewComp.text }}</text>
                 </view>
               </view>
               </template>
@@ -208,35 +193,9 @@
                   <text class="card-title">{{ overviewMetricMeta.label }}趋势</text>
                   <text class="card-sub">{{ trendSubtitle }}</text>
                 </view>
-                <view class="trend-head__actions">
-                  <view v-if="hasZoomRange" class="trend-mini-btn trend-mini-btn--on" @click.stop="resetTrendZoom">
-                    <text>重置区间</text>
-                  </view>
-                  <view v-else class="trend-mini-btn" :class="{ 'trend-mini-btn--on': brushMode }" @click.stop="toggleBrushMode">
-                    <text>{{ brushMode ? '拖选日期' : '框选放大' }}</text>
-                  </view>
-                  <view class="dropdown-wrap">
-                    <view class="dropdown-trigger" @click.stop="toggleDropdown('trendMetric')">
-                      <text class="dropdown-trigger__label">{{ overviewMetricMeta.label }}</text>
-                      <text class="caret">▾</text>
-                    </view>
-                    <view v-if="dropdown === 'trendMetric'" class="menu-panel compare-menu compare-menu--right" @click.stop>
-                      <view
-                        v-for="item in metricMenuItems"
-                        :key="item.key"
-                        class="menu-item menu-item--compact"
-                        :class="{ 'menu-item--on': compareMetric === item.key }"
-                        @click="setCompareMetric(item.key)"
-                      >
-                        <text>{{ item.label }}</text>
-                        <text class="menu-item__meta">{{ item.unit }}</text>
-                      </view>
-                    </view>
-                  </view>
-                  <view class="collapse-btn" @click.stop="toggleCollapse('trend')">
-                    <text>{{ isCollapsed('trend') ? '展开' : '收起' }}</text>
-                    <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('trend') }">⌄</text>
-                  </view>
+                <view class="collapse-btn" @click.stop="toggleCollapse('trend')">
+                  <text>{{ isCollapsed('trend') ? '展开' : '收起' }}</text>
+                  <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('trend') }">⌄</text>
                 </view>
               </view>
 
@@ -319,7 +278,7 @@
                     </view>
                     <view v-if="showBaseline" class="trend-tooltip__row trend-tooltip__row--muted">
                       <text class="trend-tooltip__label">{{ trendAvgLabel }}</text>
-                      <text class="trend-tooltip__value">{{ trendReadAvg }}</text>
+                      <text class="trend-tooltip__value">{{ trendReadAvg }} {{ overviewMetricMeta.unit }}</text>
                     </view>
                     <view v-if="trendDayWorkout" class="trend-tooltip__link" @click.stop="goTrendWorkout">
                       <text>当日训练 · 查看记录 ›</text>
@@ -332,12 +291,41 @@
                   <text>{{ trendAxis.right }}</text>
                 </view>
 
-                <view class="trend-compare" :class="trendCmp.tone ? 'tone--' + trendCmp.tone : ''">
-                  <template v-if="!trendCmp.missing">
-                    <text class="trend-compare__cap">{{ trendCmp.caption }}</text>
-                    <text class="trend-compare__body">{{ trendCmp.value }}</text>
-                  </template>
-                  <text v-else class="trend-compare__muted">{{ trendCmp.text }}</text>
+                <view class="trend-foot">
+                  <view class="trend-compare" :class="trendCmp.tone ? 'tone--' + trendCmp.tone : ''">
+                    <template v-if="!trendCmp.missing">
+                      <text class="trend-compare__cap">{{ trendCmp.caption }}</text>
+                      <text class="trend-compare__body">{{ trendCmp.value }}</text>
+                    </template>
+                    <text v-else class="trend-compare__muted">{{ trendCmp.text }}</text>
+                  </view>
+                  <view class="trend-foot__links">
+                    <view v-if="hasZoomRange" class="trend-mini-btn trend-mini-btn--on" @click.stop="resetTrendZoom">
+                      <text>重置区间</text>
+                    </view>
+                    <view v-else class="trend-mini-btn" :class="{ 'trend-mini-btn--on': brushMode }" @click.stop="toggleBrushMode">
+                      <text>{{ brushMode ? '拖选日期' : '框选放大' }}</text>
+                    </view>
+                    <view class="trend-foot__sep" />
+                    <view class="dropdown-wrap">
+                      <view class="dropdown-trigger" @click.stop="toggleDropdown('trendMetric')">
+                        <text class="dropdown-trigger__label">{{ overviewMetricMeta.label }}</text>
+                        <text class="caret">▾</text>
+                      </view>
+                      <view v-if="dropdown === 'trendMetric'" class="menu-panel compare-menu compare-menu--right" @click.stop>
+                        <view
+                          v-for="item in metricMenuItems"
+                          :key="item.key"
+                          class="menu-item menu-item--compact"
+                          :class="{ 'menu-item--on': compareMetric === item.key }"
+                          @click="setCompareMetric(item.key)"
+                        >
+                          <text>{{ item.label }}</text>
+                          <text class="menu-item__meta">{{ item.unit }}</text>
+                        </view>
+                      </view>
+                    </view>
+                  </view>
                 </view>
               </template>
             </view>
@@ -345,25 +333,23 @@
             <!-- 5. 肌群训练分布 -->
             <view v-else-if="section.type === 'body'" class="card body-card" :class="{ 'card--collapsed': isCollapsed('body') }">
               <view class="card-head body-head">
-                <view class="card-head__col">
-                  <text class="card-title">肌群训练分布</text>
-                  <text class="card-sub">点按人体或肌群可互相定位</text>
+                <text class="card-title">肌群训练分布</text>
+                <view class="collapse-btn" @click.stop="toggleCollapse('body')">
+                  <text>{{ isCollapsed('body') ? '展开' : '收起' }}</text>
+                  <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('body') }">⌄</text>
                 </view>
-                <view class="body-head__actions">
-                  <view class="role-seg">
-                    <view
-                      v-for="r in bodyRoles"
-                      :key="r.key"
-                      class="role-seg__item"
-                      :class="{ 'role-seg__item--on': bodyRole === r.key }"
-                      @click="setBodyRole(r.key)"
-                    >
-                      <text>{{ r.label }}</text>
-                    </view>
-                  </view>
-                  <view class="collapse-btn" @click.stop="toggleCollapse('body')">
-                    <text>{{ isCollapsed('body') ? '展开' : '收起' }}</text>
-                    <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('body') }">⌄</text>
+              </view>
+              <view class="body-toolbar">
+                <text class="card-sub">点按人体或肌群可互相定位</text>
+                <view class="role-seg">
+                  <view
+                    v-for="r in bodyRoles"
+                    :key="r.key"
+                    class="role-seg__item"
+                    :class="{ 'role-seg__item--on': bodyRole === r.key }"
+                    @click="setBodyRole(r.key)"
+                  >
+                    <text>{{ r.label }}</text>
                   </view>
                 </view>
               </view>
@@ -526,7 +512,10 @@
               </view>
               <template v-if="!isCollapsed('balance')">
                 <view class="balance-summary">
-                  <view class="balance-summary__score">
+                  <view
+                    class="balance-summary__score"
+                    :style="{ background: 'conic-gradient(#3478f6 0 ' + balanceFamilies.coverage + '%, #e3e6eb ' + balanceFamilies.coverage + '% 100%)' }"
+                  >
                     <text class="balance-summary__pct">{{ balanceFamilies.coverage }}%</text>
                     <text class="balance-summary__cap">肌群覆盖</text>
                   </view>
@@ -589,17 +578,15 @@
             <!-- 6. 动作表现 -->
             <view v-else-if="section.type === 'performance'" class="card perf-card" :class="{ 'card--collapsed': isCollapsed('performance') }">
               <view class="card-head perf-head">
-                <view class="card-head__col">
-                  <text class="card-title">动作表现</text>
-                  <text class="card-sub">当前周期内的最佳成绩 · 点击展开趋势</text>
+                <text class="card-title">动作表现</text>
+                <view class="collapse-btn" @click.stop="toggleCollapse('performance')">
+                  <text>{{ isCollapsed('performance') ? '展开' : '收起' }}</text>
+                  <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('performance') }">⌄</text>
                 </view>
-                <view class="perf-head__actions">
-                  <text class="perf-action" @click="openPerfManage">订阅 / 排序</text>
-                  <view class="collapse-btn" @click.stop="toggleCollapse('performance')">
-                    <text>{{ isCollapsed('performance') ? '展开' : '收起' }}</text>
-                    <text class="collapse-btn__caret" :class="{ 'collapse-btn__caret--up': !isCollapsed('performance') }">⌄</text>
-                  </view>
-                </view>
+              </view>
+              <view class="perf-toolbar">
+                <text class="card-sub">当前周期内的最佳成绩 · 点击展开趋势</text>
+                <text class="perf-action" @click="openPerfManage">订阅 / 排序</text>
               </view>
               <template v-if="!isCollapsed('performance')">
                 <view class="perf-tabs">
@@ -1325,7 +1312,7 @@ const refreshTrains = async (force = false) => {
 /* ============================================================
  * 主题色
  * ============================================================ */
-const accentHex = computed(() => '#0a84ff')
+const accentHex = computed(() => '#3478f6')
 const hexToRgb = (hex: string) => {
   let h = String(hex || '').replace('#', '').trim()
   if (h.length === 3) h = h.split('').map((c) => c + c).join('')
@@ -7433,6 +7420,2018 @@ onShow(() => {
 }
 .bw-card__life {
   font-size: 21rpx;
+}
+
+/* ============================================================
+ * 方案 A：分组卡片（纯白页面 + 浅冷灰卡片 + 白色内嵌块）
+ * ============================================================ */
+.stats-page {
+  background: #ffffff;
+  color: #18191c;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.stats-page::before {
+  display: none;
+}
+
+/* ---------- 顶部：Tab 左、周期右；日期居中 ---------- */
+.stats-top {
+  padding-left: 32rpx;
+  padding-right: 32rpx;
+  padding-bottom: 0;
+  background: #ffffff;
+}
+.stats-top__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 68rpx;
+  padding: 16rpx 0 2rpx;
+  box-sizing: border-box;
+}
+.scope-tabs {
+  display: flex;
+  align-items: center;
+  gap: 40rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.scope-tab,
+.scope-tab--on {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 0 10rpx;
+  margin: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.scope-tab__text {
+  font-size: 33rpx;
+  line-height: 46rpx;
+  font-weight: 400;
+  color: #9299a3;
+}
+.scope-tab__text--on {
+  font-weight: 500;
+  color: #18191c;
+}
+.scope-tab__line {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 36rpx;
+  height: 6rpx;
+  border-radius: 6rpx;
+  background: transparent;
+  transform: translateX(-50%);
+}
+.scope-tab--on .scope-tab__line {
+  background: #3478f6;
+}
+.segmented {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: none;
+  width: auto;
+  gap: 0;
+  padding: 4rpx;
+  background: #f1f3f5;
+  border-radius: 999rpx;
+  box-sizing: border-box;
+}
+.segmented__item {
+  flex: none;
+  min-width: 58rpx;
+  height: 48rpx;
+  line-height: 48rpx;
+  padding: 0 14rpx;
+  margin: 0;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 400;
+  color: #9299a3;
+  text-align: center;
+  background: transparent;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+.segmented__item--on,
+.segmented .segmented__item--on {
+  background: #ffffff;
+  color: #2f6ee8;
+  font-weight: 500;
+  box-shadow: 0 2rpx 6rpx rgba(20, 30, 50, 0.08);
+}
+.filter-wrap {
+  flex-shrink: 0;
+  padding: 6rpx 32rpx 8rpx;
+  background: #ffffff;
+  position: relative;
+  z-index: 2;
+}
+.period-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 94rpx;
+  padding: 4rpx 4rpx 8rpx;
+}
+.nav-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48rpx;
+  height: 48rpx;
+  padding-bottom: 4rpx;
+  border-radius: 0;
+  background: transparent;
+  color: #3478f6;
+  font-size: 50rpx;
+  line-height: 1;
+  font-weight: 300;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', sans-serif;
+  box-sizing: border-box;
+}
+.nav-arrow--disabled {
+  color: #c9cdd4 !important;
+  opacity: 1;
+}
+.nav-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12rpx;
+}
+.nav-title {
+  font-size: 36rpx;
+  line-height: 50rpx;
+  font-weight: 500;
+  letter-spacing: 0.4rpx;
+  color: #18191c;
+}
+.nav-range {
+  margin-top: 2rpx;
+  font-size: 23rpx;
+  line-height: 32rpx;
+  letter-spacing: 0.4rpx;
+  color: #a2a8b0;
+}
+.nav-offset {
+  margin-top: 2rpx;
+  font-size: 21rpx;
+  line-height: 28rpx;
+  color: #3478f6;
+}
+
+/* ---------- 滚动内容与卡片 ---------- */
+.stats-content {
+  padding: 8rpx 32rpx 0;
+  box-sizing: border-box;
+}
+.card {
+  position: relative;
+  padding: 32rpx 32rpx 30rpx;
+  margin-bottom: 24rpx;
+  border-radius: 40rpx;
+  border: none !important;
+  background: #f7f8fa !important;
+  box-shadow: none !important;
+  box-sizing: border-box;
+}
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-bottom: 0;
+}
+.card-title {
+  font-size: 36rpx;
+  line-height: 50rpx;
+  font-weight: 500;
+  letter-spacing: 0.2rpx;
+  color: #18191c;
+}
+.card-sub {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: #8a909a;
+}
+.collapse-btn,
+.overview-card .collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 4rpx 0 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #a2a8b0;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.collapse-btn__caret {
+  font-size: 22rpx;
+  line-height: 20rpx;
+  margin-left: -2rpx;
+  color: inherit;
+}
+.overview-view-tag {
+  display: none;
+}
+
+/* ---------- 概览卡 ---------- */
+.overview-card {
+  padding: 30rpx 32rpx 28rpx;
+}
+.overview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+.overview-head__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.eyebrow {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+  color: #2f6ee8;
+}
+.review-title {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 44rpx;
+  line-height: 60rpx;
+  font-weight: 500;
+  letter-spacing: -0.4rpx;
+  color: #18191c;
+}
+.review-sub {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  color: #8a909a;
+}
+.compare-box {
+  margin-top: 22rpx;
+}
+.compare-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.compare-toolbar .dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0;
+  border: none !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  line-height: 36rpx;
+}
+.overview-card .compare-toolbar .dropdown-trigger {
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  color: #2f6ee8;
+}
+.overview-card .compare-toolbar .dropdown-trigger--baseline {
+  font-size: 24rpx;
+  line-height: 36rpx;
+  font-weight: 400;
+  color: #8a909a;
+}
+.dropdown-trigger--baseline .bt-prefix,
+.dropdown-trigger--baseline .bt-tag {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+.dropdown-trigger .caret {
+  font-size: 18rpx;
+  line-height: 1;
+  margin-left: 2rpx;
+  opacity: 1;
+  color: inherit;
+}
+.overview-body {
+  margin-top: 6rpx;
+}
+.avg-row,
+.avg-row--main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+}
+.avg-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
+}
+.avg-value {
+  font-size: 104rpx;
+  line-height: 118rpx;
+  font-weight: 500;
+  letter-spacing: -3.2rpx;
+  color: #18191c;
+  font-variant-numeric: tabular-nums;
+}
+.avg-unit {
+  font-size: 26rpx;
+  line-height: 36rpx;
+  color: #8a909a;
+  margin-left: 0;
+}
+.avg-bar {
+  height: 12rpx;
+  margin-top: 16rpx;
+  border-radius: 999rpx;
+  background: #e6e9ed;
+  overflow: hidden;
+}
+.avg-bar__fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #3478f6 !important;
+}
+.compare-foot.hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 18rpx;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.hero-base {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+  white-space: nowrap;
+}
+.hero-delta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.compare-foot__label {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+  font-weight: 400;
+}
+.compare-foot__verdict {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+}
+.compare-foot__verdict.tone--up,
+.cmp-val.tone--up,
+.trend-compare.tone--up .trend-compare__body {
+  color: #2e9e6b;
+  background: transparent;
+}
+.compare-foot__verdict.tone--down,
+.cmp-val.tone--down,
+.trend-compare.tone--down .trend-compare__body {
+  color: #d9822b;
+  background: transparent;
+}
+.compare-foot__verdict.tone--flat,
+.compare-foot__verdict.tone--muted,
+.cmp-val.tone--flat,
+.cmp-val.tone--muted,
+.trend-compare.tone--flat .trend-compare__body,
+.trend-compare.tone--muted .trend-compare__body {
+  color: #a2a8b0;
+  background: transparent;
+}
+
+/* ---------- 2×2 合并摘要卡 ---------- */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin-bottom: 24rpx;
+  border-radius: 40rpx;
+  overflow: hidden;
+  background: #f7f8fa;
+  border: none;
+  box-shadow: none;
+}
+.summary-card,
+.summary-card--on {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-height: 226rpx;
+  padding: 26rpx 30rpx 20rpx;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border-left: 0 !important;
+  border-top: 0 !important;
+  border-right: 1px solid rgba(24, 25, 28, 0.06) !important;
+  border-bottom: 1px solid rgba(24, 25, 28, 0.06) !important;
+  box-shadow: none !important;
+  box-sizing: border-box;
+}
+.summary-card:nth-child(2n) {
+  border-right: 0 !important;
+}
+.summary-card:nth-child(n + 3) {
+  border-bottom: 0 !important;
+}
+.summary-card.tone-blue,
+.summary-card.tone-teal,
+.summary-card.tone-amber,
+.summary-card.tone-violet {
+  --tone-bg: transparent;
+  --tone-ink: #2f6ee8;
+}
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.summary-label,
+.summary-card--on .summary-label {
+  font-size: 24rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #8a909a;
+}
+.summary-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 36rpx;
+  height: 36rpx;
+  flex-shrink: 0;
+  background: transparent;
+}
+.summary-icon {
+  font-size: 34rpx;
+  line-height: 36rpx;
+  color: #a4a9b1;
+}
+.summary-card--on .summary-icon {
+  color: #2f6ee8;
+}
+.summary-value-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-height: 60rpx;
+  margin-top: 8rpx;
+  gap: 0;
+}
+.summary-value {
+  font-size: 50rpx;
+  line-height: 62rpx;
+  font-weight: 500;
+  letter-spacing: -1rpx;
+  color: #18191c;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.summary-unit {
+  margin-left: 8rpx;
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: #8a909a;
+  white-space: nowrap;
+}
+.comparison-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  width: 100%;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #a2a8b0;
+}
+.cmp-cap,
+.cmp-val {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.cmp-cap {
+  color: #a2a8b0;
+}
+.summary-card__trend-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 10rpx;
+  padding: 0;
+  font-size: 20rpx;
+  line-height: 30rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+  background: transparent;
+}
+.summary-card__trend-tag::before {
+  content: '';
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---------- 容量趋势 ---------- */
+.trend-card .dropdown-trigger,
+.trend-foot .dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+}
+.trend-mini-btn,
+.trend-mini-btn--on {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 !important;
+  margin: 0;
+  border: none !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+}
+.trend-reads {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+.trend-read {
+  flex: 1;
+  min-width: 0;
+}
+.trend-read--toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.trend-read__label-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.trend-read--toggle .trend-read__label-row {
+  justify-content: flex-end;
+}
+.dot {
+  width: 10rpx;
+  height: 10rpx;
+}
+.dot--cur {
+  background: #3478f6;
+}
+.dot--avg {
+  background: #aeb4bd;
+}
+.trend-read__label {
+  font-size: 23rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+}
+.trend-eye {
+  font-size: 20rpx;
+  line-height: 30rpx;
+  color: #a2a8b0;
+}
+.trend-read__value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6rpx;
+  margin-top: 4rpx;
+  flex-wrap: nowrap;
+}
+.trend-read--toggle .trend-read__value-row {
+  justify-content: flex-end;
+}
+.trend-read__value {
+  font-size: 48rpx;
+  line-height: 58rpx;
+  font-weight: 500;
+  letter-spacing: -0.8rpx;
+  color: #18191c;
+  font-variant-numeric: tabular-nums;
+}
+.trend-read__value--avg {
+  font-size: 28rpx;
+  line-height: 40rpx;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #8a909a;
+}
+.trend-read__unit {
+  margin-left: 2rpx;
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: #8a909a;
+}
+.trend-read--off {
+  text-align: right;
+}
+.trend-read__off-text {
+  font-size: 22rpx;
+  line-height: 34rpx;
+  color: #a2a8b0;
+}
+.trend-brush-tip {
+  margin-top: 14rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #2f6ee8;
+}
+.trend-chart {
+  width: 100%;
+  margin-top: 10rpx;
+  position: relative;
+}
+.trend-svg {
+  width: 100%;
+  display: block;
+}
+.trend-tooltip {
+  top: 2rpx;
+  min-width: 248rpx;
+  max-width: 296rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(24, 25, 28, 0.06);
+  box-shadow: 0 10rpx 30rpx rgba(24, 25, 28, 0.09);
+}
+.trend-tooltip__date {
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #18191c;
+  font-weight: 500;
+}
+.trend-tooltip__row {
+  gap: 10rpx;
+  font-size: 20rpx;
+  line-height: 30rpx;
+  white-space: nowrap;
+}
+.trend-tooltip__row--muted .trend-tooltip__value {
+  color: #8a909a;
+  font-weight: 500;
+}
+.trend-tooltip__label {
+  color: #8a909a;
+}
+.trend-tooltip__value {
+  color: #3b3e44;
+}
+.trend-tooltip__link {
+  margin-top: 6rpx;
+  padding-top: 6rpx;
+  border-top: 1px solid #eef0f3;
+  font-size: 20rpx;
+  line-height: 28rpx;
+  color: #2f6ee8;
+  white-space: nowrap;
+}
+.trend-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -2rpx;
+  padding: 0 4rpx;
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #a2a8b0;
+}
+.trend-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.trend-compare {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6rpx;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+}
+.trend-compare__cap {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+}
+.trend-compare__body {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+  color: #2e9e6b;
+}
+.trend-compare__muted {
+  color: #a2a8b0;
+}
+.trend-foot__links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+.trend-foot__sep {
+  width: 1px;
+  height: 18rpx;
+  background: #d5d9e0;
+}
+.trend-foot .dropdown-wrap {
+  position: relative;
+}
+.trend-foot .compare-menu {
+  top: auto;
+  bottom: calc(100% + 14rpx);
+}
+
+/* ---------- 肌群训练分布 ---------- */
+.body-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 8rpx;
+}
+.body-toolbar .card-sub {
+  margin-top: 0;
+}
+.role-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2rpx;
+  padding: 4rpx;
+  margin-top: 0;
+  border-radius: 16rpx;
+  background: #eef0f3;
+  flex-shrink: 0;
+}
+.role-seg__item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  height: 40rpx;
+  padding: 0 14rpx;
+  border-radius: 12rpx;
+  font-size: 21rpx;
+  line-height: 40rpx;
+  font-weight: 400;
+  color: #8a909a;
+  background: transparent;
+  box-shadow: none;
+}
+.role-seg .role-seg__item--on {
+  background: #ffffff;
+  color: #2f6ee8;
+  font-weight: 500;
+  box-shadow: 0 2rpx 6rpx rgba(20, 30, 50, 0.08);
+}
+.body-panel {
+  margin-top: 14rpx;
+  padding-top: 0;
+}
+.body-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  width: 76%;
+  margin: 0 auto;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+}
+.body-labels__item {
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+}
+.body-figure {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.body-svg {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6rpx;
+  margin: 4rpx 0 0;
+}
+.legend__box--neutral {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 4rpx;
+  background: #e6e9ed;
+  margin-right: 6rpx;
+}
+.legend__box {
+  width: 26rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  margin-right: 2rpx;
+}
+.legend__text {
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #a2a8b0;
+  margin-right: 4rpx;
+}
+.legend__text--first {
+  margin-right: 14rpx;
+}
+.legend__text--last {
+  margin-right: 0;
+  margin-left: 2rpx;
+}
+.body-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #a2a8b0;
+  text-align: center;
+}
+.body-missing__link {
+  margin-left: 0;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+}
+.breakdown {
+  margin-top: 20rpx;
+  padding-top: 0;
+  border-top: none;
+}
+.breakdown__section {
+  margin-bottom: 0;
+}
+.breakdown__section + .breakdown__section {
+  margin-top: 8rpx;
+  padding-top: 0;
+  border-top: none;
+}
+.breakdown__title {
+  display: block;
+  margin: 0 0 14rpx;
+  font-size: 27rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  color: #18191c;
+}
+.family-grid {
+  display: flex;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 0;
+}
+.family-card,
+.family-card--three,
+.family-card:not(.family-card--three),
+.family-card--three.family-card--active,
+.family-card:not(.family-card--three).family-card--active {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-height: 100rpx;
+  margin-bottom: 0;
+  border: none;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: none;
+}
+.family-card--three,
+.family-card--three.family-card--active {
+  width: 31.7%;
+  padding: 20rpx 20rpx 18rpx;
+}
+.family-card:not(.family-card--three),
+.family-card:not(.family-card--three).family-card--active {
+  width: 23.6%;
+  padding: 20rpx 16rpx 18rpx;
+}
+.family-card--active,
+.family-card--three.family-card--active,
+.family-card:not(.family-card--three).family-card--active {
+  background: #edf4ff;
+}
+.family-card__top,
+.family-card--three .family-card__top {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6rpx;
+  width: 100%;
+  margin-bottom: 0;
+}
+.family-card:not(.family-card--three) .family-card__top {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 6rpx;
+  margin-bottom: 0;
+}
+.family-card__name,
+.family-card--three .family-card__name,
+.family-card:not(.family-card--three) .family-card__name {
+  width: auto;
+  max-width: 100%;
+  text-align: left;
+  font-size: 25rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  color: #18191c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.family-card:not(.family-card--three) .family-card__name {
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.family-card__state,
+.family-card--three .family-card__state,
+.family-card:not(.family-card--three) .family-card__state {
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #8a909a;
+  white-space: nowrap;
+}
+.family-card:not(.family-card--three) .family-card__state {
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #a2a8b0;
+}
+.family-card__track,
+.family-card--three .family-card__track,
+.family-card:not(.family-card--three) .family-card__track {
+  height: 8rpx;
+  margin-top: 14rpx;
+  border-radius: 999rpx;
+  background: #e6e9ed;
+  overflow: hidden;
+}
+.family-card__fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #3478f6;
+}
+
+/* ---------- 训练热力图 ---------- */
+.heat-months {
+  margin-left: 40rpx;
+  margin-top: 20rpx;
+  margin-bottom: 8rpx;
+}
+.heat-month {
+  font-size: 19rpx;
+  line-height: 26rpx;
+  color: #a2a8b0;
+}
+.heat-weekday {
+  font-size: 19rpx;
+  line-height: 30rpx;
+  color: #a2a8b0;
+}
+.heat-cell {
+  border-radius: 8rpx;
+}
+.heat-cell--selected {
+  box-shadow: 0 0 0 3rpx #ffffff, 0 0 0 6rpx #3478f6;
+  transform: none;
+}
+.heat-cell--future {
+  opacity: 0.55;
+}
+.heat-legend {
+  justify-content: flex-end;
+  gap: 6rpx;
+  margin-top: 18rpx;
+}
+.heat-legend__text {
+  font-size: 20rpx;
+  line-height: 28rpx;
+  color: #a2a8b0;
+}
+.heat-legend__boxes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+}
+.heat-legend__box {
+  width: 24rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+}
+.heat-legend__hint {
+  display: none;
+}
+.heat-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 22rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+}
+.heat-detail__date {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+  color: #18191c;
+}
+.heat-detail__title,
+.heat-detail__empty {
+  margin-top: 2rpx;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+}
+.heat-detail__link {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+}
+
+/* ---------- 肌群平衡 ---------- */
+.balance-summary {
+  display: flex;
+  align-items: center;
+  gap: 28rpx;
+  margin-top: 22rpx;
+  padding: 24rpx 24rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+}
+.balance-summary__score {
+  position: relative;
+  width: 108rpx;
+  height: 108rpx;
+  border: none;
+  border-radius: 50%;
+  background: #e3e6eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+.balance-summary__score::before {
+  content: '';
+  position: absolute;
+  left: 12rpx;
+  right: 12rpx;
+  top: 12rpx;
+  bottom: 12rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  z-index: 0;
+}
+.balance-summary__pct {
+  position: relative;
+  z-index: 1;
+  font-size: 26rpx;
+  line-height: 32rpx;
+  font-weight: 500;
+  color: #18191c;
+}
+.balance-summary__cap {
+  position: relative;
+  z-index: 1;
+  font-size: 16rpx;
+  line-height: 22rpx;
+  color: #a2a8b0;
+}
+.balance-summary__col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.balance-summary__line {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  color: #8a909a;
+}
+.balance-summary__strong {
+  color: #3b3e44;
+  font-weight: 500;
+}
+.balance-summary__weak {
+  color: #3b3e44;
+  font-weight: 500;
+}
+.balance-stack {
+  display: none;
+}
+.balance-list {
+  margin-top: 14rpx;
+}
+.balance-row {
+  padding: 16rpx 0 14rpx;
+  border-bottom: none;
+}
+.balance-row + .balance-row {
+  margin-top: 4rpx;
+}
+.balance-row--zero {
+  opacity: 1;
+}
+.balance-row--zero .balance-row__name {
+  font-weight: 400;
+  color: #5f646d;
+}
+.balance-row--zero .balance-row__meta {
+  color: #a2a8b0;
+}
+.balance-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.balance-row__name {
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  color: #18191c;
+}
+.balance-row__meta {
+  margin-left: auto;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+  font-variant-numeric: tabular-nums;
+}
+.balance-row__chev {
+  width: 24rpx;
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: #bfc4cc;
+  text-align: right;
+}
+.balance-row__track {
+  height: 10rpx;
+  margin-top: 12rpx;
+  border-radius: 999rpx;
+  background: #e6e9ed;
+  overflow: hidden;
+}
+.balance-row__fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #3478f6;
+}
+.balance-detail {
+  margin-top: 14rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 20rpx;
+  background: #ffffff;
+}
+.balance-detail__title {
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #2f6ee8;
+}
+.balance-child {
+  padding: 12rpx 0;
+  border-bottom: 1px solid #f1f3f5;
+}
+.balance-child__track {
+  background: #eef0f3;
+}
+.balance-child__fill {
+  background: #3478f6;
+}
+
+/* ---------- 动作表现 ---------- */
+.perf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 4rpx;
+}
+.perf-toolbar .card-sub {
+  margin-top: 0;
+}
+.perf-action {
+  flex-shrink: 0;
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 400;
+  color: #2f6ee8;
+  white-space: nowrap;
+}
+.perf-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2rpx;
+  margin-top: 24rpx;
+  padding: 6rpx;
+  border-radius: 20rpx;
+  background: #eef0f3;
+}
+.perf-tabs__item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  height: 56rpx;
+  padding: 0;
+  border-radius: 16rpx;
+  font-size: 24rpx;
+  line-height: 56rpx;
+  font-weight: 400;
+  color: #8a909a;
+  background: transparent;
+  box-shadow: none;
+}
+.perf-tabs__item--on {
+  background: #ffffff;
+  color: #2f6ee8;
+  font-weight: 500;
+  box-shadow: 0 2rpx 6rpx rgba(20, 30, 50, 0.08);
+}
+.perf-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+.perf-rank,
+.perf-rank--open {
+  margin-bottom: 0;
+  border: none;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
+}
+.perf-tile.perf-rank__head {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: 18rpx 20rpx;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+.perf-rank--open .perf-tile.perf-rank__head {
+  background: transparent;
+}
+.perf-rank__no {
+  width: 24rpx;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  font-weight: 400;
+  color: #a2a8b0;
+}
+.perf-rank:first-child .perf-rank__no {
+  color: #2f6ee8;
+  font-weight: 500;
+}
+.avatar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #e9f1ff;
+  border-radius: 18rpx;
+}
+.avatar--32 {
+  width: 64rpx;
+  height: 64rpx;
+}
+.avatar__img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.avatar__initial {
+  font-size: 26rpx;
+  line-height: 36rpx;
+  font-weight: 500;
+  color: #2f6ee8;
+}
+.perf-rank__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.perf-rank__name-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+.perf-rank__name {
+  font-size: 27rpx;
+  line-height: 38rpx;
+  font-weight: 500;
+  color: #18191c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.perf-badge {
+  flex-shrink: 0;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: #eef8f2;
+  color: #2e9e6b;
+  font-size: 18rpx;
+  line-height: 26rpx;
+  font-weight: 500;
+}
+.perf-rank__detail {
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.perf-rank__score {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4rpx;
+  min-width: auto;
+  flex-shrink: 0;
+}
+.perf-rank__big {
+  font-size: 38rpx;
+  line-height: 48rpx;
+  font-weight: 500;
+  letter-spacing: -0.4rpx;
+  color: #18191c;
+  font-variant-numeric: tabular-nums;
+}
+.perf-rank__unit {
+  margin-left: 0;
+  font-size: 21rpx;
+  line-height: 30rpx;
+  color: #8a909a;
+}
+.perf-rank__chev {
+  width: 20rpx;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 22rpx;
+  line-height: 30rpx;
+  color: #bfc4cc;
+}
+.perf-inline {
+  padding: 6rpx 20rpx 20rpx;
+  background: #ffffff;
+}
+.perf-inline__chart {
+  padding: 14rpx 16rpx 16rpx;
+  border-radius: 16rpx;
+  background: #f7f8fa;
+}
+.perf-inline__meta,
+.perf-inline__latest,
+.perf-inline__link {
+  font-size: 22rpx;
+}
+
+/* ---------- 训练战报 ---------- */
+.report-poster {
+  position: relative;
+  overflow: hidden;
+  margin-top: 24rpx;
+  padding: 28rpx 28rpx 24rpx;
+  border-radius: 28rpx;
+  border: none;
+  background: #ffffff;
+}
+.report-poster::after {
+  display: none;
+}
+.report-poster__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.report-poster__kicker {
+  font-size: 17rpx;
+  line-height: 24rpx;
+  font-weight: 500;
+  letter-spacing: 2.4rpx;
+  color: #2f6ee8;
+}
+.report-poster__badge {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: #eaf1ff;
+  color: #2f6ee8;
+  font-size: 20rpx;
+  line-height: 32rpx;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.report-poster__title {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 30rpx;
+  line-height: 42rpx;
+  font-weight: 500;
+  color: #18191c;
+}
+.report-poster__headline {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+}
+.report-poster__hero {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 20rpx;
+}
+.report-poster__volume {
+  font-size: 72rpx;
+  line-height: 84rpx;
+  font-weight: 500;
+  letter-spacing: -2rpx;
+  color: #18191c;
+  font-variant-numeric: tabular-nums;
+}
+.report-poster__unit {
+  margin-left: 10rpx;
+  font-size: 23rpx;
+  line-height: 32rpx;
+  color: #8a909a;
+}
+.report-poster__stats {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1px solid rgba(24, 25, 28, 0.06);
+}
+.report-poster__stat {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 0 20rpx;
+  border-radius: 0;
+  border-left: 1px solid rgba(24, 25, 28, 0.06);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.report-poster__stat:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+.report-poster__stat-value {
+  font-size: 34rpx;
+  line-height: 44rpx;
+  font-weight: 500;
+  letter-spacing: -0.4rpx;
+  color: #18191c;
+  font-variant-numeric: tabular-nums;
+}
+.report-poster__stat-label {
+  margin-top: 2rpx;
+  font-size: 20rpx;
+  line-height: 28rpx;
+  color: #a2a8b0;
+}
+.report-poster__highlights {
+  display: flex;
+  gap: 0;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1px solid rgba(24, 25, 28, 0.06);
+}
+.report-poster__highlight {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.report-poster__highlight + .report-poster__highlight {
+  padding-left: 20rpx;
+  border-left: 1px solid rgba(24, 25, 28, 0.06);
+}
+.report-poster__highlight-cap {
+  font-size: 20rpx;
+  line-height: 28rpx;
+  color: #a2a8b0;
+}
+.report-poster__highlight-value {
+  font-size: 23rpx;
+  line-height: 34rpx;
+  font-weight: 500;
+  color: #3b3e44;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 22rpx;
+}
+.report-actions__hint {
+  font-size: 21rpx;
+  line-height: 32rpx;
+  color: #a2a8b0;
+}
+.report-actions__btn {
+  padding: 0 32rpx;
+  border-radius: 999rpx;
+  background: #3478f6;
+  color: #ffffff;
+  font-size: 24rpx;
+  line-height: 60rpx;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.stats-footnote {
+  margin-top: 2rpx;
+  padding: 4rpx 20rpx 8rpx;
+  text-align: center;
+  font-size: 21rpx;
+  line-height: 32rpx;
+  color: #a2a8b0;
+}
+
+/* ---------- 字号整体收紧：层级保留，尺寸更克制 ---------- */
+.scope-tab__text {
+  font-size: 30rpx;
+  line-height: 42rpx;
+}
+.segmented__item {
+  min-width: 54rpx;
+  height: 46rpx;
+  line-height: 46rpx;
+  padding: 0 12rpx;
+  font-size: 22rpx;
+}
+.nav-title {
+  font-size: 32rpx;
+  line-height: 44rpx;
+  letter-spacing: 0.2rpx;
+}
+.nav-range {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.nav-offset {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.card-title {
+  font-size: 32rpx;
+  line-height: 44rpx;
+  letter-spacing: 0;
+}
+.card-sub {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.collapse-btn,
+.overview-card .collapse-btn {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.collapse-btn__caret {
+  font-size: 20rpx;
+}
+.eyebrow {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.review-title {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 36rpx;
+  line-height: 50rpx;
+  letter-spacing: -0.2rpx;
+}
+.review-sub {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.overview-card .compare-toolbar .dropdown-trigger {
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.overview-card .compare-toolbar .dropdown-trigger--baseline {
+  font-size: 22rpx;
+  line-height: 34rpx;
+}
+.avg-value {
+  font-size: 60rpx;
+  line-height: 70rpx;
+  letter-spacing: -1.2rpx;
+}
+.avg-unit {
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.compare-foot.hero-foot,
+.hero-base,
+.compare-foot__label,
+.compare-foot__verdict {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.summary-label,
+.summary-card--on .summary-label {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.summary-icon {
+  font-size: 30rpx;
+  line-height: 34rpx;
+}
+.summary-value-row {
+  min-height: 54rpx;
+}
+.summary-value {
+  font-size: 42rpx;
+  line-height: 52rpx;
+  letter-spacing: -0.8rpx;
+}
+.summary-unit {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.comparison-line,
+.cmp-cap,
+.cmp-val {
+  font-size: 20rpx;
+  line-height: 30rpx;
+}
+.summary-card__trend-tag {
+  margin-top: 8rpx;
+  font-size: 19rpx;
+  line-height: 28rpx;
+}
+.trend-mini-btn,
+.trend-mini-btn--on,
+.trend-card .dropdown-trigger,
+.trend-foot .dropdown-trigger {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.trend-read__label {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.trend-eye {
+  font-size: 19rpx;
+  line-height: 28rpx;
+}
+.trend-read__value {
+  font-size: 40rpx;
+  line-height: 50rpx;
+  letter-spacing: -0.6rpx;
+}
+.trend-read__value--avg {
+  font-size: 25rpx;
+  line-height: 36rpx;
+}
+.trend-read__unit {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.trend-read__off-text {
+  font-size: 20rpx;
+  line-height: 32rpx;
+}
+.trend-brush-tip {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.trend-tooltip__date {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.trend-tooltip__row {
+  font-size: 19rpx;
+  line-height: 28rpx;
+}
+.trend-tooltip__link {
+  font-size: 19rpx;
+  line-height: 28rpx;
+}
+.trend-axis {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.trend-compare,
+.trend-compare__cap,
+.trend-compare__body {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.role-seg__item {
+  height: 38rpx;
+  line-height: 38rpx;
+  padding: 0 12rpx;
+  font-size: 20rpx;
+}
+.body-labels,
+.body-labels__item {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.legend__text {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.body-missing,
+.body-missing__link {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.breakdown__title {
+  font-size: 25rpx;
+  line-height: 36rpx;
+}
+.family-card__name,
+.family-card--three .family-card__name {
+  font-size: 23rpx;
+  line-height: 34rpx;
+}
+.family-card:not(.family-card--three) .family-card__name {
+  font-size: 22rpx;
+  line-height: 32rpx;
+}
+.family-card__state,
+.family-card--three .family-card__state,
+.family-card:not(.family-card--three) .family-card__state {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.heat-month,
+.heat-weekday {
+  font-size: 18rpx;
+  line-height: 26rpx;
+}
+.heat-legend__text {
+  font-size: 19rpx;
+  line-height: 26rpx;
+}
+.heat-detail__date {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.heat-detail__title,
+.heat-detail__empty,
+.heat-detail__link {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.balance-summary__pct {
+  font-size: 24rpx;
+  line-height: 30rpx;
+}
+.balance-summary__cap {
+  font-size: 15rpx;
+  line-height: 20rpx;
+}
+.balance-summary__line {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.balance-row__name {
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.balance-row__meta {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.balance-row__chev {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.balance-detail__title {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.perf-action {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.perf-tabs__item {
+  height: 52rpx;
+  line-height: 52rpx;
+  font-size: 22rpx;
+}
+.perf-rank__no {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.avatar__initial {
+  font-size: 24rpx;
+  line-height: 34rpx;
+}
+.perf-rank__name {
+  font-size: 25rpx;
+  line-height: 36rpx;
+}
+.perf-rank__detail {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.perf-badge {
+  padding: 2rpx 9rpx;
+  font-size: 17rpx;
+  line-height: 24rpx;
+}
+.perf-rank__big {
+  font-size: 34rpx;
+  line-height: 44rpx;
+}
+.perf-rank__unit {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.perf-rank__chev {
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+.report-poster__kicker {
+  font-size: 16rpx;
+  line-height: 22rpx;
+  letter-spacing: 2rpx;
+}
+.report-poster__badge {
+  font-size: 19rpx;
+  line-height: 30rpx;
+}
+.report-poster__title {
+  font-size: 28rpx;
+  line-height: 40rpx;
+}
+.report-poster__headline {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.report-poster__volume {
+  font-size: 58rpx;
+  line-height: 70rpx;
+  letter-spacing: -1.2rpx;
+}
+.report-poster__unit {
+  font-size: 21rpx;
+  line-height: 30rpx;
+}
+.report-poster__stat-value {
+  font-size: 30rpx;
+  line-height: 40rpx;
+}
+.report-poster__stat-label {
+  font-size: 19rpx;
+  line-height: 26rpx;
+}
+.report-poster__highlight-cap {
+  font-size: 19rpx;
+  line-height: 26rpx;
+}
+.report-poster__highlight-value {
+  font-size: 21rpx;
+  line-height: 32rpx;
+}
+.report-actions__hint {
+  font-size: 20rpx;
+  line-height: 30rpx;
+}
+.report-actions__btn {
+  font-size: 22rpx;
+  line-height: 58rpx;
+}
+.stats-footnote {
+  font-size: 20rpx;
+  line-height: 30rpx;
 }
 
 </style>
