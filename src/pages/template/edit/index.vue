@@ -515,8 +515,22 @@ const isCellSelectAll = (mi: number, si: number, field: CellField) =>
   isCellActive(mi, si, field) && activeSelectWhole.value && !!activeValue()
 
 const onBodyScroll = (e: any) => {
+  // 只记录真实滚动位置，不能回写 :scroll-top，否则滚动会反复触发自身导致自动滑屏
   bodyScrollTop = Number(e?.detail?.scrollTop || 0)
-  scrollTop.value = bodyScrollTop
+}
+
+/** 仅程序化滚动时更新绑定的 scroll-top */
+const scrollBodyTo = (top: number) => {
+  const next = Math.max(0, Math.round(top))
+  if (scrollTop.value === next) {
+    scrollTop.value = next > 0 ? next - 1 : 1
+    nextTick(() => {
+      scrollTop.value = next
+    })
+  } else {
+    scrollTop.value = next
+  }
+  bodyScrollTop = next
 }
 
 const scrollActiveIntoView = () => {
@@ -531,7 +545,7 @@ const scrollActiveIntoView = () => {
         if (!row || !kb) return
         const limit = kb.top - 10
         if (row.bottom > limit) {
-          scrollTop.value = Math.max(0, Math.round(bodyScrollTop + row.bottom - limit))
+          scrollBodyTo(bodyScrollTop + row.bottom - limit)
         }
       })
     }, 60)
