@@ -100,6 +100,16 @@ export const scanCachedAssets = () => {
 
 export const hasCachedAsset = (rel: string) => cachedNames.has(cacheName(rel))
 
+/**
+ * 该资源是否已可安全展示：
+ * - App 端：只有已下载缓存到本地才返回 true，避免 <image> 主动加载远端图造成请求风暴
+ * - H5 / 非 App：没有本地缓存能力，直接返回 true（走远端地址兜底）
+ */
+export const isAssetReady = (rel: string) => {
+  if (!canCacheAsset()) return true
+  return cachedNames.has(cacheName(rel))
+}
+
 /** 可直接给 <image> 用的地址：命中缓存用本地文件，否则先用远端地址兜底 */
 export const assetSrc = (rel: string) => {
   if (!canCacheAsset()) return remoteAssetUrl(rel)

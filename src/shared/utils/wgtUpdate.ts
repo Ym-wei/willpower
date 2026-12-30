@@ -1,41 +1,36 @@
 import manifest from '@/manifest.json'
-import { downloadVersion, toast } from './function'
+import { fetchRepoFile, getRepoConfig, hasRepoBound } from './repoBackup'
 
 /**
- * 版本检查接口。上线时把 SIT 地址换成正式环境地址。
- * appId 需要与后端登记的 App 标识保持一致，未登记时接口返回空数据，会静默跳过。
+ * wgt 资源更新：直接从绑定的 Gitee 仓库读取 wgt/latest.json 判断版本，
+ * 再下载对应 wgt 并静默安装重启。
  */
-const VERSION_API = 'https://v3.izhongpei.com/ierp/api/sysVersionNotice/getLastVersionNotice'
-const APP_ID = 'wms'
+const UPDATE_INFO_PATH = 'wgt/latest.json'
+const BRANCH = 'master'
+const localWgtVersion = Number((manifest as any).wgtVersion || 0)
 
-interface VersionInfo {
+interface WgtUpdateInfo {
   versionName?: string
-  versionUrl?: string
-  versionDesc?: string
-  wgtName?: string | number
-  wgtUrl?: string
+  wgtVersion?: number | string
+  wgtPath?: string
   wgtDesc?: string
 }
 
-const localVersionName = (manifest as any).versionName || ''
-const localWgtVersion = Number((manifest as any).wgtVersion || 0)
-
-const isIos = () => (globalThis as any).plus?.os?.name === 'iOS'
-
-/** 整包更新：服务端 versionName 与本地不一致时，下载 APK 安装 */
-const installApk = (info: VersionInfo) => {
-  if (!info.versionUrl) return
-  uni.showModal({
-    title: `发现新版本 ${info.versionName || ''}`,
-    content: info.versionDesc || '是否下载安装最新版本？',
-    confirmText: '下载',
-    success: (res) => {
-      if (res.confirm) downloadVersion(info.versionUrl as string)
-    },
-  })
+const toast = (title: string) => {
+  try {
+    uni.showToast({ title, icon: 'none' })
+  } catch (e) {
+    // 忽略不支持的环境
+  }
 }
 
-/** wgt 资源更新：下载 wgt 后静默安装并重启 */
+/** Gitee API 原始文件下载地址（私有仓库需要 access_token；网页 raw 地址对私仓会 403） */
+const buildDownloadUrl = (repoPath: string) => {
+  const { token, owner, repo } = getRepoConfig()
+  return `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${repoPath}?ref=${BRANCH}&access_token=${encodeURIComponent(token)}`
+}
+
+/** 下载 wgt 后静默安装并重启 */
 const installWgt = (url: string) => {
   uni.showLoading({ title: '正在下载更新', mask: true })
   uni.downloadFile({
@@ -68,36 +63,32 @@ const installWgt = (url: string) => {
   })
 }
 
-const handleWgt = (info: VersionInfo) => {
-  const serverWgtVersion = Number(info.wgtName || 0)
-  if (!info.wgtUrl || !serverWgtVersion || serverWgtVersion <= localWgtVersion) return
+const handleUpdateInfo = (info: WgtUpdateInfo | null) => {
+  if (!info) return
+  const serverWgtVersion = Number(info.wgtVersion || 0)
+  if (!info.wgtPath || !serverWgtVersion || serverWgtVersion <= localWgtVersion) return
   // 自动热更新：下载 → 安装 → 重启，全程不弹窗
-  installWgt(info.wgtUrl as string)
+  installWgt(buildDownloadUrl(String(info.wgtPath)))
 }
 
-/** App 启动时检查更新：版本号不同走整包更新，相同则比较 wgt 版本 */
+/** App 启动时检查 wgt 更新：直接读取 Gitee 仓库里的更新信息 */
 export const checkAppUpdate = () => {
   // #ifdef APP-PLUS
-  uni.request({
-    url: `${VERSION_API}?appId=${APP_ID}`,
-    method: 'GET',
-    timeout: 8000,
-    success: (res) => {
-      let body: any = res.data
-      if (typeof body === 'string') {
+  if (!hasRepoBound()) return
+  fetchRepoFile(UPDATE_INFO_PATH)
+    .then((text) => {
+      let info: any = text
+      if (typeof text === 'string') {
         try {
-          body = JSON.parse(body)
+          info = JSON.parse(text)
         } catch (e) {
           return
         }
       }
-      if (res.statusCode !== 200 || body?.code !== 200 || !body?.data) return
-      const info: VersionInfo = body.data
-      handleWgt(info)
-    },
-    fail: (e) => {
+      handleUpdateInfo(info as WgtUpdateInfo)
+    })
+    .catch((e) => {
       console.warn('检查更新失败', e)
-    },
-  })
+    })
   // #endif
 }

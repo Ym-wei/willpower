@@ -29,22 +29,28 @@ export interface RepoConfig {
   repo: string
 }
 
-export const getRepoConfig = (): RepoConfig => ({
-  token: getToken(),
-  owner: getOwner(),
-  repo: getRepo(),
-})
+// getRepoConfig 被动作库等高频路径反复调用，加内存缓存避免每次 3 次 getStorageSync 拖慢渲染
+let repoConfigCache: RepoConfig | null = null
+
+export const getRepoConfig = (): RepoConfig => {
+  if (!repoConfigCache) {
+    repoConfigCache = { token: getToken(), owner: getOwner(), repo: getRepo() }
+  }
+  return repoConfigCache
+}
 
 export const saveRepoConfig = (cfg: Partial<RepoConfig>) => {
   if (cfg.token) uni.setStorageSync(TOKEN_KEY, cfg.token.trim())
   if (cfg.owner) uni.setStorageSync(OWNER_KEY, cfg.owner.trim())
   if (cfg.repo) uni.setStorageSync(REPO_KEY, cfg.repo.trim())
+  repoConfigCache = null
 }
 
 export const clearRepoConfig = () => {
   uni.removeStorageSync(TOKEN_KEY)
   uni.removeStorageSync(OWNER_KEY)
   uni.removeStorageSync(REPO_KEY)
+  repoConfigCache = null
 }
 
 /** uni.request Promise 封装 */

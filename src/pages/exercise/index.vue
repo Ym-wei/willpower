@@ -109,7 +109,7 @@ import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/c
 import { filterCatalogItems, getEquipmentChips, groupCatalogByEquipment } from '@/shared/utils/catalogView'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { setPickerResult } from '@/shared/utils/exercisePicker'
-import { hasAssetAccess, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { hasAssetAccess, isAssetReady, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 
 const parts: CatalogPart[] = EXERCISE_CATALOG
 const partKey = ref(parts[0].key)
@@ -139,20 +139,35 @@ const groups = computed(() => {
   return groupCatalogByEquipment(list)
 })
 
-const mediaOf = (item: CatalogItem | null) => (item ? getExerciseMedia(item.key) : null)
+/** 动作素材按 key 缓存，避免模板里每张卡重复解析（srcOf 每卡会调用 3 次） */
+const mediaCache = new Map<string, { image: string; video: string; asset: string }>()
+const mediaOf = (item: CatalogItem | null) => {
+  if (!item) return null
+  let media = mediaCache.get(item.key)
+  if (!media) {
+    media = getExerciseMedia(item.key)
+    mediaCache.set(item.key, media)
+  }
+  return media
+}
 
 const videoOf = (item: CatalogItem | null) => mediaOf(item)?.video || ''
 
 const srcOf = (item: CatalogItem | null) => {
   void tick.value
   if (!item) return ''
-  return getExerciseMedia(item.key).image || ''
+  const media = mediaOf(item)
+  if (!media) return ''
+  // App 端未缓存到本地时不给远端地址，避免 <image> 主动发起大量远端请求把页面拖死；
+  // 由 prefetchAssets 下载完成后触发 tick 刷新，届时 isAssetReady 为 true 再显示本地图
+  if (media.asset && !isAssetReady(media.asset)) return ''
+  return media.image || ''
 }
 
 const assetFilesOf = (items: CatalogItem[]) =>
   items.flatMap((item) => {
-    const media = getExerciseMedia(item.key)
-    return media.asset ? [media.asset] : []
+    const media = mediaOf(item)
+    return media && media.asset ? [media.asset] : []
   })
 
 const switchPart = (key: string) => {
@@ -214,16 +229,23 @@ onLoad((options) => {
 })
 
 watch(groups, () => {
-  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
-  prefetchAssets(files, 4)
+  prefetchCurrent()
 })
+
+const prefetchCurrent = () => {
+  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
+  if (!files.length) return
+  prefetchAssets(files, 2).then(() => {
+    tick.value++
+  })
+}
 
 onShow(async () => {
   hasAccess.value = hasAssetAccess()
+  mediaCache.clear()
   await scanCachedAssets()
   tick.value++
-  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
-  prefetchAssets(files, 4)
+  prefetchCurrent()
 })
 
 const goBackup = () => {
