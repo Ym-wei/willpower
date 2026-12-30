@@ -63,6 +63,7 @@ import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getMeterRecords, type MeterRecord } from '@/shared/db'
+import { electricReadingOf, findPreviousElectricDesc } from '@/shared/utils/meterWater'
 
 const records = ref<MeterRecord[]>([])
 
@@ -102,29 +103,35 @@ const formatRecordMonth = (value: string) => {
   return year && month ? `${year}-${month}` : datePart
 }
 
-/** 当月总用量：当前记录各房间读数 - 上一条记录对应房间读数 */
+/** 当月总用量：当前记录各房间有效电表读数 - 最近一次非空电表读数（未抄电表的月份自动跳过） */
 const monthUsage = (recordIndex: number): number | null => {
   const current = records.value[recordIndex]
-  const prev = records.value[recordIndex + 1]
-  if (!current || !prev) return null
+  if (!current) return null
   let total = 0
   let matched = 0
   current.items.forEach((item) => {
-    const prevItem = prev.items.find((entry) => entry.room === item.room)
-    if (!prevItem) return
-    const diff = item.value - prevItem.value
+    const reading = electricReadingOf(item)
+    if (reading === null) return
+    const prev = findPreviousElectricDesc(records.value, recordIndex + 1, item.room)
+    if (!prev) return
+    const diff = reading - prev.reading
     if (!Number.isFinite(diff)) return
-    total += diff
     matched++
+    if (diff > 0) total += diff
   })
   if (!matched) return null
   return Math.round(total * 100) / 100
 }
 
-/** 卡片上的一行预览：展示前几个房间读数 */
+/** 卡片上的一行预览：展示前几个房间读数（0 也正常显示，未抄电表显示 —） */
 const previewText = (record: MeterRecord) => {
   const list = record.items.slice(0, 3)
-  const text = list.map((item) => `${item.room} ${item.value}`).join('  ·  ')
+  const text = list
+    .map((item) => {
+      const reading = electricReadingOf(item)
+      return `${item.room} ${reading === null ? '—' : reading}`
+    })
+    .join('  ·  ')
   return record.items.length > 3 ? `${text}  …` : text
 }
 
@@ -137,19 +144,19 @@ const openDetail = (record: MeterRecord) => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 200rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 8);
   background: linear-gradient(180deg, $theme-soft 0, $color-bg 220rpx);
   box-sizing: border-box;
 }
 
 .list {
-  padding-bottom: 40rpx;
+  padding-bottom: $commonPadding;
 
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8rpx 4rpx 20rpx;
+    padding: $smallPadding;
   }
 
   &__title-wrap {
@@ -180,7 +187,7 @@ const openDetail = (record: MeterRecord) => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 }
 
@@ -191,7 +198,7 @@ const openDetail = (record: MeterRecord) => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 20rpx;
+    padding-bottom: $smallPadding;
     border-bottom: 1rpx solid $color-border;
   }
 
@@ -238,7 +245,7 @@ const openDetail = (record: MeterRecord) => {
     font-size: 22rpx;
     color: $text-secondary;
     background: $color-bg-muted;
-    padding: 4rpx 16rpx;
+    padding: $smallPadding;
     border-radius: 20rpx;
   }
 
@@ -247,7 +254,7 @@ const openDetail = (record: MeterRecord) => {
     font-weight: 600;
     color: $theme-color;
     background: $theme-soft;
-    padding: 4rpx 16rpx;
+    padding: $smallPadding;
     border-radius: 20rpx;
 
     &--none {
@@ -261,7 +268,7 @@ const openDetail = (record: MeterRecord) => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 18rpx;
+    padding-top: $smallPadding;
   }
 
   &__preview {
@@ -282,7 +289,7 @@ const openDetail = (record: MeterRecord) => {
 }
 
 .empty-wrap {
-  padding-top: 60rpx;
+  padding-top: $commonPadding;
 }
 
 .footer-bar {
@@ -291,7 +298,7 @@ const openDetail = (record: MeterRecord) => {
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 

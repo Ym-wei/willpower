@@ -240,7 +240,7 @@ onShow(() => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 80rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 3);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -250,12 +250,12 @@ onShow(() => {
   flex-direction: column;
   align-items: center;
   gap: 24rpx;
-  padding: 120rpx 0;
+  padding: $commonPadding 0;
   color: $text-muted;
   font-size: 26rpx;
 
   &__btn {
-    padding: 16rpx 48rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: $smallRadius;
     background: $theme-gradient;
     color: #ffffff;
@@ -266,7 +266,7 @@ onShow(() => {
 .range-card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 16rpx 20rpx;
+  padding: $smallPadding;
   margin-bottom: 16rpx;
   box-shadow: $card-shadow;
 
@@ -311,7 +311,7 @@ onShow(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8rpx 12rpx;
+  padding: 0 $smallPadding $smallPadding;
 
   &__btn {
     width: 52rpx;
@@ -344,7 +344,7 @@ onShow(() => {
 .month {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 16rpx 8rpx;
+  padding: $smallPadding;
   box-shadow: $card-shadow;
 }
 
@@ -356,7 +356,7 @@ onShow(() => {
     text-align: center;
     font-size: 20rpx;
     color: $text-muted;
-    padding: 4rpx 0;
+    padding: $smallPadding 0;
   }
 }
 
@@ -369,7 +369,7 @@ onShow(() => {
   min-width: 0;
   min-height: 180rpx;
   margin: 3rpx;
-  padding: 12rpx 0;
+  padding: $smallPadding 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -422,7 +422,7 @@ onShow(() => {
   flex-direction: column;
   align-items: center;
   gap: 12rpx;
-  padding: 16rpx 0 24rpx;
+  padding: $smallPadding 0 $commonPadding;
 
   &__text {
     font-size: 20rpx;
@@ -434,7 +434,7 @@ onShow(() => {
   &__refresh {
     font-size: 24rpx;
     color: $theme-color;
-    padding: 8rpx 32rpx;
+    padding: $smallPadding $commonPadding;
     border: 2rpx solid $theme-line;
     border-radius: $smallRadius;
   }

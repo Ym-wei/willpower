@@ -63,9 +63,9 @@
                     <text class="fee-summary__label">电费利润(元)</text>
                   </view>
                 </view>
-                <view v-if="baseFee > 0 || waterFee > 0 || electricPrice > 0" class="fee-config">
+                <view v-if="baseFee > 0 || waterPrice > 0 || electricPrice > 0" class="fee-config">
                   <text v-if="baseFee > 0" class="fee-config__item">基础费用 ¥{{ formatAmount(baseFee) }}/月</text>
-                  <text v-if="waterFee > 0" class="fee-config__item">水费 ¥{{ formatAmount(waterFee) }}/月</text>
+                  <text v-if="waterPrice > 0" class="fee-config__item">水费单价 ¥{{ formatAmount(waterPrice) }}/吨</text>
                   <text v-if="electricPrice > 0" class="fee-config__item"
                     >电费单价 ¥{{ formatAmount(electricPrice) }}/度</text
                   >
@@ -139,7 +139,7 @@
                       <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
                     </view>
                     <view class="entry__value-wrap">
-                      <text class="entry__value">{{ entry.value }}</text>
+                      <text class="entry__value">{{ entry.valueText }}</text>
                       <text class="entry__unit">度</text>
                     </view>
                     <text
@@ -223,9 +223,9 @@
             <text class="fee-summary__label">电费利润(元)</text>
           </view>
         </view>
-        <view v-if="baseFee > 0 || waterFee > 0 || electricPrice > 0" class="fee-config">
+        <view v-if="baseFee > 0 || waterPrice > 0 || electricPrice > 0" class="fee-config">
           <text v-if="baseFee > 0" class="fee-config__item">基础费用 ¥{{ formatAmount(baseFee) }}/月</text>
-          <text v-if="waterFee > 0" class="fee-config__item">水费 ¥{{ formatAmount(waterFee) }}/月</text>
+          <text v-if="waterPrice > 0" class="fee-config__item">水费单价 ¥{{ formatAmount(waterPrice) }}/吨</text>
           <text v-if="electricPrice > 0" class="fee-config__item">电费单价 ¥{{ formatAmount(electricPrice) }}/度</text>
         </view>
       </view>
@@ -292,7 +292,7 @@
               <text class="entry__date">{{ formatEntryMonth(entry.date) }}</text>
             </view>
             <view class="entry__value-wrap">
-              <text class="entry__value">{{ entry.value }}</text>
+              <text class="entry__value">{{ entry.valueText }}</text>
               <text class="entry__unit">度</text>
             </view>
             <text
@@ -324,6 +324,7 @@ import { themeVarsRef } from '@/shared'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
+import { electricReadingOf } from '@/shared/utils/meterWater'
 
 const records = ref<MeterRecord[]>([])
 const template = ref<MeterTemplateItem[]>([])
@@ -392,53 +393,72 @@ const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100
 const formatAmount = (value: number) => round2(value).toFixed(2)
 
 /** 当前房间的抄表模板配置（电费单价与各项固定费用） */
-const tpl = computed<MeterTemplateItem | undefined>(() => template.value.find(item => item.room === room.value))
+const tpl = computed<MeterTemplateItem | undefined>(() => template.value.find((item) => item.room === room.value))
 
 interface RoomEntry {
   id: number
   date: string
-  value: number
+  /** 电表读数，未抄电表时为 null */
+  value: number | null
+  valueText: string
   diff: number | null
-  /** 本期电费（用量 × 模板电费单价），无上期读数或未配置单价时为 null */
+  /** 本期电费（用量 × 当时记录里的模板电费单价），无上期读数或未配置单价时为 null */
   electric: number | null
+  /** 本期电费成本（用量 × 0.65） */
+  cost: number
   /** 本期电费利润（用量 × 模板电费单价 - 用量 × 0.65） */
   profit: number | null
 }
 
-/** 当前房间的所有记录（按时间倒序），并计算较上一条的变化、电费与电费利润 */
+/** 当前房间的所有记录（按时间倒序），并计算较上次非空读数的变化、电费与电费利润 */
 const entries = computed<RoomEntry[]>(() => {
   const target = room.value
   if (!target) return []
-  const list: { id: number; date: string; value: number }[] = []
+  const list: { id: number; date: string; value: number | null; price: number }[] = []
   records.value.forEach((record) => {
     const item = record.items.find((entry) => entry.room === target)
-    if (item) list.push({ id: record.id, date: record.date, value: item.value })
+    if (!item) return
+    // 每条记录使用各自保存时的模板快照，历史费用不随新模板变化
+    const tplList = record.template?.length ? record.template : template.value
+    const price = Number(tplList.find((entry) => entry.room === target)?.price || 0)
+    list.push({ id: record.id, date: record.date, value: electricReadingOf(item), price })
   })
-  const price = Number(tpl.value?.price || 0)
   return list.map((entry, index) => {
-    const prev = list[index + 1]
-    const diff = prev && Number.isFinite(entry.value - prev.value) ? round2(entry.value - prev.value) : null
+    const prev = list.slice(index + 1).find((item) => item.value !== null)
+    const diff =
+      entry.value !== null && prev && prev.value !== null ? round2(entry.value - prev.value) : null
     const periodUsage = diff !== null && diff > 0 ? diff : 0
-    const electric = diff !== null && price > 0 ? round2(periodUsage * price) : null
+    const electric =
+      entry.value !== null && prev && diff !== null && entry.price > 0 ? round2(periodUsage * entry.price) : null
     const cost = diff !== null ? round2(periodUsage * ELECTRIC_COST_PER_KWH) : 0
     const profit = electric !== null ? round2(electric - cost) : null
-    return { ...entry, diff, electric, profit }
+    return {
+      id: entry.id,
+      date: entry.date,
+      value: entry.value,
+      valueText: entry.value === null ? '—' : String(entry.value),
+      diff,
+      electric,
+      cost,
+      profit,
+    }
   })
 })
 
-const latest = computed(() => entries.value[0]?.value ?? '—')
+const latest = computed(() => {
+  const newest = entries.value.find((entry) => entry.value !== null)
+  return newest?.value ?? '—'
+})
 
 const usage = computed(() => {
-  const list = entries.value
+  const list = entries.value.filter((entry) => entry.value !== null)
   if (list.length < 2) return 0
-  const newest = list[0].value
-  const oldest = list[list.length - 1].value
-  return round2(newest - oldest)
+  return round2((list[0].value as number) - (list[list.length - 1].value as number))
 })
 
 /* ---------- 该房间费用与利润：电费成本 0.65 元/度 ---------- */
 const electricPrice = computed(() => round2(tpl.value?.price || 0))
-const waterFee = computed(() => round2(tpl.value?.water || 0))
+const waterPrice = computed(() => round2(tpl.value?.water || 0))
 const baseFee = computed(() =>
   round2(
     Number(tpl.value?.rent || 0) +
@@ -448,8 +468,9 @@ const baseFee = computed(() =>
       Number(tpl.value?.manage || 0)
   )
 )
-const electricIncome = computed(() => round2(usage.value * electricPrice.value))
-const electricCost = computed(() => round2(usage.value * ELECTRIC_COST_PER_KWH))
+// 电费收入/成本按每条记录当时的模板单价分别计算后汇总，不随最新模板单价改变历史金额
+const electricIncome = computed(() => round2(entries.value.reduce((sum, entry) => sum + (entry.electric || 0), 0)))
+const electricCost = computed(() => round2(entries.value.reduce((sum, entry) => sum + (entry.cost || 0), 0)))
 const electricProfit = computed(() => round2(electricIncome.value - electricCost.value))
 
 /* ---------- 折线图：每月用量（纯 SVG + CSS，三端通用） ---------- */
@@ -458,9 +479,12 @@ interface MonthUsagePoint {
   usage: number
 }
 
-/** 每月用量 = 该月本条读数 - 上一条读数（按时间由旧到新） */
+/** 每月用量 = 该月本条非空读数 - 上一条非空读数（按时间由旧到新），未抄电表的月份跳过 */
 const monthSeries = computed<MonthUsagePoint[]>(() => {
-  const list = entries.value.slice().reverse() // 旧 -> 新
+  const list = entries.value
+    .slice()
+    .reverse()
+    .filter((entry): entry is RoomEntry & { value: number } => entry.value !== null) // 旧 -> 新
   const points: MonthUsagePoint[] = []
   for (let i = 1; i < list.length; i++) {
     const prev = list[i - 1]
@@ -607,7 +631,7 @@ const goBack = () => {
 
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 80rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 3);
   background: $color-bg;
   box-sizing: border-box;
 
@@ -647,7 +671,7 @@ const goBack = () => {
   }
 
   &__inner {
-    padding: $commonPadding $commonPadding calc(60rpx + env(safe-area-inset-bottom));
+    padding: $commonPadding $commonPadding calc($commonPadding * 2 + env(safe-area-inset-bottom));
     box-sizing: border-box;
   }
 }
@@ -686,7 +710,7 @@ const goBack = () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 28rpx 0;
+    padding: $commonPadding 0;
     background: $color-surface;
     border-radius: $smallRadius;
     box-shadow: $card-shadow;
@@ -736,7 +760,7 @@ const goBack = () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 18rpx 0;
+    padding: $smallPadding 0;
     border-radius: $smallRadius;
     background: $color-surface-soft;
   }
@@ -773,7 +797,7 @@ const goBack = () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 }
 
@@ -800,7 +824,7 @@ const goBack = () => {
 }
 
 .chart {
-  padding: 8rpx 4rpx 0;
+  padding: $smallPadding $smallPadding 0;
 
   &__plot {
     position: relative;
@@ -896,7 +920,7 @@ const goBack = () => {
   }
 
   &__empty {
-    padding: 8rpx 0 4rpx;
+    padding: $smallPadding 0;
     font-size: 22rpx;
     color: $text-weak;
     text-align: center;
@@ -924,7 +948,7 @@ const goBack = () => {
 }
 
 .entry {
-  padding: 20rpx 0;
+  padding: $smallPadding 0;
   border-bottom: 1rpx solid $color-border;
 
   &:last-child {
@@ -941,7 +965,7 @@ const goBack = () => {
     align-items: center;
     gap: 24rpx;
     margin-top: 8rpx;
-    padding-left: 150rpx;
+    margin-left: 150rpx;
   }
 
   &__fee-text {
@@ -982,7 +1006,7 @@ const goBack = () => {
 
   &__diff {
     font-size: 22rpx;
-    padding: 4rpx 14rpx;
+    padding: $smallPadding;
     border-radius: 18rpx;
     background: $color-bg;
     color: $text-muted;
@@ -1011,6 +1035,6 @@ const goBack = () => {
 }
 
 .empty-wrap {
-  padding-top: 60rpx;
+  padding-top: $commonPadding;
 }
 </style>

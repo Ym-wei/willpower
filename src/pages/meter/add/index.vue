@@ -3,7 +3,7 @@
   <view class="page" :style="[themeVarsRef]">
 
     <view class="tip">
-      <text>{{ editingId ? '修改本次各房间的电表、水表读数，两项都留空的房间不会记录。' : '填写本次各房间的电表、水表读数，两项都留空的房间不会记录。' }}</text>
+      <text>{{ editingId ? '修改本次各房间的电表、水表读数（0 也是有效读数，留空表示未抄），两项都留空的房间不会记录。' : '填写本次各房间的电表、水表读数（0 也是有效读数，留空表示未抄），两项都留空的房间不会记录。' }}</text>
       <text class="tip__link" @click="goTemplate">修改房间模板 ›</text>
     </view>
 
@@ -67,6 +67,12 @@ import {
   type MeterRecord,
 } from '@/shared/db'
 import { autoBackupMeter } from '@/shared/utils/meterSync'
+import {
+  electricReadingOf,
+  findPreviousElectricDesc,
+  findPreviousWaterDesc,
+  waterReadingOf,
+} from '@/shared/utils/meterWater'
 
 interface DraftRow {
   room: string
@@ -77,7 +83,10 @@ interface DraftRow {
 type ReadingKey = 'value' | 'water'
 
 const rows = ref<DraftRow[]>([])
-const latest = ref<MeterRecord | null>(null)
+/** 每个房间最近一次非空水表读数，用于占位提示（跳过没抄水表的月份） */
+const prevWaterMap = ref<Record<string, number>>({})
+/** 每个房间最近一次非空电表读数，用于占位提示（跳过没抄电表的月份） */
+const prevElectricMap = ref<Record<string, number>>({})
 const editingId = ref(0)
 const initialized = ref(false)
 
@@ -98,8 +107,25 @@ const load = async () => {
     setTimeout(() => uni.navigateBack(), 400)
     return
   }
-  // 新增时以上一条记录为参照；修改时以被修改记录的上一条为参照
-  latest.value = editing ? records[editIndex + 1] || null : records[0] || null
+  // 新增时参照所有历史记录；修改时以被修改记录之前的记录为参照
+  const fromIndex = editing ? editIndex + 1 : 0
+  const waterMap: Record<string, number> = {}
+  const electricMap: Record<string, number> = {}
+  records.slice(fromIndex).forEach((record) => {
+    record.items.forEach((item) => {
+      const recordIndex = records.indexOf(record)
+      if (!(item.room in waterMap)) {
+        const prev = findPreviousWaterDesc(records, recordIndex, item.room)
+        if (prev) waterMap[item.room] = prev.reading
+      }
+      if (!(item.room in electricMap)) {
+        const prev = findPreviousElectricDesc(records, recordIndex, item.room)
+        if (prev) electricMap[item.room] = prev.reading
+      }
+    })
+  })
+  prevWaterMap.value = waterMap
+  prevElectricMap.value = electricMap
 
   const draftByRoom = new Map(rows.value.map((row) => [row.room, row]))
   const rooms: string[] = []
@@ -118,8 +144,8 @@ const load = async () => {
     const item = editing?.items.find((entry) => entry.room === room)
     return {
       room,
-      value: item ? String(item.value) : '',
-      water: item && item.water !== undefined && item.water !== null ? String(item.water) : '',
+      value: electricReadingOf(item) !== null ? String(item?.value) : '',
+      water: waterReadingOf(item) !== null ? String(item?.water) : '',
     }
   })
   initialized.value = true
@@ -136,13 +162,13 @@ const goTemplate = () => {
 }
 
 const electricPlaceholder = (room: string) => {
-  const item = latest.value?.items.find((entry) => entry.room === room)
-  return item ? `上次 ${item.value}` : '读数'
+  const prev = prevElectricMap.value[room]
+  return prev !== undefined ? `上次 ${prev}` : '读数'
 }
 
 const waterPlaceholder = (room: string) => {
-  const item = latest.value?.items.find((entry) => entry.room === room)
-  return item?.water ? `上次 ${item.water}` : '读数'
+  const prev = prevWaterMap.value[room]
+  return prev !== undefined ? `上次 ${prev}` : '读数'
 }
 
 const onInput = (index: number, key: ReadingKey, event: any) => {
@@ -158,9 +184,9 @@ const onSubmit = async () => {
     const rawElectric = String(row.value).trim()
     const rawWater = String(row.water).trim()
     if (!room || (!rawElectric && !rawWater)) continue
-    const electric = rawElectric === '' ? 0 : Number(rawElectric)
+    const electric = rawElectric === '' ? undefined : Number(rawElectric)
     const water = rawWater === '' ? undefined : Number(rawWater)
-    if (!Number.isFinite(electric) || electric < 0) {
+    if (electric !== undefined && (!Number.isFinite(electric) || electric < 0)) {
       uni.showToast({ title: `「${room}」电表读数无效`, icon: 'none' })
       return
     }
@@ -168,7 +194,11 @@ const onSubmit = async () => {
       uni.showToast({ title: `「${room}」水表读数无效`, icon: 'none' })
       return
     }
-    items.push({ room, value: electric, ...(water === undefined ? {} : { water }) })
+    items.push({
+      room,
+      ...(electric !== undefined ? { value: electric, valueEntered: true } : {}),
+      ...(water !== undefined ? { water } : {}),
+    })
   }
   if (!items.length) {
     uni.showToast({ title: '请至少填写一个房间的读数', icon: 'none' })
@@ -196,7 +226,7 @@ const onSubmit = async () => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 180rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 8);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -206,7 +236,7 @@ const onSubmit = async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  padding: 0 4rpx 20rpx;
+  padding: 0 $smallPadding $smallPadding;
   font-size: 22rpx;
   line-height: 1.5;
   color: $text-muted;
@@ -220,7 +250,7 @@ const onSubmit = async () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 }
 
@@ -231,7 +261,7 @@ const onSubmit = async () => {
 }
 
 .room-item {
-  padding: 20rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
@@ -287,7 +317,7 @@ const onSubmit = async () => {
     align-items: center;
     gap: 8rpx;
     height: 68rpx;
-    padding: 0 14rpx;
+    padding: 0 $smallPadding;
     border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
@@ -310,7 +340,7 @@ const onSubmit = async () => {
 }
 
 .empty {
-  padding: 48rpx 0;
+  padding: $commonPadding 0;
   text-align: center;
   font-size: 24rpx;
   color: $text-muted;
@@ -322,7 +352,7 @@ const onSubmit = async () => {
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(var(--color-bg-rgb, 245, 246, 248), 0), $color-bg 30%);
 }
 

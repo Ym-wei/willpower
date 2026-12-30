@@ -522,7 +522,7 @@ const checkPeriodRemind = () => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 0 $commonPadding 200rpx;
+  padding: 0 $commonPadding calc($commonPadding * 8);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -531,7 +531,7 @@ const checkPeriodRemind = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 40rpx 8rpx 32rpx;
+  padding: $commonPadding $smallPadding;
 
   &__left {
     display: flex;
@@ -573,7 +573,7 @@ const checkPeriodRemind = () => {
   &__entry {
     display: flex;
     align-items: center;
-    padding: 12rpx 22rpx;
+    padding: $smallPadding $commonPadding;
     background: $theme-soft;
     border-radius: 24rpx;
   }
@@ -595,7 +595,7 @@ const checkPeriodRemind = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10rpx 22rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 24rpx;
   background: $color-surface;
   box-shadow: $card-shadow;
@@ -625,7 +625,7 @@ const checkPeriodRemind = () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 }
 
@@ -633,7 +633,7 @@ const checkPeriodRemind = () => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 24rpx 20rpx 20rpx;
+  padding: $commonPadding $smallPadding $smallPadding;
 
   & + & {
     margin-top: 24rpx;
@@ -644,7 +644,7 @@ const checkPeriodRemind = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4rpx 4rpx 16rpx;
+  padding: $smallPadding;
 
   &__title {
     font-size: 34rpx;
@@ -667,7 +667,7 @@ const checkPeriodRemind = () => {
 
 .week-row {
   display: flex;
-  padding-bottom: 8rpx;
+  padding-bottom: $smallPadding;
 
   &__item {
     flex: 1;
@@ -692,7 +692,7 @@ const checkPeriodRemind = () => {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 30rpx 0 16rpx;
+  padding: $commonPadding 0 $smallPadding;
   margin-bottom: $commonPadding;
   border-radius: $borderRadius;
 
@@ -812,7 +812,7 @@ const checkPeriodRemind = () => {
 }
 
 .calendar__stat {
-  padding: 8rpx 20rpx;
+  padding: $smallPadding;
   border-radius: 999rpx;
   background: $color-bg-muted;
   font-size: 22rpx;
@@ -842,7 +842,7 @@ const checkPeriodRemind = () => {
   margin-bottom: 16rpx;
   display: flex;
   align-items: center;
-  padding: 22rpx 20rpx;
+  padding: $commonPadding $smallPadding;
   border-radius: $smallRadius;
   border: 2rpx solid $color-border;
   background: $color-surface-soft;
@@ -913,7 +913,7 @@ const checkPeriodRemind = () => {
   }
 
   &__empty {
-    padding: 40rpx 0;
+    padding: $commonPadding 0;
     text-align: center;
     font-size: 26rpx;
     color: $text-muted;
@@ -921,7 +921,7 @@ const checkPeriodRemind = () => {
 
   &__note {
     margin-top: 20rpx;
-    padding: 20rpx 24rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: $smallRadius;
     background: $color-surface-soft;
   }
@@ -937,7 +937,7 @@ const checkPeriodRemind = () => {
 
 .period {
   margin-top: 20rpx;
-  padding: 20rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: $smallRadius;
   background: rgba(224, 86, 122, 0.08);
 
@@ -971,7 +971,7 @@ const checkPeriodRemind = () => {
   }
 
   &__del {
-    padding: 8rpx 22rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: $color-surface;
     font-size: 22rpx;
@@ -1006,7 +1006,7 @@ const checkPeriodRemind = () => {
   }
 
   &__btn {
-    padding: 12rpx 26rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: $smallRadius;
     background: #d94f75;
     color: #ffffff;
@@ -1018,7 +1018,7 @@ const checkPeriodRemind = () => {
 .add-form {
   &__input {
     height: 84rpx;
-    padding: 0 24rpx;
+    padding: 0 $commonPadding;
     border-radius: $smallRadius;
     background: $color-bg;
     font-size: 28rpx;

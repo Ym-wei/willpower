@@ -8,7 +8,7 @@
 .order-page,
 .goods-page {
   min-height: 100vh;
-  padding-bottom: 40rpx;
+  padding-bottom: $commonPadding;
   background-color: $color-bg;
 }
 
@@ -30,7 +30,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 20rpx;
+    padding-bottom: $smallPadding;
     border-bottom: 1rpx solid $border-color;
   }
 
@@ -53,7 +53,7 @@
   /* 键值对区域：列布局由 common-kv-list 组件内部负责，这里只控制上下间距 */
   &__rows,
   &__body {
-    padding: 20rpx 0;
+    padding: $smallPadding 0;
     /* 小程序端 class 落在组件宿主节点上，需显式声明块级才能撑满宽度 */
     /* #ifdef MP-WEIXIN */
     display: block;
@@ -64,7 +64,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 20rpx;
+    padding-top: $smallPadding;
     border-top: 1rpx solid $border-color;
 
     &--end {
@@ -124,7 +124,7 @@
 
 /* 加载到底提示 */
 .no-more {
-  padding: 20rpx 0;
+  padding: $smallPadding 0;
   font-size: $fontSize-mini;
   color: $text-gray;
   text-align: center;

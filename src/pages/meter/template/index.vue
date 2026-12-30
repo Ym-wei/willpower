@@ -2,7 +2,7 @@
   <common-nav-bar title="修改模板" />
   <view class="page" :style="[themeVarsRef]">
 
-    <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），房租、水费、垃圾费、楼梯灯费、网费、管理费为该房间各项固定费用。</view>
+    <view class="tip">新增抄表时会按以下房间列表生成输入项：电费单价用于计算电费（元/度），水费单价用于按用水量计算水费（元/吨）；房租、垃圾费、楼梯灯费、网费、管理费为该房间各项固定费用。修改模板只影响之后新增的抄表记录，已有记录仍按抄表当时的模板计算。</view>
 
     <view class="card">
       <view v-if="items.length" class="room-list">
@@ -53,6 +53,7 @@ import { themeVarsRef } from '@/shared'
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getMeterTemplate, saveMeterTemplate, type MeterTemplateItem } from '@/shared/db'
+import { autoBackupMeter } from '@/shared/utils/meterSync'
 
 type FeeKey = 'rent' | 'price' | 'water' | 'garbage' | 'stairLight' | 'network' | 'manage'
 
@@ -66,7 +67,7 @@ interface FeeField {
 const feeFields: FeeField[] = [
   { key: 'rent', label: '房租', unit: '元/月' },
   { key: 'price', label: '电费', unit: '元/度' },
-  { key: 'water', label: '水费', unit: '元/月' },
+  { key: 'water', label: '水费', unit: '元/吨' },
   { key: 'garbage', label: '垃圾费', unit: '元/月' },
   { key: 'stairLight', label: '楼梯灯费', unit: '元/月' },
   { key: 'network', label: '网费', unit: '元/月' },
@@ -123,6 +124,7 @@ const onSave = async () => {
   }
   try {
     await saveMeterTemplate(items.value)
+    autoBackupMeter()
     uni.showToast({ title: '模板已保存', icon: 'success' })
     setTimeout(() => {
       uni.navigateBack()
@@ -137,13 +139,13 @@ const onSave = async () => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 180rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 8);
   background: $color-bg;
   box-sizing: border-box;
 }
 
 .tip {
-  padding: 0 4rpx 20rpx;
+  padding: 0 $smallPadding $smallPadding;
   font-size: 22rpx;
   line-height: 1.6;
   color: $text-muted;
@@ -152,7 +154,7 @@ const onSave = async () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 }
 
@@ -163,7 +165,7 @@ const onSave = async () => {
 }
 
 .room-item {
-  padding: 20rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
@@ -231,7 +233,7 @@ const onSave = async () => {
     align-items: center;
     gap: 8rpx;
     height: 68rpx;
-    padding: 0 14rpx;
+    padding: 0 $smallPadding;
     border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
@@ -254,7 +256,7 @@ const onSave = async () => {
 }
 
 .empty {
-  padding: 48rpx 0;
+  padding: $commonPadding 0;
   text-align: center;
   font-size: 24rpx;
   color: $text-muted;
@@ -270,7 +272,7 @@ const onSave = async () => {
     flex: 1;
     min-width: 0;
     height: 76rpx;
-    padding: 0 20rpx;
+    padding: 0 $smallPadding;
     box-sizing: border-box;
     border-radius: $smallRadius;
     background: $color-bg;
@@ -299,7 +301,7 @@ const onSave = async () => {
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 20rpx $commonPadding calc(20rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: $color-bg;
 }
 

@@ -211,7 +211,7 @@ onShow(async () => {
 }
 
 .head {
-  padding: 24rpx 30rpx 4rpx;
+  padding: $commonPadding $commonPadding $smallPadding;
 
   &__name {
     display: block;
@@ -230,7 +230,7 @@ onShow(async () => {
 
 .tag {
   margin: 0 12rpx 10rpx 0;
-  padding: 6rpx 18rpx;
+  padding: $smallPadding;
   border-radius: 999rpx;
   background: rgba(0, 0, 0, 0.05);
   font-size: 22rpx;
@@ -246,7 +246,7 @@ onShow(async () => {
 
 .card {
   margin: 20rpx 24rpx 0;
-  padding: 26rpx 28rpx;
+  padding: $commonPadding;
   border-radius: 24rpx;
   background: $color-surface;
 
@@ -318,7 +318,7 @@ onShow(async () => {
 
   &__tag {
     margin: 0 12rpx 12rpx 0;
-    padding: 6rpx 20rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: #f2f3f5;
     font-size: 24rpx;

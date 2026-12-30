@@ -476,7 +476,7 @@ onPullDownRefresh(async () => {
 .page {
   position: relative;
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 80rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 3);
   background: transparent;
   box-sizing: border-box;
 }
@@ -519,12 +519,12 @@ onPullDownRefresh(async () => {
   flex-direction: column;
   align-items: center;
   gap: 24rpx;
-  padding: 120rpx 0;
+  padding: $commonPadding 0;
   color: $text-muted;
   font-size: 26rpx;
 
   &__btn {
-    padding: 16rpx 48rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: $smallRadius;
     background: $theme-gradient;
     color: #ffffff;
@@ -612,7 +612,7 @@ onPullDownRefresh(async () => {
     align-items: center;
     justify-content: space-between;
     margin-top: 20rpx;
-    padding-top: 20rpx;
+    padding-top: $smallPadding;
     border-top: 1rpx solid $color-border;
   }
 
@@ -897,7 +897,7 @@ onPullDownRefresh(async () => {
 .day-row {
   display: flex;
   align-items: center;
-  padding: 28rpx 0;
+  padding: $commonPadding 0;
   border-bottom: 1rpx solid $color-border;
 
   &:last-child {
@@ -985,7 +985,7 @@ onPullDownRefresh(async () => {
     line-height: 1.4;
     color: $text-muted;
     background: $color-surface-soft;
-    padding: 2rpx 6rpx;
+    padding: $smallPadding;
     border-radius: 4rpx;
   }
 
@@ -1041,7 +1041,7 @@ onPullDownRefresh(async () => {
     align-items: flex-end;
     gap: 2rpx;
     height: 160rpx;
-    padding-top: 16rpx;
+    padding-top: $smallPadding;
   }
 
   &__col {
@@ -1086,12 +1086,12 @@ onPullDownRefresh(async () => {
 .source-tabs {
   display: flex;
   align-items: center;
-  padding: 4rpx;
+  padding: $smallPadding;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.22);
 
   &__item {
-    padding: 8rpx 20rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     font-size: 22rpx;
     color: rgba(255, 255, 255, 0.92);
@@ -1110,7 +1110,7 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: center;
   gap: 10rpx;
-  padding: 0 0 16rpx;
+  padding: 0 0 $smallPadding;
 
   &__spinner {
     width: 24rpx;
@@ -1147,7 +1147,7 @@ onPullDownRefresh(async () => {
   align-items: center;
   gap: 4rpx;
   width: 112rpx;
-  padding: 16rpx 0;
+  padding: $smallPadding 0;
   margin-right: 8rpx;
   border-radius: $smallRadius;
   border: 2rpx solid transparent;
@@ -1201,7 +1201,7 @@ onPullDownRefresh(async () => {
   gap: 16rpx;
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx $commonPadding;
+  padding: $commonPadding;
   margin-bottom: 24rpx;
   box-shadow: $card-shadow;
 
@@ -1227,7 +1227,7 @@ onPullDownRefresh(async () => {
   flex-direction: column;
   align-items: center;
   gap: 12rpx;
-  padding: 8rpx 0 24rpx;
+  padding: $smallPadding 0 $commonPadding;
 
   &__text {
     font-size: 20rpx;
@@ -1239,7 +1239,7 @@ onPullDownRefresh(async () => {
   &__refresh {
     font-size: 24rpx;
     color: $theme-color;
-    padding: 8rpx 32rpx;
+    padding: $smallPadding $commonPadding;
     border: 2rpx solid $theme-line;
     border-radius: $smallRadius;
   }

@@ -176,7 +176,7 @@ const openNote = (note: NoteItem) => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 160rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 7);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -185,7 +185,7 @@ const openNote = (note: NoteItem) => {
   display: flex;
   align-items: center;
   margin-bottom: 24rpx;
-  padding: 0 24rpx;
+  padding: 0 $commonPadding;
   height: 72rpx;
   background: $color-surface;
   border-radius: 36rpx;
@@ -209,7 +209,7 @@ const openNote = (note: NoteItem) => {
   }
 
   &__clear {
-    padding: 8rpx 4rpx 8rpx 16rpx;
+    padding: $smallPadding;
     font-size: 32rpx;
     color: $text-weak;
   }
@@ -225,7 +225,7 @@ const openNote = (note: NoteItem) => {
     align-items: center;
     gap: 8rpx;
     height: 64rpx;
-    padding: 0 28rpx;
+    padding: 0 $commonPadding;
     background: $color-surface;
     border-radius: 32rpx;
     font-size: 26rpx;
@@ -263,7 +263,7 @@ const openNote = (note: NoteItem) => {
   position: relative;
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
   overflow: hidden;
 
@@ -357,7 +357,7 @@ const openNote = (note: NoteItem) => {
 
 .mini {
   margin-top: 12rpx;
-  padding: 4rpx 16rpx;
+  padding: $smallPadding;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
   border-radius: $smallRadius;
@@ -367,7 +367,7 @@ const openNote = (note: NoteItem) => {
     align-items: center;
     flex-wrap: wrap;
     gap: 8rpx 16rpx;
-    padding: 12rpx 0;
+    padding: $smallPadding 0;
     border-bottom: 1rpx dashed $color-border;
 
     &:last-of-type {
@@ -393,7 +393,7 @@ const openNote = (note: NoteItem) => {
   }
 
   &__footer {
-    padding: 10rpx 0 12rpx;
+    padding: $smallPadding 0;
     border-top: 1rpx dashed $color-border;
     font-size: 20rpx;
     color: $text-weak;
@@ -401,7 +401,7 @@ const openNote = (note: NoteItem) => {
 }
 
 .empty-wrap {
-  padding-top: 80rpx;
+  padding-top: $commonPadding;
 }
 
 .fab {

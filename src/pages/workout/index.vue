@@ -558,6 +558,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { estimateTrainCalories } from '@/shared/utils/calorie'
 import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { openExercisePicker, takePickerResult } from '@/shared/utils/exercisePicker'
 import { getTemplate, type WorkoutTemplate } from '@/shared/utils/templateStore'
@@ -1427,6 +1428,7 @@ const saveEditAndBack = () => {
   const updated = applyDraftToTrain(base, draft.value, title.value, note.value)
   updated.duration = Math.max(1, elapsed.value)
   if (updated.start) updated.end = updated.start + updated.duration * 1000
+  updated.calorie = estimateTrainCalories(updated)
   upsertLocalTrain(updated)
   closed = true
   uni.showToast({ title: '已保存', icon: 'none' })
@@ -1592,7 +1594,7 @@ $cell-bg: #ebebf0;
 /* ===== 头部 ===== */
 .head {
   flex-shrink: 0;
-  padding: 30rpx 32rpx 26rpx;
+  padding: $commonPadding;
 
   &__timer-row {
     display: flex;
@@ -1650,7 +1652,7 @@ $cell-bg: #ebebf0;
     margin-left: auto;
     min-width: 126rpx;
     height: 72rpx;
-    padding: 0 26rpx;
+    padding: 0 $commonPadding;
     box-sizing: border-box;
     border-radius: 999rpx;
     background: $blue;
@@ -1718,13 +1720,13 @@ $cell-bg: #ebebf0;
 
 .body {
   height: 100%;
-  padding: 22rpx 22rpx 0;
+  padding: $commonPadding $commonPadding 0;
   box-sizing: border-box;
 }
 
 .card {
   margin-bottom: 20rpx;
-  padding: 22rpx 24rpx;
+  padding: $commonPadding;
   border-radius: 36rpx;
   background: #ffffff;
   box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, 0.025);
@@ -1826,7 +1828,7 @@ $cell-bg: #ebebf0;
 }
 
 .card--open {
-  padding-bottom: 24rpx;
+  padding-bottom: $commonPadding;
 }
 
 .panel {
@@ -1834,7 +1836,7 @@ $cell-bg: #ebebf0;
 
   &__note {
     height: 66rpx;
-    padding: 0 4rpx;
+    padding: 0 $smallPadding;
     font-size: 32rpx;
     color: $text-main;
   }
@@ -1849,7 +1851,7 @@ $cell-bg: #ebebf0;
   display: inline-flex;
   align-items: center;
   height: 70rpx;
-  padding: 0 24rpx 0 16rpx;
+  padding: 0 $commonPadding 0 $smallPadding;
   margin: 6rpx 0 20rpx;
   border-radius: 35rpx;
   background: #e9e9ee;
@@ -1911,7 +1913,7 @@ $cell-bg: #ebebf0;
     flex-direction: column;
     align-items: flex-end;
     justify-content: center;
-    padding-left: 6rpx;
+    padding-left: $smallPadding;
   }
 
   &__time {
@@ -1924,7 +1926,7 @@ $cell-bg: #ebebf0;
 
   &__more {
     height: 44rpx;
-    padding: 0 10rpx;
+    padding: 0 $smallPadding;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1968,7 +1970,7 @@ $cell-bg: #ebebf0;
   &__input {
     width: 100%;
     height: 100%;
-    padding-top: 22rpx;
+    padding-top: $commonPadding;
     box-sizing: border-box;
     text-align: center;
     font-size: 36rpx;
@@ -1977,7 +1979,7 @@ $cell-bg: #ebebf0;
 
     &--sm {
       font-size: 26rpx;
-      padding-top: 26rpx;
+      padding-top: $commonPadding;
     }
   }
 
@@ -1987,7 +1989,7 @@ $cell-bg: #ebebf0;
   }
 
   &__value {
-    padding-top: 22rpx;
+    padding-top: $commonPadding;
     font-size: 34rpx;
     font-weight: 500;
     line-height: 1;
@@ -1995,7 +1997,7 @@ $cell-bg: #ebebf0;
     font-variant-numeric: tabular-nums;
 
     &--sm {
-      padding-top: 26rpx;
+      padding-top: $commonPadding;
       font-size: 26rpx;
     }
 
@@ -2025,7 +2027,7 @@ $cell-bg: #ebebf0;
   display: flex;
   align-items: center;
   margin-top: 10rpx;
-  padding-left: 102rpx;
+  margin-left: 102rpx;
 
   &__btn {
     flex: 1;
@@ -2083,7 +2085,7 @@ $cell-bg: #ebebf0;
   top: 0;
   bottom: 0;
   z-index: 999;
-  padding: 0 24rpx;
+  padding: 0 $commonPadding;
   box-sizing: border-box;
   background: rgba(0, 0, 0, 0.7);
   display: flex;
@@ -2094,7 +2096,7 @@ $cell-bg: #ebebf0;
 .set-timer-card {
   width: 90%;
   max-width: 680rpx;
-  padding: 44rpx 40rpx 48rpx;
+  padding: $commonPadding;
   box-sizing: border-box;
   border-radius: 44rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.1);
@@ -2138,7 +2140,7 @@ $cell-bg: #ebebf0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12rpx 0 4rpx;
+  padding: $smallPadding 0;
 }
 
 .set-timer-ring {
@@ -2177,7 +2179,7 @@ $cell-bg: #ebebf0;
 
   &__pill {
     margin-top: 18rpx;
-    padding: 10rpx 24rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 40rpx;
     border: 2rpx solid rgba(255, 255, 255, 0.2);
     background: rgba(255, 255, 255, 0.15);
@@ -2192,7 +2194,7 @@ $cell-bg: #ebebf0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12rpx 0 4rpx;
+  padding: $smallPadding 0;
 
   &__time {
     margin: 38rpx 0 34rpx;
@@ -2208,7 +2210,7 @@ $cell-bg: #ebebf0;
 .set-timer-badge {
   display: flex;
   align-items: center;
-  padding: 10rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 32rpx;
   border: 2rpx solid rgba(52, 199, 89, 0.35);
   background: rgba(52, 199, 89, 0.14);
@@ -2232,7 +2234,7 @@ $cell-bg: #ebebf0;
   display: flex;
   align-items: stretch;
   width: 100%;
-  padding: 10rpx 6rpx;
+  padding: $smallPadding;
   box-sizing: border-box;
   border-radius: 20rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.12);
@@ -2244,7 +2246,7 @@ $cell-bg: #ebebf0;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 14rpx 6rpx;
+    padding: $smallPadding;
     border-radius: 16rpx;
 
     &--alert {
@@ -2295,7 +2297,7 @@ $cell-bg: #ebebf0;
   margin-top: 44rpx;
   min-width: 220rpx;
   height: 84rpx;
-  padding: 0 48rpx;
+  padding: 0 $commonPadding;
   box-sizing: border-box;
   border-radius: 42rpx;
   display: flex;
@@ -2321,7 +2323,7 @@ $cell-bg: #ebebf0;
 .set-timer-live {
   display: flex;
   align-items: center;
-  padding: 8rpx 18rpx;
+  padding: $smallPadding;
   border-radius: 26rpx;
   border: 2rpx solid rgba(52, 199, 89, 0.35);
   background: rgba(52, 199, 89, 0.14);
@@ -2355,7 +2357,7 @@ $cell-bg: #ebebf0;
     display: flex;
     align-items: center;
     height: 88rpx;
-    padding: 0 20rpx;
+    padding: 0 $smallPadding;
     border-radius: 20rpx;
     border: 2rpx solid rgba(255, 255, 255, 0.16);
     background: rgba(255, 255, 255, 0.08);
@@ -2386,7 +2388,7 @@ $cell-bg: #ebebf0;
 
   &__badge {
     margin-left: 16rpx;
-    padding: 8rpx 16rpx;
+    padding: $smallPadding;
     border-radius: 14rpx;
     background: rgba(52, 199, 89, 0.16);
   }
@@ -2463,7 +2465,7 @@ $cell-bg: #ebebf0;
   display: flex;
   align-items: center;
   height: 84rpx;
-  padding: 0 32rpx;
+  padding: 0 $commonPadding;
   box-sizing: border-box;
   border-radius: 44rpx;
   border: 2rpx solid #00c851;
@@ -2548,7 +2550,7 @@ $cell-bg: #ebebf0;
 }
 
 .empty-tip {
-  padding: 120rpx 0;
+  padding: $commonPadding 0;
   text-align: center;
   font-size: 26rpx;
   color: $text-gray;
@@ -2563,7 +2565,7 @@ $cell-bg: #ebebf0;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 12rpx 8rpx calc(12rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $smallPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: #f2f2f4;
 
   &__item {
@@ -2629,7 +2631,7 @@ $cell-bg: #ebebf0;
 
 .rest-card {
   width: 576rpx;
-  padding: 26rpx 26rpx 34rpx;
+  padding: $commonPadding;
   box-sizing: border-box;
   border-radius: 40rpx;
   background: #2c2c2e;
@@ -2642,7 +2644,7 @@ $cell-bg: #ebebf0;
 
   &__pill {
     height: 64rpx;
-    padding: 0 26rpx;
+    padding: 0 $commonPadding;
     border-radius: 18rpx;
     background: $blue;
     color: #ffffff;
@@ -2701,7 +2703,7 @@ $cell-bg: #ebebf0;
 
   &__tip {
     margin-top: 30rpx;
-    padding: 22rpx 24rpx;
+    padding: $commonPadding;
     border-radius: 22rpx;
     background: #ff9500;
     color: #ffffff;
@@ -2716,7 +2718,7 @@ $cell-bg: #ebebf0;
   height: 380rpx;
   margin: 34rpx auto 0;
   border-radius: 50%;
-  padding: 16rpx;
+  padding: $smallPadding;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -2764,14 +2766,14 @@ $cell-bg: #ebebf0;
   width: 148rpx;
   height: 148rpx;
   border-radius: 50%;
-  padding: 10rpx;
+  padding: $smallPadding;
   box-sizing: border-box;
 
   &__ring {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    padding: 8rpx;
+    padding: $smallPadding;
     box-sizing: border-box;
   }
 
@@ -2828,7 +2830,7 @@ $cell-bg: #ebebf0;
     align-items: center;
     justify-content: space-between;
     height: 104rpx;
-    padding: 0 32rpx;
+    padding: 0 $commonPadding;
     border-bottom: 1rpx solid rgba(0, 0, 0, 0.08);
   }
 
@@ -2853,7 +2855,7 @@ $cell-bg: #ebebf0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 56rpx 32rpx 64rpx;
+    padding: $commonPadding;
   }
 
   &__row {
@@ -2919,7 +2921,7 @@ $cell-bg: #ebebf0;
 /* ===== 完成弹窗 ===== */
 .finish-card {
   width: 640rpx;
-  padding: 50rpx 40rpx 40rpx;
+  padding: $commonPadding;
   box-sizing: border-box;
   border-radius: 44rpx;
   background: #ffffff;
@@ -2949,7 +2951,7 @@ $cell-bg: #ebebf0;
     margin-top: 56rpx;
     min-width: 420rpx;
     height: 104rpx;
-    padding: 0 48rpx;
+    padding: 0 $commonPadding;
     box-sizing: border-box;
     border-radius: 52rpx;
     background: $blue;
@@ -3002,7 +3004,7 @@ $cell-bg: #ebebf0;
 
 .settings-grid {
   display: flex;
-  padding: 40rpx 20rpx 36rpx;
+  padding: $commonPadding $smallPadding;
 }
 
 .settings-item {
@@ -3062,7 +3064,7 @@ $cell-bg: #ebebf0;
 
   &__top {
     flex-shrink: 0;
-    padding: 18rpx 26rpx 0;
+    padding: $smallPadding $commonPadding 0;
   }
 
   &__back {
@@ -3080,7 +3082,7 @@ $cell-bg: #ebebf0;
   &__input {
     flex: 1;
     width: 100%;
-    padding: 40rpx 34rpx;
+    padding: $commonPadding;
     box-sizing: border-box;
     font-size: 34rpx;
     line-height: 1.7;
@@ -3111,7 +3113,7 @@ $cell-bg: #ebebf0;
 .menu-card {
   width: 430rpx;
   margin-right: 30rpx;
-  padding: 8rpx 0;
+  padding: $smallPadding 0;
   border-radius: 28rpx;
   background: #ffffff;
   overflow: hidden;
@@ -3121,7 +3123,7 @@ $cell-bg: #ebebf0;
   display: flex;
   align-items: center;
   height: 100rpx;
-  padding: 0 34rpx;
+  padding: 0 $commonPadding;
   font-size: 32rpx;
   color: $text-main;
 
@@ -3152,7 +3154,7 @@ $cell-bg: #ebebf0;
 /* ===== 组间休息设置 ===== */
 .restset-card {
   width: 600rpx;
-  padding: 40rpx 34rpx 34rpx;
+  padding: $commonPadding;
   box-sizing: border-box;
   border-radius: 36rpx;
   background: #ffffff;
@@ -3176,7 +3178,7 @@ $cell-bg: #ebebf0;
   &__input {
     margin-top: 14rpx;
     height: 88rpx;
-    padding: 0 26rpx;
+    padding: 0 $commonPadding;
     border-radius: 18rpx;
     background: #f0f0f3;
     font-size: 34rpx;
@@ -3229,7 +3231,7 @@ $cell-bg: #ebebf0;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20rpx 24rpx;
+    padding: $smallPadding $commonPadding;
     background: #f3f3f3;
   }
 
@@ -3279,7 +3281,7 @@ $cell-bg: #ebebf0;
   display: flex;
   align-items: center;
   height: 154rpx;
-  padding: 0 30rpx;
+  padding: 0 $commonPadding;
   background: #ffffff;
   border-bottom: 1rpx solid #dcdcdc;
 

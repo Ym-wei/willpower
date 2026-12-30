@@ -1,82 +1,65 @@
 <template>
   <view class="page">
-    <view :style="{ height: `${statusBarHeight}px` }" />
-
-    <!-- 历史 / 统计 -->
-    <view class="tabs">
-      <view class="tabs__item tabs__item--active">
-        <text class="tabs__label">历史</text>
-        <view class="tabs__line" />
-      </view>
-      <view class="tabs__item" @click="goStats">
-        <text class="tabs__label">统计</text>
-      </view>
-    </view>
-
-    <!-- 月份切换 + 月/年报 + 日历设置 -->
-    <view class="toolbar">
-      <view class="month-nav">
-        <text class="month-nav__arrow" @click="shiftMonth(-1)">‹</text>
-        <view class="month-nav__center" @click="backToMonth">
-          <text class="month-nav__year">{{ cursor.year }}</text>
-          <text class="month-nav__month">{{ cursor.month }}月</text>
+    <common-nav-bar title="健身历史">
+      <template #right>
+        <view class="month-trigger" @click="openMonthPicker">
+          <text class="month-trigger__text">{{ monthValue }}</text>
+          <text class="month-trigger__icon iconfont icon-riqi" />
         </view>
-        <text class="month-nav__arrow" @click="shiftMonth(1)">›</text>
-      </view>
-
-      <view class="tools">
-        <view class="tools__item" @click="openPending('月/年报')">
-          <view class="tools__ico tools__ico--report" />
-          <text class="tools__label">月/年报</text>
-        </view>
-        <view class="tools__divider" />
-        <view class="tools__item" @click="calendarOpen = true">
-          <text class="iconfont icon-shezhi1 tools__ico tools__ico--gear" />
-          <text class="tools__label">日历设置</text>
-        </view>
-      </view>
-    </view>
+      </template>
+    </common-nav-bar>
 
     <!-- 星期 -->
     <view class="week">
       <text v-for="item in weeks" :key="item" class="week__day">{{ item }}</text>
     </view>
 
-    <!-- 月历 -->
-    <scroll-view class="body" scroll-y :show-scrollbar="false">
-      <view class="grid">
-        <view v-for="(cell, index) in cells" :key="index" class="cell" @click="openDay(cell)">
-          <view class="cell__daywrap">
-            <view v-if="cell.isToday" class="cell__today">
-              <text class="cell__day cell__day--today">{{ cell.day }}</text>
+    <!-- 月历：固定 3 个槽位，原生 swiper 左右滑动切换月份 -->
+    <swiper
+      class="calendar-swiper"
+      :current="swiperCurrent"
+      :duration="swiperDuration"
+      @change="onMonthSwiperChange"
+    >
+      <swiper-item v-for="slot in TRIPLE_SWIPER_SLOTS" :key="slot" class="calendar-slide">
+        <scroll-view class="body" scroll-y :show-scrollbar="false">
+          <view class="grid">
+            <view v-for="(cell, index) in monthPanels[slot].cells" :key="index" class="cell" @click="openDay(cell)">
+              <view class="cell__daywrap">
+                <view v-if="cell.isToday" class="cell__today">
+                  <text class="cell__day cell__day--today">{{ cell.day }}</text>
+                </view>
+                <text v-else class="cell__day" :class="{ 'cell__day--other': cell.other }">{{ cell.day }}</text>
+              </view>
+
+              <view v-if="cell.trains.length" class="cell__chips">
+                <text class="chip chip--vol">{{ cell.amount }}</text>
+                <text
+                  v-for="train in cell.trains.slice(0, 3)"
+                  :key="train.id"
+                  class="chip chip--train"
+                  :style="chipStyle(train)"
+                >
+                  {{ train.title || '训练' }}
+                </text>
+                <text v-if="cell.trains.length > 3" class="cell__more">+{{ cell.trains.length - 3 }}</text>
+              </view>
             </view>
-            <text v-else class="cell__day" :class="{ 'cell__day--other': cell.other }">{{ cell.day }}</text>
           </view>
 
-          <view v-if="cell.trains.length" class="cell__chips">
-            <text class="chip chip--vol">{{ cell.amount }}</text>
-            <text
-              v-for="train in cell.trains.slice(0, 3)"
-              :key="train.id"
-              class="chip chip--train"
-              :style="chipStyle(train)"
-            >
-              {{ train.title || '训练' }}
-            </text>
-            <text v-if="cell.trains.length > 3" class="cell__more">+{{ cell.trains.length - 3 }}</text>
-          </view>
-        </view>
-      </view>
-
-      <view v-if="error && !hasData" class="notice">
-        <text class="notice__text">{{ error }}</text>
-        <text class="notice__btn" @click="reload">重试</text>
-      </view>
-      <view v-else-if="loading && !hasData" class="loading">
-        <text class="loading__text">加载中…</text>
-      </view>
-      <view class="tail" />
-    </scroll-view>
+          <template v-if="slot === 1">
+            <view v-if="error && !hasData" class="notice">
+              <text class="notice__text">{{ error }}</text>
+              <text class="notice__btn" @click="reload">重试</text>
+            </view>
+            <view v-else-if="loading && !hasData" class="loading">
+              <text class="loading__text">加载中…</text>
+            </view>
+          </template>
+          <view class="tail" />
+        </scroll-view>
+      </swiper-item>
+    </swiper>
 
     <!-- 训练进行中悬浮球 -->
     <view v-if="activeText" class="train-ball" @click="resumeWorkout">
@@ -87,21 +70,13 @@
       <view class="train-ball__arrow"><text>←</text></view>
     </view>
 
-    <!-- 日历设置 -->
-    <view v-if="calendarOpen" class="sheet-mask" @click="calendarOpen = false">
-      <view class="bottom-sheet" @click.stop>
-        <view class="bottom-sheet__item" @click="pull">
-          <text>{{ pulling ? '拉取中…' : '从云端拉取（覆盖本地）' }}</text>
-        </view>
-        <view class="bottom-sheet__item" @click="backup">
-          <text>{{ backing ? '备份中…' : '备份到云端' }}</text>
-        </view>
-        <view class="bottom-sheet__item bottom-sheet__item--muted" @click="backToMonth">
-          <text>回到本月</text>
-        </view>
-        <view class="bottom-sheet__cancel" @click="calendarOpen = false"><text>取消</text></view>
-      </view>
-    </view>
+    <common-date-picker
+      ref="monthPickerRef"
+      v-model="monthValue"
+      type="month"
+      :clearable="false"
+      :show-field="false"
+    />
   </view>
 </template>
 
@@ -109,7 +84,6 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
-  exportHistory,
   getCachedHistory,
   groupByDate,
   loadHistory,
@@ -118,26 +92,30 @@ import {
 } from '@/shared/utils/historySource'
 import { getTemplates } from '@/shared/utils/templateStore'
 import { formatDuration, getActiveSession } from '@/shared/utils/workoutSession'
+import { addMonth, getMonthKey, getToday } from '@/shared/utils/calendar'
+import { TRIPLE_SWIPER_SLOTS, useTripleSwiper } from '@/shared/utils/tripleSwiper'
 
-const statusBarHeight = uni.getSystemInfoSync().statusBarHeight || 0
 const weeks = ['一', '二', '三', '四', '五', '六', '日']
+const MONTH_OFFSETS = [-1, 0, 1]
 
-const now = new Date()
-const cursor = ref({ year: now.getFullYear(), month: now.getMonth() + 1 })
-const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+const todayKey = getToday()
+const monthValue = ref(getMonthKey(new Date()))
+const monthPickerRef = ref<any>(null)
+const {
+  current: swiperCurrent,
+  duration: swiperDuration,
+  onChange: onMonthSwiperChange,
+} = useTripleSwiper((direction) => {
+  monthValue.value = addMonth(monthValue.value, direction)
+})
 
 const data = ref<HistoryData | null>(null)
 const loading = ref(false)
 const error = ref('')
-const pulling = ref(false)
-const backing = ref(false)
-const calendarOpen = ref(false)
 const activeText = ref('')
 
 const hasData = computed(() => !!data.value)
 const byDate = computed(() => groupByDate(data.value?.trains || []))
-
-const monthPrefix = computed(() => `${cursor.value.year}-${String(cursor.value.month).padStart(2, '0')}`)
 
 /** 容量：整数不带小数；全是时长型训练时用分钟数 */
 const amountOf = (trains: HistoryTrain[]) => {
@@ -157,11 +135,11 @@ interface CalendarCell {
   trains: HistoryTrain[]
 }
 
-const cells = computed<CalendarCell[]>(() => {
-  const { year, month } = cursor.value
-  const first = new Date(year, month - 1, 1)
+const buildCells = (month: string): CalendarCell[] => {
+  const [year, monthNum] = month.split('-').map(Number)
+  const first = new Date(year, monthNum - 1, 1)
   const offset = (first.getDay() + 6) % 7
-  const daysInMonth = new Date(year, month, 0).getDate()
+  const daysInMonth = new Date(year, monthNum, 0).getDate()
   const list: CalendarCell[] = []
 
   const pushDay = (dateObj: Date, other: boolean) => {
@@ -181,18 +159,29 @@ const cells = computed<CalendarCell[]>(() => {
   }
 
   for (let i = 0; i < offset; i++) {
-    pushDay(new Date(year, month - 1, 1 - (offset - i)), true)
+    pushDay(new Date(year, monthNum - 1, 1 - (offset - i)), true)
   }
   for (let day = 1; day <= daysInMonth; day++) {
-    pushDay(new Date(year, month - 1, day), false)
+    pushDay(new Date(year, monthNum - 1, day), false)
   }
   let next = 1
   while (list.length % 7 !== 0) {
-    pushDay(new Date(year, month, next), true)
+    pushDay(new Date(year, monthNum, next), true)
     next += 1
   }
   return list
-})
+}
+
+/** 左右各预置一个月，供原生 swiper 左右滑动切换 */
+const monthPanels = computed(() =>
+  MONTH_OFFSETS.map((offset) => {
+    const month = addMonth(monthValue.value, offset)
+    return {
+      month,
+      cells: buildCells(month),
+    }
+  }),
+)
 
 /** ===== 训练色块 ===== */
 const FALLBACK_COLORS = ['#cbb1f0', '#e7fca8', '#a4ebeb', '#fdc5b2', '#96ace2', '#fcd34d', '#bbf7d0', '#f9a8d4']
@@ -232,61 +221,13 @@ const chipStyle = (train: HistoryTrain) => {
   return { background: color, color: luma < 140 ? '#ffffff' : '#111111' }
 }
 
-const shiftMonth = (delta: number) => {
-  const date = new Date(cursor.value.year, cursor.value.month - 1 + delta, 1)
-  cursor.value = { year: date.getFullYear(), month: date.getMonth() + 1 }
-}
-
-const backToMonth = () => {
-  const current = new Date()
-  cursor.value = { year: current.getFullYear(), month: current.getMonth() + 1 }
-  calendarOpen.value = false
+const openMonthPicker = () => {
+  monthPickerRef.value?.open()
 }
 
 const openDay = (cell: CalendarCell) => {
   if (!cell.trains.length) return
   uni.navigateTo({ url: `/pages/history/detail/index?date=${cell.date}` })
-}
-
-const openPending = (label: string) => {
-  uni.showToast({ title: `「${label}」暂未开放`, icon: 'none' })
-}
-
-const goStats = () => {
-  uni.navigateTo({ url: '/pages/stats/index' })
-}
-
-/** 拉取：以仓库里的 willpower-fit.json 为准覆盖本地 */
-const pull = async () => {
-  if (pulling.value) return
-  pulling.value = true
-  try {
-    const result = await loadHistory(true)
-    data.value = result
-    error.value = ''
-    calendarOpen.value = false
-    uni.showToast({ title: `已拉取 ${result.count} 次训练`, icon: 'none' })
-  } catch (err) {
-    const message = err instanceof Error ? err.message : '拉取失败'
-    uni.showToast({ title: message, icon: 'none' })
-  } finally {
-    pulling.value = false
-  }
-}
-
-/** 备份：把本地历史整份上传覆盖仓库 willpower-fit.json */
-const backup = async () => {
-  if (backing.value) return
-  backing.value = true
-  try {
-    const result = await exportHistory()
-    calendarOpen.value = false
-    uni.showToast({ title: `已备份 ${result.count} 次训练`, icon: 'none' })
-  } catch (err) {
-    uni.showToast({ title: err instanceof Error ? err.message : '备份失败', icon: 'none' })
-  } finally {
-    backing.value = false
-  }
 }
 
 const reload = async () => {
@@ -295,7 +236,7 @@ const reload = async () => {
   try {
     data.value = await loadHistory(true)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '历史数据加载失败，可到「日历设置」里从云端拉取'
+    error.value = err instanceof Error ? err.message : '历史数据加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -320,7 +261,7 @@ onShow(async () => {
   try {
     data.value = await loadHistory()
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '历史数据加载失败，可到「日历设置」里从云端拉取'
+    error.value = err instanceof Error ? err.message : '历史数据加载失败，请稍后重试'
   } finally {
     loading.value = false
     refreshActive()
@@ -342,129 +283,27 @@ $text-weak: #c2c2c6;
   background: #ffffff;
 }
 
-/* ===== 顶部 tab ===== */
-.tabs {
-  flex-shrink: 0;
-  display: flex;
-  align-items: flex-end;
-  padding: 18rpx 0 0;
-
-  &__item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    height: 96rpx;
-    justify-content: flex-end;
-  }
-
-  &__label {
-    font-size: 46rpx;
-    font-weight: 700;
-    line-height: 1.15;
-    color: $text-weak;
-  }
-
-  &__item--active &__label {
-    color: $text-main;
-  }
-
-  &__line {
-    width: 64rpx;
-    height: 8rpx;
-    margin-top: 10rpx;
-    border-radius: 4rpx;
-    background: $blue;
-  }
-}
-
-/* ===== 工具栏 ===== */
-.toolbar {
-  flex-shrink: 0;
+/* ===== 右上角月份 ===== */
+.month-trigger {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8rpx 24rpx 10rpx;
-}
+  gap: 8rpx;
+  height: 56rpx;
+  padding: 0 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
 
-.month-nav {
-  display: flex;
-  align-items: center;
-
-  &__arrow {
-    width: 56rpx;
-    height: 88rpx;
-    line-height: 84rpx;
-    text-align: center;
-    font-size: 50rpx;
-    font-weight: 300;
-    color: #9a9a9e;
-  }
-
-  &__center {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 122rpx;
-  }
-
-  &__year {
-    font-size: 46rpx;
-    font-weight: 700;
-    color: $text-main;
-    line-height: 1.15;
-  }
-
-  &__month {
-    margin-top: 4rpx;
+  &__text {
     font-size: 28rpx;
-    color: #3a3a3c;
-  }
-}
-
-.tools {
-  display: flex;
-  align-items: center;
-
-  &__item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 110rpx;
+    font-weight: 500;
+    line-height: 1;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
   }
 
-  &__divider {
-    width: 2rpx;
-    height: 62rpx;
-    background: #e2e2e6;
-    margin: 0 14rpx;
-  }
-
-  &__ico {
-    width: 48rpx;
-    height: 48rpx;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: contain;
-
-    &--report {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='4' y='4' width='40' height='40' rx='9' fill='%2334c759'/%3E%3Cpath d='M12 31l9-9 6 6 9-11' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    }
-
-    &--gear {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 46rpx;
-      line-height: 1;
-      color: #8e8e93;
-    }
-  }
-
-  &__label {
-    margin-top: 6rpx;
+  &__icon {
     font-size: 24rpx;
-    color: $blue;
+    color: rgba(255, 255, 255, 0.9);
   }
 }
 
@@ -472,7 +311,7 @@ $text-weak: #c2c2c6;
 .week {
   flex-shrink: 0;
   display: flex;
-  padding: 14rpx 8rpx 12rpx;
+  padding: $smallPadding;
   border-bottom: 2rpx solid #ececef;
 
   &__day {
@@ -485,21 +324,31 @@ $text-weak: #c2c2c6;
 }
 
 /* ===== 月历 ===== */
-.body {
+.calendar-swiper {
   flex: 1;
+  width: 100%;
+  height: 0;
   min-height: 0;
+}
+
+.calendar-slide {
+  height: 100%;
+}
+
+.body {
+  height: 100%;
 }
 
 .grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 10rpx 8rpx 0;
+  padding: $smallPadding $smallPadding 0;
 }
 
 .cell {
   width: 14.2857%;
   min-height: 176rpx;
-  padding: 10rpx 4rpx 8rpx;
+  padding: $smallPadding 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -555,11 +404,12 @@ $text-weak: #c2c2c6;
 }
 
 .chip {
-  margin-bottom: 6rpx;
-  padding: 3rpx 6rpx;
+  display: block;
+  margin: 0 4rpx 6rpx;
+  height: 44rpx;
+  line-height: 44rpx;
   border-radius: 8rpx;
   font-size: 20rpx;
-  line-height: 1.4;
   text-align: center;
   overflow: hidden;
   white-space: nowrap;
@@ -581,7 +431,7 @@ $text-weak: #c2c2c6;
   align-items: center;
   justify-content: space-between;
   margin: 20rpx 32rpx 0;
-  padding: 18rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 20rpx;
   background: #fff4e5;
 
@@ -595,7 +445,7 @@ $text-weak: #c2c2c6;
   &__btn {
     flex-shrink: 0;
     margin-left: 16rpx;
-    padding: 8rpx 24rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: #ff9500;
     color: #ffffff;
@@ -604,7 +454,7 @@ $text-weak: #c2c2c6;
 }
 
 .loading {
-  padding: 60rpx 0;
+  padding: $commonPadding 0;
   text-align: center;
 
   &__text {
@@ -625,7 +475,7 @@ $text-weak: #c2c2c6;
   z-index: 40;
   display: flex;
   align-items: center;
-  padding: 18rpx 22rpx 18rpx 34rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 999rpx;
   background: #ffffff;
   border: 3rpx solid #3d8bfd;
@@ -660,55 +510,6 @@ $text-weak: #c2c2c6;
     justify-content: center;
     font-size: 34rpx;
     color: $blue;
-  }
-}
-
-/* ===== 底部弹层 ===== */
-.sheet-mask {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 70;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.bottom-sheet {
-  border-radius: 36rpx 36rpx 0 0;
-  background: #ffffff;
-  overflow: hidden;
-  padding-bottom: env(safe-area-inset-bottom);
-
-  &__item {
-    height: 112rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 34rpx;
-    color: $text-main;
-    border-bottom: 1rpx solid #ededed;
-
-    &:active {
-      background: #f6f6f6;
-    }
-
-    &--muted {
-      color: $text-gray;
-    }
-  }
-
-  &__cancel {
-    height: 112rpx;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 34rpx;
-    color: $text-gray;
-    background: #f6f6f6;
   }
 }
 </style>

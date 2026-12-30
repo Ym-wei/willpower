@@ -252,7 +252,7 @@ defineExpose({ open, close, getPopupStatus })
   }
 
   &.has-bottom .popup-content {
-    padding-bottom: 20rpx;
+    padding-bottom: $smallPadding;
   }
 
   &.dialog {
@@ -294,13 +294,13 @@ defineExpose({ open, close, getPopupStatus })
 .popup-content {
   flex: 1;
   overflow-y: auto;
-  padding: 0 30rpx 20rpx;
+  padding: 0 $commonPadding $smallPadding;
   // 适配 iPhone 全面屏底部安全区
-  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc($smallPadding + env(safe-area-inset-bottom));
 }
 
 .btn-box {
-  padding: 0 30rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: 0 $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: $color-surface;
 }
 

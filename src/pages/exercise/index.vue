@@ -245,7 +245,7 @@ const goBackup = () => {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 16rpx 24rpx 8rpx;
+  padding: $smallPadding $commonPadding;
 }
 
 .search {
@@ -253,7 +253,7 @@ const goBackup = () => {
   display: flex;
   align-items: center;
   height: 76rpx;
-  padding: 0 24rpx;
+  padding: 0 $commonPadding;
   border-radius: 999rpx;
   background: $color-surface;
   border: 1rpx solid $color-border;
@@ -297,7 +297,7 @@ const goBackup = () => {
   align-items: center;
   justify-content: space-between;
   margin: 4rpx 24rpx 8rpx;
-  padding: 18rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: $smallRadius;
   background: rgba(255, 159, 67, 0.12);
   border: 1rpx solid rgba(255, 159, 67, 0.3);
@@ -311,7 +311,7 @@ const goBackup = () => {
   &__btn {
     flex-shrink: 0;
     margin-left: 16rpx;
-    padding: 8rpx 20rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: $color-accent;
     font-size: 22rpx;
@@ -322,13 +322,13 @@ const goBackup = () => {
 .chips {
   flex-shrink: 0;
   white-space: nowrap;
-  padding: 4rpx 16rpx 12rpx;
+  padding: $smallPadding;
 }
 
 .chip {
   display: inline-block;
   margin: 0 8rpx;
-  padding: 10rpx 26rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 999rpx;
   background: $color-surface;
   border: 1rpx solid $color-border;
@@ -390,7 +390,7 @@ const goBackup = () => {
   }
 
   &__subs {
-    padding: 4rpx 0 8rpx;
+    padding: $smallPadding 0;
     background: rgba(0, 0, 0, 0.025);
   }
 
@@ -399,7 +399,7 @@ const goBackup = () => {
     align-items: center;
     justify-content: center;
     min-height: 62rpx;
-    padding: 6rpx 10rpx;
+    padding: $smallPadding;
     box-sizing: border-box;
 
     &--on {
@@ -425,7 +425,7 @@ const goBackup = () => {
   align-items: center;
   justify-content: space-between;
   margin: 12rpx 20rpx 0;
-  padding: 12rpx 18rpx;
+  padding: $smallPadding;
   border-radius: 12rpx;
   background: rgba(0, 0, 0, 0.04);
 
@@ -448,7 +448,7 @@ const goBackup = () => {
 }
 
 .group__title {
-  padding: 18rpx 20rpx 10rpx;
+  padding: $smallPadding;
   font-size: 30rpx;
   font-weight: 600;
   color: $text-title;
@@ -457,13 +457,13 @@ const goBackup = () => {
 .grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 0 16rpx;
+  padding: 0 $smallPadding;
 }
 
 .card {
   width: calc(50% - 8rpx);
   margin-bottom: 16rpx;
-  padding: 12rpx 12rpx 16rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface;
   box-sizing: border-box;
@@ -497,7 +497,7 @@ const goBackup = () => {
     position: absolute;
     right: 10rpx;
     bottom: 8rpx;
-    padding: 2rpx 12rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: rgba(0, 0, 0, 0.58);
     color: #ffffff;
@@ -535,7 +535,7 @@ const goBackup = () => {
   top: 10rpx;
   min-width: 44rpx;
   height: 44rpx;
-  padding: 0 8rpx;
+  padding: 0 $smallPadding;
   box-sizing: border-box;
   border-radius: 22rpx;
   background: $theme-color;
@@ -550,7 +550,7 @@ const goBackup = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: $color-surface;
   border-top: 1rpx solid $color-border;
 

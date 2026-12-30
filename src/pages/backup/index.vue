@@ -490,7 +490,7 @@ const onRestoreTap = () => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 80rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 3);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -499,13 +499,13 @@ const onRestoreTap = () => {
   display: flex;
   flex-direction: column;
   gap: 24rpx;
-  padding: 24rpx 0 32rpx;
+  padding: $commonPadding 0;
 }
 
 .action-btn {
   width: 100%;
   height: 132rpx;
-  padding: 0 32rpx;
+  padding: 0 $commonPadding;
   display: flex;
   align-items: center;
   gap: 22rpx;
@@ -568,14 +568,14 @@ const onRestoreTap = () => {
   background: $color-surface;
   border-radius: $smallRadius;
   box-shadow: $card-shadow;
-  padding: 4rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   margin: 0 0 24rpx;
 
   &__item {
     display: flex;
     align-items: center;
     gap: 20rpx;
-    padding: 22rpx 0;
+    padding: $commonPadding 0;
     border-bottom: 1rpx solid $color-border;
 
     &--last {
@@ -628,7 +628,7 @@ const onRestoreTap = () => {
   background: $color-surface;
   margin: 0 0 24rpx;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 
   &__head {
@@ -649,7 +649,7 @@ const onRestoreTap = () => {
     font-size: 20rpx;
     color: $text-weak;
     background: $color-bg-muted;
-    padding: 4rpx 14rpx;
+    padding: $smallPadding;
     border-radius: 20rpx;
 
     &--on {
@@ -662,7 +662,7 @@ const onRestoreTap = () => {
 .cell {
   display: flex;
   align-items: center;
-  padding: 20rpx 0;
+  padding: $smallPadding 0;
   border-bottom: 1rpx solid $color-border;
 
   &:last-child {
@@ -717,13 +717,13 @@ const onRestoreTap = () => {
 .hint {
   font-size: 22rpx;
   color: $text-muted;
-  padding: 8rpx 0 0;
+  padding: $smallPadding 0 0;
   line-height: 1.6;
 }
 
 .link {
   font-size: 24rpx;
   color: $theme-color;
-  padding: 16rpx 0 4rpx;
+  padding: $smallPadding 0;
 }
 </style>

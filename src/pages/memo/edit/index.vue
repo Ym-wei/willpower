@@ -303,17 +303,7 @@
           />
 
           <!-- 日期 -->
-          <view v-else-if="col.type === 'date'" class="record-form__date">
-            <view
-              class="record-form__picker-box"
-              :class="{ 'record-form__picker-box--empty': !draft[ci] }"
-              @click="openDatePicker(ci)"
-            >
-              <text class="record-form__picker-value">{{ draft[ci] || '选择日期' }}</text>
-              <text class="record-form__picker-icon iconfont icon-riqi" />
-            </view>
-            <view v-if="draft[ci]" class="record-form__clear" @click="clearDraft(ci)">×</view>
-          </view>
+          <common-date-picker v-else-if="col.type === 'date'" v-model="draft[ci]" />
 
           <!-- 数值 -->
           <view v-else-if="col.type === 'number'" class="record-form__number">
@@ -350,9 +340,6 @@
         </view>
       </view>
     </common-popup>
-
-    <!-- 日期选择弹层 -->
-    <common-date-picker ref="datePickerRef" @confirm="onDateConfirm" />
   </view>
 </template>
 
@@ -399,10 +386,6 @@ const DEFAULT_PROJECT_FIELDS: Omit<FieldDraft, 'uid'>[] = [
 ]
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const today = (() => {
-  const d = new Date()
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-})()
 
 /** 表格横屏/竖屏切换：仅项目笔记，通过表格左上角 # 按钮手动切换（CSS 旋转模拟，不依赖系统屏幕方向） */
 const isLandscape = ref(false)
@@ -493,12 +476,12 @@ const hasSecondary = computed(() => columns.value.some((col) => col.secondary))
 const secondaryCount = computed(() => columns.value.filter((col) => col.secondary).length)
 /** 当前显示的列（携带原始列位，便于取 row[ci]） */
 const visibleColumns = computed(() =>
-  columns.value.map((col, ci) => ({ col, ci })).filter(item => !item.col.secondary || showSecondary.value)
+  columns.value.map((col, ci) => ({ col, ci })).filter((item) => !item.col.secondary || showSecondary.value)
 )
 /** 展示用倒序行：最新添加的记录排最前；保留原始索引 ri 供编辑/删除，不改底层 rows 顺序 */
 const displayRows = computed(() => rows.value.map((row, ri) => ({ row, ri })).reverse())
 /** 当前可见列里是否有数值列，有才显示合计行 */
-const hasNumberTotal = computed(() => visibleColumns.value.some(item => item.col.type === 'number'))
+const hasNumberTotal = computed(() => visibleColumns.value.some((item) => item.col.type === 'number'))
 /** 数值列求和：跳过空值与非数字 */
 const numberTotal = (ci: number): string => {
   let sum = 0
@@ -920,25 +903,6 @@ const openEditRecord = (ri: number) => {
   recordPopupRef.value?.open()
 }
 
-const datePickerRef = ref<any>(null)
-/** 当前正在选择日期的字段下标 */
-const dateTarget = ref(-1)
-
-const openDatePicker = (ci: number) => {
-  dateTarget.value = ci
-  datePickerRef.value?.open(draft.value[ci] || today)
-}
-
-const onDateConfirm = (value: string) => {
-  const ci = dateTarget.value
-  if (ci > -1 && ci < draft.value.length) draft.value[ci] = value
-  dateTarget.value = -1
-}
-
-const clearDraft = (ci: number) => {
-  draft.value[ci] = ''
-}
-
 const selectRadio = (ci: number, option: string) => {
   draft.value[ci] = draft.value[ci] === option ? '' : option
 }
@@ -1098,7 +1062,7 @@ const onDelete = () => {
   --nav-offset: 72px;
   /* #endif */
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 120rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 5);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -1111,7 +1075,7 @@ const onDelete = () => {
 .editor {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 10rpx 20rpx;
+  padding: $smallPadding;
   box-shadow: $card-shadow;
 
   &__title {
@@ -1127,7 +1091,7 @@ const onDelete = () => {
     width: 100%;
     min-height: 380rpx;
     margin-top: 12rpx;
-    padding-top: 24rpx;
+    padding-top: $commonPadding;
     border-top: 1rpx solid $color-border;
     font-size: 28rpx;
     line-height: 1.75;
@@ -1179,7 +1143,7 @@ const onDelete = () => {
 /* ---------- 记录列表 ---------- */
 .records {
   &__edit {
-    padding: 8rpx 22rpx;
+    padding: $smallPadding $commonPadding;
     font-size: 22rpx;
     font-weight: 500;
     color: $theme-color;
@@ -1188,7 +1152,7 @@ const onDelete = () => {
   }
 
   &__empty {
-    padding: 56rpx 0;
+    padding: $commonPadding 0;
     text-align: center;
     font-size: 24rpx;
     color: $text-muted;
@@ -1271,7 +1235,7 @@ const onDelete = () => {
   &__cell {
     flex-shrink: 0;
     min-height: 76rpx;
-    padding: 0 18rpx;
+    padding: 0 $smallPadding;
     display: flex;
     align-items: center;
     font-size: 26rpx;
@@ -1334,7 +1298,7 @@ const onDelete = () => {
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: 1.35;
-    padding: 12rpx 0;
+    padding: $smallPadding 0;
 
     &--empty {
       color: $text-weak;
@@ -1361,14 +1325,14 @@ const onDelete = () => {
     flex-wrap: wrap;
     align-items: center;
     gap: 8rpx;
-    padding: 10rpx 0;
+    padding: $smallPadding 0;
   }
 
   &__tag {
     display: inline-flex;
     align-items: center;
     max-width: 100%;
-    padding: 4rpx 14rpx;
+    padding: $smallPadding;
     border-radius: 8rpx;
     font-size: 22rpx;
     line-height: 1.4;
@@ -1381,7 +1345,7 @@ const onDelete = () => {
 
   &__sec-tag {
     margin-left: 6rpx;
-    padding: 0 6rpx;
+    padding: 0 $smallPadding;
     font-size: 18rpx;
     color: $text-muted;
     background: $color-surface;
@@ -1397,7 +1361,7 @@ const onDelete = () => {
     position: absolute;
     right: 6rpx;
     bottom: 2rpx;
-    padding: 0 5rpx;
+    padding: 0 $smallPadding;
     border-radius: 4rpx;
     background: rgba(var(--theme-color-rgb), 0.1);
     font-size: 15rpx;
@@ -1453,7 +1417,7 @@ const onDelete = () => {
 
 .secondary-toggle {
   margin-top: 16rpx;
-  padding: 14rpx 0;
+  padding: $smallPadding 0;
   text-align: center;
   font-size: 24rpx;
   font-weight: 500;
@@ -1475,7 +1439,7 @@ const onDelete = () => {
 
 .field-card {
   margin-bottom: 20rpx;
-  padding: 20rpx 22rpx 24rpx;
+  padding: $smallPadding $commonPadding $commonPadding;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
   border-radius: $smallRadius;
@@ -1541,7 +1505,7 @@ const onDelete = () => {
     display: flex;
     gap: 8rpx;
     margin-top: 16rpx;
-    padding: 6rpx;
+    padding: $smallPadding;
     background: $color-bg-muted;
     border-radius: $smallRadius;
   }
@@ -1568,13 +1532,13 @@ const onDelete = () => {
     align-items: center;
     gap: 14rpx;
     margin-top: 16rpx;
-    padding: 4rpx 6rpx;
+    padding: $smallPadding;
   }
 
   &__switch {
     width: 68rpx;
     height: 38rpx;
-    padding: 3rpx;
+    padding: $smallPadding;
     flex-shrink: 0;
     border-radius: 999rpx;
     background: $color-border;
@@ -1606,7 +1570,7 @@ const onDelete = () => {
 
   &__options {
     margin-top: 16rpx;
-    padding: 16rpx 16rpx 8rpx;
+    padding: $smallPadding;
     background: $color-surface;
     border-radius: $smallRadius;
     display: flex;
@@ -1624,7 +1588,7 @@ const onDelete = () => {
     flex: 1;
     min-width: 0;
     height: 64rpx;
-    padding: 0 20rpx;
+    padding: 0 $smallPadding;
     background: $color-surface-soft;
     border: 1rpx solid $color-border;
     border-radius: $smallRadius;
@@ -1653,7 +1617,7 @@ const onDelete = () => {
 
   &__option-add {
     align-self: flex-start;
-    padding: 6rpx 4rpx 8rpx;
+    padding: $smallPadding;
     font-size: 24rpx;
     font-weight: 500;
     color: $accent-orange;
@@ -1686,14 +1650,14 @@ const onDelete = () => {
 }
 
 .record-form {
-  padding-bottom: 8rpx;
+  padding-bottom: $smallPadding;
 
   &__row {
     display: flex;
     align-items: center;
     gap: 20rpx;
     min-height: 104rpx;
-    padding: 14rpx 0;
+    padding: $smallPadding 0;
     border-bottom: 1rpx solid $color-border;
     box-sizing: border-box;
 
@@ -1715,7 +1679,7 @@ const onDelete = () => {
     flex: 1;
     min-width: 0;
     height: 76rpx;
-    padding: 0 22rpx;
+    padding: 0 $commonPadding;
     background: $color-bg;
     border-radius: $smallRadius;
     font-size: 28rpx;
@@ -1734,74 +1698,17 @@ const onDelete = () => {
     }
   }
 
-
-  &__date {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 10rpx;
-  }
-
-  &__picker-box {
-    flex: 1;
-    min-width: 0;
-    height: 76rpx;
-    padding: 0 22rpx;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12rpx;
-    background: $color-bg;
-    border-radius: $smallRadius;
-    box-sizing: border-box;
-
-    &--empty {
-      .record-form__picker-value {
-        color: $text-weak;
-      }
-    }
-  }
-
-  &__picker-value {
-    flex: 1;
-    min-width: 0;
-    font-size: 28rpx;
-    color: $text-title;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__picker-icon {
-    flex-shrink: 0;
-    font-size: 30rpx;
-    color: $text-muted;
-  }
-
-  &__clear {
-    width: 48rpx;
-    height: 48rpx;
-    line-height: 44rpx;
-    text-align: center;
-    flex-shrink: 0;
-    border-radius: 50%;
-    background: $color-bg;
-    font-size: 30rpx;
-    color: $text-muted;
-  }
-
   &__radios {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 14rpx;
-    padding: 6rpx 0;
+    padding: $smallPadding 0;
   }
 
   &__radio {
-    padding: 12rpx 28rpx;
+    padding: $smallPadding $commonPadding;
     font-size: 25rpx;
     color: $text-body;
     background: $color-bg;
@@ -1816,7 +1723,7 @@ const onDelete = () => {
 
 /* ===== 横屏：表格铺满整屏，一屏看全所有列 ===== */
 .page--landscape {
-  padding-bottom: 24rpx;
+  padding-bottom: $commonPadding;
 
   .editor {
     &__content {
@@ -1925,7 +1832,9 @@ const onDelete = () => {
     width: 100%;
     min-width: 100%;
     // 顶部留出表头高度（68rpx 单元格 + 1rpx 边框）
-    padding-top: 69rpx;
+    margin-top: 69rpx;
+
+    padding-top: 0;
     box-sizing: border-box;
   }
 

@@ -19,14 +19,14 @@ export interface DayMark {
   note: string
 }
 
-/** 抄表模板项：房间号 + 电费单价（元/度）+ 固定费用（房租/水费/垃圾费/楼梯灯费/网费/管理费，不填为 0） */
+/** 抄表模板项：房间号 + 电费单价（元/度）+ 水费单价（元/吨）+ 固定费用（房租/垃圾费/楼梯灯费/网费/管理费，不填为 0） */
 export interface MeterTemplateItem {
   room: string
   /** 房租 */
   rent: number
   /** 电费单价（元/度） */
   price: number
-  /** 水费 */
+  /** 水费单价（元/吨） */
   water: number
   /** 垃圾费 */
   garbage: number
@@ -40,9 +40,15 @@ export interface MeterTemplateItem {
 
 export interface MeterItem {
   room: string
-  /** 电表读数 */
-  value: number
-  /** 水表读数（本次未抄水表时缺省） */
+  /** 电表读数（0 也是有效读数；本次未抄电表时缺省） */
+  value?: number
+  /**
+   * 电表读数是否为新版明确填写（含 0）。
+   * 旧版本会把「留空」保存成 value: 0，这类历史数据没有该标记，按未抄电表处理；
+   * 新版本留空时不再保存 value，明确填 0 时保存 value: 0 + valueEntered: true。
+   */
+  valueEntered?: boolean
+  /** 水表读数（0 也是有效读数；本次未抄水表时缺省） */
   water?: number
 }
 
@@ -50,6 +56,8 @@ export interface MeterRecord {
   id: number
   date: string
   items: MeterItem[]
+  /** 抄表时的房间费用模板快照：历史记录按当时的房租/单价/水费计算，后续修改模板不影响旧记录 */
+  template?: MeterTemplateItem[]
 }
 
 export type NoteType = 'text' | 'project'
@@ -188,8 +196,9 @@ interface Driver {
   setDayChecked(date: string, checked: boolean): Promise<void>
   setDayNote(date: string, note: string): Promise<void>
   listMeterRecords(): Promise<MeterRecord[]>
-  addMeterRecord(date: string, items: MeterItem[]): Promise<MeterRecord>
+  addMeterRecord(date: string, items: MeterItem[], template?: MeterTemplateItem[]): Promise<MeterRecord>
   updateMeterRecord(id: number, items: MeterItem[]): Promise<void>
+  updateMeterRecordTemplate(id: number, template: MeterTemplateItem[]): Promise<void>
   deleteMeterRecord(id: number): Promise<void>
   getMeterTemplate(): Promise<MeterTemplateItem[]>
   saveMeterTemplate(items: MeterTemplateItem[]): Promise<void>
@@ -217,22 +226,35 @@ interface Driver {
 
 const escapeSql = (value: string) => value.replace(/'/g, "''")
 
+/** 抄表读数解析：0 也是有效读数；只有未填、空字符串或非法数字才返回 undefined（表示未抄） */
+const parseMeterReading = (raw: any): number | undefined => {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw === 'string' && raw.trim() === '') return undefined
+  const value = Number(raw)
+  return Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+const parseMeterItem = (item: any): MeterItem | null => {
+  if (!item || typeof item.room !== 'string') return null
+  const value = parseMeterReading(item.value)
+  const water = parseMeterReading(item.water)
+  // 旧版本留空电表存成了 0（没有 valueEntered 标记），解析时按未抄处理
+  const hasEnteredValue = value !== undefined && (value !== 0 || item.valueEntered === true)
+  if (!hasEnteredValue && water === undefined) return null
+  return {
+    room: String(item.room),
+    ...(hasEnteredValue ? { value, ...(value === 0 ? { valueEntered: true } : {}) } : {}),
+    ...(water !== undefined ? { water } : {}),
+  }
+}
+
 const parseMeterItems = (raw: string): MeterItem[] => {
   try {
     const list = JSON.parse(raw)
     if (!Array.isArray(list)) return []
     return list
-      .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
-      .map((item: any) => {
-        const water = Number(item.water)
-        const hasWater =
-          item.water !== undefined && item.water !== null && String(item.water) !== '' && Number.isFinite(water)
-        return {
-          room: String(item.room),
-          value: Number(item.value),
-          ...(hasWater ? { water } : {}),
-        }
-      })
+      .map(parseMeterItem)
+      .filter((item: MeterItem | null): item is MeterItem => item !== null)
   } catch (e) {
     return []
   }
@@ -280,6 +302,19 @@ const normalizeMeterTemplate = (raw: any): MeterTemplateItem[] => {
     result.push({ room, price: 0, rent: 0, garbage: 0, water: 0, stairLight: 0, network: 0, manage: 0 })
   })
   return result
+}
+
+/** 解析记录里存量的模板快照（数组或 JSON 字符串） */
+const parseMeterTemplateSnapshot = (raw: any): MeterTemplateItem[] => {
+  if (Array.isArray(raw)) return normalizeMeterTemplate(raw)
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      return normalizeMeterTemplate(JSON.parse(raw))
+    } catch (e) {
+      return []
+    }
+  }
+  return []
 }
 
 /* ---------------- App 端：plus.sqlite ---------------- */
@@ -453,8 +488,13 @@ const createSqliteDriver = (sqlite: any): Driver => {
           "CREATE TABLE IF NOT EXISTS wp_days (date TEXT PRIMARY KEY, checked INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '')"
         )
         await exec(
-          'CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL)'
+          "CREATE TABLE IF NOT EXISTS wp_meter_records (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, items TEXT NOT NULL, template TEXT NOT NULL DEFAULT '[]')"
         )
+        try {
+          await exec("ALTER TABLE wp_meter_records ADD COLUMN template TEXT NOT NULL DEFAULT '[]'")
+        } catch (e) {
+          // 旧库已存在 template 字段
+        }
         await exec(
           "CREATE TABLE IF NOT EXISTS wp_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT 'text', columns TEXT NOT NULL DEFAULT '[]', rows TEXT NOT NULL DEFAULT '[]')"
         )
@@ -598,32 +638,50 @@ const createSqliteDriver = (sqlite: any): Driver => {
     },
     async listMeterRecords() {
       await ensure()
-      const rows = await select<{ id: number; date: string; items: string }>(
-        'SELECT id, date, items FROM wp_meter_records ORDER BY date DESC, id DESC'
+      const rows = await select<{ id: number; date: string; items: string; template: string }>(
+        'SELECT id, date, items, template FROM wp_meter_records ORDER BY date DESC, id DESC'
       )
-      return rows.map((row) => ({
+      return rows.map((row) => {
+        const template = parseMeterTemplateSnapshot(row.template)
+        return {
+          id: Number(row.id),
+          date: row.date,
+          items: parseMeterItems(row.items),
+          ...(template.length ? { template } : {}),
+        }
+      })
+    },
+    async addMeterRecord(date, items, template) {
+      await ensure()
+      const snapshot = normalizeMeterTemplate(template || [])
+      await exec(
+        `INSERT INTO wp_meter_records (date, items, template) VALUES ('${escapeSql(date)}', '${escapeSql(
+          JSON.stringify(items)
+        )}', '${escapeSql(JSON.stringify(snapshot))}')`
+      )
+      const rows = await select<{ id: number; date: string; items: string; template: string }>(
+        'SELECT id, date, items, template FROM wp_meter_records ORDER BY id DESC LIMIT 1'
+      )
+      const row = rows[0]
+      const savedTemplate = parseMeterTemplateSnapshot(row.template)
+      return {
         id: Number(row.id),
         date: row.date,
         items: parseMeterItems(row.items),
-      }))
-    },
-    async addMeterRecord(date, items) {
-      await ensure()
-      await exec(
-        `INSERT INTO wp_meter_records (date, items) VALUES ('${escapeSql(date)}', '${escapeSql(
-          JSON.stringify(items)
-        )}')`
-      )
-      const rows = await select<{ id: number; date: string; items: string }>(
-        'SELECT id, date, items FROM wp_meter_records ORDER BY id DESC LIMIT 1'
-      )
-      const row = rows[0]
-      return { id: Number(row.id), date: row.date, items: parseMeterItems(row.items) }
+        ...(savedTemplate.length ? { template: savedTemplate } : {}),
+      }
     },
     async updateMeterRecord(id, items) {
       await ensure()
       await exec(
         `UPDATE wp_meter_records SET items = '${escapeSql(JSON.stringify(items))}' WHERE id = ${Number(id)}`
+      )
+    },
+    async updateMeterRecordTemplate(id, template) {
+      await ensure()
+      const snapshot = normalizeMeterTemplate(template)
+      await exec(
+        `UPDATE wp_meter_records SET template = '${escapeSql(JSON.stringify(snapshot))}' WHERE id = ${Number(id)}`
       )
     },
     async deleteMeterRecord(id) {
@@ -846,16 +904,20 @@ const createSqliteDriver = (sqlite: any): Driver => {
           }, '${escapeSql(day.note)}')`
         )
       }
+      const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
       for (const meter of data.meters || []) {
         if (!Number.isFinite(Number(meter.id))) continue
+        const snapshot = parseMeterTemplateSnapshot(meter.template)
+        const recordTemplate = snapshot.length ? snapshot : meterTemplate
         await exec(
-          `INSERT INTO wp_meter_records (id, date, items) VALUES (${Number(meter.id)}, '${escapeSql(
+          `INSERT INTO wp_meter_records (id, date, items, template) VALUES (${Number(meter.id)}, '${escapeSql(
             meter.date
-          )}', '${escapeSql(JSON.stringify(meter.items || []))}')`
+          )}', '${escapeSql(JSON.stringify(meter.items || []))}', '${escapeSql(
+            JSON.stringify(recordTemplate)
+          )}')`
         )
       }
       await exec("DELETE FROM wp_meta WHERE key = 'meter_template'")
-      const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
       if (meterTemplate.length) {
         await exec(
           `INSERT OR REPLACE INTO wp_meta (key, value) VALUES ('meter_template', '${escapeSql(
@@ -1020,13 +1082,26 @@ const createStorageDriver = (): Driver => {
       await ensure()
       return read<MeterRecord[]>(METER_KEY, [])
         .slice()
+        .map((record) => {
+          const template = parseMeterTemplateSnapshot(record.template)
+          return {
+            ...record,
+            ...(template.length ? { template } : {}),
+          }
+        })
         .sort((a, b) => (a.date === b.date ? b.id - a.id : b.date.localeCompare(a.date)))
     },
-    async addMeterRecord(date, items) {
+    async addMeterRecord(date, items, template) {
       await ensure()
       const list = read<MeterRecord[]>(METER_KEY, [])
       const id = list.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
-      const record: MeterRecord = { id, date, items: items.map((item) => ({ ...item })) }
+      const snapshot = normalizeMeterTemplate(template || [])
+      const record: MeterRecord = {
+        id,
+        date,
+        items: items.map((item) => ({ ...item })),
+        ...(snapshot.length ? { template: snapshot } : {}),
+      }
       write(METER_KEY, [...list, record])
       return record
     },
@@ -1036,6 +1111,14 @@ const createStorageDriver = (): Driver => {
         Number(record.id) === Number(id)
           ? { ...record, items: items.map((item) => ({ ...item })) }
           : record
+      )
+      write(METER_KEY, next)
+    },
+    async updateMeterRecordTemplate(id, template) {
+      await ensure()
+      const snapshot = normalizeMeterTemplate(template)
+      const next = read<MeterRecord[]>(METER_KEY, []).map((record) =>
+        Number(record.id) === Number(id) ? { ...record, template: snapshot } : record
       )
       write(METER_KEY, next)
     },
@@ -1217,10 +1300,14 @@ const createStorageDriver = (): Driver => {
       write(DAYS_KEY, marks)
       write(
         METER_KEY,
-        (data.meters || []).map((item) => ({
-          ...item,
-          items: (item.items || []).map((row) => ({ ...row })),
-        }))
+        (data.meters || []).map((item) => {
+          const snapshot = parseMeterTemplateSnapshot(item.template)
+          return {
+            ...item,
+            items: (item.items || []).map((row) => ({ ...row })),
+            ...(snapshot.length ? { template: snapshot } : {}),
+          }
+        })
       )
       write(METER_TEMPLATE_KEY, normalizeMeterTemplate(data.meterTemplate))
       write(
@@ -1307,8 +1394,12 @@ export const setDayNote = async (date: string, note: string) => (await getDriver
 
 export const getMeterRecords = async () => (await getDriver()).listMeterRecords()
 
-export const addMeterRecord = async (date: string, items: MeterItem[]) =>
-  (await getDriver()).addMeterRecord(date, items)
+export const addMeterRecord = async (date: string, items: MeterItem[], template?: MeterTemplateItem[]) => {
+  const db = await getDriver()
+  // 保存时默认把当前模板快照写进记录，后续改模板不影响这条记录
+  const snapshot = template !== undefined ? template : await db.getMeterTemplate()
+  return db.addMeterRecord(date, items, snapshot)
+}
 
 export const updateMeterRecord = async (id: number, items: MeterItem[]) =>
   (await getDriver()).updateMeterRecord(id, items)
@@ -1317,7 +1408,15 @@ export const deleteMeterRecord = async (id: number) => (await getDriver()).delet
 
 export const getMeterTemplate = async () => (await getDriver()).getMeterTemplate()
 
-export const saveMeterTemplate = async (items: MeterTemplateItem[]) => (await getDriver()).saveMeterTemplate(items)
+export const saveMeterTemplate = async (items: MeterTemplateItem[]) => {
+  const db = await getDriver()
+  // 改模板前先给尚未保存过快照的旧记录补上旧模板，保证历史账单不随新模板变化
+  const [records, oldTemplate] = await Promise.all([db.listMeterRecords(), db.getMeterTemplate()])
+  for (const record of records) {
+    if (!record.template?.length) await db.updateMeterRecordTemplate(record.id, oldTemplate)
+  }
+  await db.saveMeterTemplate(items)
+}
 
 export const getNotes = async () => (await getDriver()).listNotes()
 
@@ -1522,22 +1621,18 @@ export const exportMeterBackup = async () => {
 const parseMeterRecords = (raw: any): MeterRecord[] =>
   (Array.isArray(raw) ? raw : [])
     .filter((record: any) => record && typeof record.date === 'string' && Array.isArray(record.items))
-    .map((record: any, index: number) => ({
-      id: Number.isFinite(Number(record.id)) && Number(record.id) > 0 ? Number(record.id) : index + 1,
-      date: String(record.date),
-      items: record.items
-        .filter((item: any) => item && typeof item.room === 'string' && Number.isFinite(Number(item.value)))
-        .map((item: any) => {
-          const water = Number(item.water)
-          const hasWater =
-            item.water !== undefined && item.water !== null && String(item.water) !== '' && Number.isFinite(water)
-          return {
-            room: String(item.room),
-            value: Number(item.value),
-            ...(hasWater ? { water } : {}),
-          }
-        }),
-    }))
+    .map((record: any, index: number) => {
+      const template = parseMeterTemplateSnapshot(record.template)
+      const result: MeterRecord = {
+        id: Number.isFinite(Number(record.id)) && Number(record.id) > 0 ? Number(record.id) : index + 1,
+        date: String(record.date),
+        items: record.items
+          .map(parseMeterItem)
+          .filter((item: MeterItem | null): item is MeterItem => item !== null),
+      }
+      if (template.length) result.template = template
+      return result
+    })
     .filter((record: MeterRecord) => record.items.length > 0)
 
 const parseNotes = (raw: any): NoteItem[] =>
@@ -1588,7 +1683,13 @@ export const importBackup = async (text: string) => {
     if (data.scope === 'meter') {
       const existingMeters = await db.listMeterRecords()
       for (const record of existingMeters) await db.deleteMeterRecord(record.id)
-      for (const record of meters) await db.addMeterRecord(record.date, record.items)
+      for (const record of meters) {
+        await db.addMeterRecord(
+          record.date,
+          record.items,
+          record.template?.length ? record.template : meterTemplate
+        )
+      }
       if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)
       return
     }
@@ -1599,7 +1700,11 @@ export const importBackup = async (text: string) => {
     for (const record of meters) {
       const month = record.date.slice(0, 7)
       if (existingMonths.has(month)) continue
-      await db.addMeterRecord(record.date, record.items)
+      await db.addMeterRecord(
+        record.date,
+        record.items,
+        record.template?.length ? record.template : meterTemplate
+      )
       existingMonths.add(month)
     }
     if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)

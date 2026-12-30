@@ -79,7 +79,7 @@ const onMessage = (e: any) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 $commonPadding;
 }
 .nav__back {
   width: 40px;

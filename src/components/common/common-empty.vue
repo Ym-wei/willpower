@@ -26,7 +26,7 @@ const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAVQAAAD0CAMAAADzJy7dA
 .isVoid {
   display: flex;
   flex-direction: column;
-  padding: 150rpx 100rpx;
+  padding: $commonPadding;
   justify-content: center;
   align-items: center;
 
@@ -34,7 +34,7 @@ const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAVQAAAD0CAMAAADzJy7dA
     width: 80%;
   }
   &.isSmall {
-    padding: 50rpx;
+    padding: $commonPadding;
   }
 
   .void-title {

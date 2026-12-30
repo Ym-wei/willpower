@@ -24,7 +24,7 @@
       "path": "pages/stats/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "统计"
+        "navigationBarTitleText": "打卡统计"
       }
     },
     {
@@ -153,6 +153,13 @@
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "训练详情"
+      }
+    },
+    {
+      "path": "pages/history/stats/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "健身统计"
       }
     },
     {

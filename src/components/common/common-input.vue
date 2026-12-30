@@ -103,7 +103,7 @@ defineExpose({ setFocus })
 .inp-wrap-component {
   display: flex;
   align-items: center;
-  padding: 5rpx $smallPadding;
+  padding: $smallPadding;
   width: 100%;
   border-radius: $smallRadius;
   .inp {
@@ -122,6 +122,6 @@ defineExpose({ setFocus })
 
 .iconfont {
   font-size: 30rpx;
-  padding: 10rpx;
+  padding: $smallPadding;
 }
 </style>

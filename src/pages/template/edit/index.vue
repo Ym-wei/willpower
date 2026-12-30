@@ -409,21 +409,9 @@ import {
   type DraftMovement,
 } from '@/shared/utils/workoutSession'
 import { resolveMovementKind, type MovementKind } from '@/shared/constant/officialMovementType'
+import { TRAINING_COLOR_PALETTE } from '@/shared/constant/trainingPalette'
 
-const PALETTE = [
-  { value: '#e7fca8' },
-  { value: '#a4ebeb' },
-  { value: '#96ace2' },
-  { value: '#fdc5b2' },
-  { value: '#fcb3b7' },
-  { value: '#cbb1f0' },
-  { value: '#4c8bf5' },
-  { value: '#f6c344' },
-  { value: '#f97316' },
-  { value: '#ef4444' },
-  { value: '#22c55e' },
-  { value: '#111111' },
-]
+const PALETTE = TRAINING_COLOR_PALETTE
 
 const tpl = ref<WorkoutTemplate | null>(null)
 const name = ref('')
@@ -979,7 +967,7 @@ $page-bg: #efefef;
 }
 
 .nav-save {
-  padding: 10rpx 30rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: 999rpx;
   background: #ffffff;
   color: $blue;
@@ -997,7 +985,7 @@ $page-bg: #efefef;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 34rpx 30rpx 26rpx;
+  padding: $commonPadding;
 
   &__pen {
     width: 34rpx;
@@ -1034,13 +1022,13 @@ $page-bg: #efefef;
 .body {
   flex: 1;
   min-height: 0;
-  padding: 0 22rpx;
+  padding: 0 $commonPadding;
   box-sizing: border-box;
 }
 
 .card {
   margin: 0 0 20rpx;
-  padding: 26rpx 26rpx;
+  padding: $commonPadding;
   border-radius: 40rpx;
   background: $card-bg;
 
@@ -1123,7 +1111,7 @@ $page-bg: #efefef;
 }
 
 .card--open {
-  padding-bottom: 22rpx;
+  padding-bottom: $commonPadding;
 }
 
 .card__panel {
@@ -1145,7 +1133,7 @@ $page-bg: #efefef;
   display: inline-flex;
   align-items: center;
   height: 68rpx;
-  padding: 0 22rpx 0 16rpx;
+  padding: 0 $commonPadding 0 $smallPadding;
   margin: 8rpx 0 18rpx;
   border-radius: 34rpx;
   background: #e6e6e6;
@@ -1265,7 +1253,7 @@ $page-bg: #efefef;
     }
 
     &--sel {
-      padding: 6rpx 10rpx;
+      padding: $smallPadding;
       border-radius: 8rpx;
       background: $blue;
       color: #ffffff;
@@ -1297,7 +1285,7 @@ $page-bg: #efefef;
 }
 
 .empty-tip {
-  padding: 120rpx 0;
+  padding: $commonPadding 0;
   text-align: center;
   font-size: 26rpx;
   color: $text-gray;
@@ -1312,7 +1300,7 @@ $page-bg: #efefef;
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 12rpx 8rpx calc(14rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $smallPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: #ffffff;
   border-top: 1rpx solid #e2e2e2;
 
@@ -1370,7 +1358,7 @@ $page-bg: #efefef;
   right: 0;
   bottom: 0;
   z-index: 55;
-  padding: 16rpx 18rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $smallPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: #ffffff;
   border-top: 1rpx solid #e2e2e6;
   box-shadow: 0 -8rpx 24rpx rgba(0, 0, 0, 0.06);
@@ -1416,7 +1404,7 @@ $page-bg: #efefef;
     display: flex;
     flex-wrap: wrap;
     align-content: flex-start;
-    padding: 0 8rpx;
+    padding: 0 $smallPadding;
   }
 
   &__key {
@@ -1522,7 +1510,7 @@ $page-bg: #efefef;
   }
 
   &__back {
-    padding: 10rpx 22rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 12rpx;
     background: #f2f3f5;
     font-size: 24rpx;
@@ -1532,7 +1520,7 @@ $page-bg: #efefef;
 
   &__desc {
     flex: 1;
-    padding: 0 12rpx;
+    padding: 0 $smallPadding;
     text-align: center;
     font-size: 23rpx;
     color: #555555;
@@ -1610,7 +1598,7 @@ $page-bg: #efefef;
 .menu-card {
   width: 400rpx;
   margin-right: 36rpx;
-  padding: 8rpx 0;
+  padding: $smallPadding 0;
   border-radius: 28rpx;
   background: #ffffff;
   overflow: hidden;
@@ -1620,7 +1608,7 @@ $page-bg: #efefef;
   display: flex;
   align-items: center;
   height: 100rpx;
-  padding: 0 34rpx;
+  padding: 0 $commonPadding;
   font-size: 32rpx;
   color: $text-main;
 
@@ -1666,11 +1654,11 @@ $page-bg: #efefef;
   &__head {
     display: flex;
     align-items: center;
-    padding: 80rpx 30rpx 20rpx;
+    padding: $commonPadding $commonPadding $smallPadding;
   }
 
   &__btn {
-    padding: 8rpx 26rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: #e2e2e2;
     font-size: 28rpx;
@@ -1687,7 +1675,7 @@ $page-bg: #efefef;
 
   &__label {
     display: block;
-    padding: 30rpx 30rpx 0;
+    padding: $commonPadding $commonPadding 0;
     font-size: 26rpx;
     color: #6b6b70;
   }
@@ -1695,7 +1683,7 @@ $page-bg: #efefef;
   &__input {
     display: block;
     margin: 16rpx 0 0;
-    padding: 22rpx 30rpx;
+    padding: $commonPadding;
     background: #ffffff;
     font-size: 32rpx;
     color: $text-main;
@@ -1731,7 +1719,7 @@ $page-bg: #efefef;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 20rpx 24rpx;
+    padding: $smallPadding $commonPadding;
     background: #f3f3f3;
   }
 
@@ -1781,7 +1769,7 @@ $page-bg: #efefef;
   display: flex;
   align-items: center;
   height: 154rpx;
-  padding: 0 30rpx;
+  padding: 0 $commonPadding;
   background: #ffffff;
   border-bottom: 1rpx solid #dcdcdc;
 
@@ -1850,8 +1838,9 @@ $page-bg: #efefef;
 }
 
 .color-dialog {
-  width: 600rpx;
-  padding: 28rpx;
+  width: 660rpx;
+  padding: $commonPadding;
+  box-sizing: border-box;
   border-radius: 36rpx;
   background: #111111;
 
@@ -1862,7 +1851,7 @@ $page-bg: #efefef;
   }
 
   &__clear {
-    padding: 10rpx 26rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: #8e8e93;
     color: #ffffff;
@@ -1888,17 +1877,23 @@ $page-bg: #efefef;
   }
 
   &__grid {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    row-gap: 18rpx;
+    column-gap: 14rpx;
+    justify-items: center;
     margin-top: 20rpx;
+    max-height: 62vh;
+    overflow-y: auto;
   }
 
   &__dot {
-    width: 82rpx;
-    height: 82rpx;
-    margin: 0 20rpx 20rpx 0;
+    width: 72rpx;
+    height: 72rpx;
+    margin: 0;
     border-radius: 50%;
-    border: 4rpx solid transparent;
+    border: 4rpx solid rgba(255, 255, 255, 0.18);
+    box-sizing: border-box;
 
     &--on {
       border-color: #ffffff;

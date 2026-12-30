@@ -32,11 +32,15 @@
                 <view class="room-card__readings">
                   <view class="reading">
                     <text class="reading__label">{{ currentMonthLabel }}</text>
-                    <text class="reading__value">{{ item.value }}</text>
+                    <text class="reading__value" :class="{ 'reading__value--muted': !feesOf(item).electricCopied }">{{
+                      electricReadingText(item)
+                    }}</text>
                   </view>
                   <view class="reading">
-                    <text class="reading__label">{{ prevMonthLabel }}</text>
-                    <text class="reading__value">{{ prevValue(item) }}</text>
+                    <text class="reading__label">{{ prevElectricLabel(item) }}</text>
+                    <text class="reading__value" :class="{ 'reading__value--muted': !feesOf(item).prevElectric }">{{
+                      prevElectricText(item)
+                    }}</text>
                   </view>
                   <view class="reading reading--diff">
                     <text class="reading__label">差额</text>
@@ -95,10 +99,18 @@ import {
   type MeterTemplateItem,
 } from '@/shared/db'
 import { autoBackupMeter } from '@/shared/utils/meterSync'
+import {
+  electricReadingOf,
+  findPreviousElectricDesc,
+  findPreviousWaterDesc,
+  waterReadingOf,
+  type PreviousElectricReading,
+  type PreviousWaterReading,
+} from '@/shared/utils/meterWater'
 
 const recordId = ref(0)
 const record = ref<MeterRecord | null>(null)
-const prevRecord = ref<MeterRecord | null>(null)
+const records = ref<MeterRecord[]>([])
 const template = ref<MeterTemplateItem[]>([])
 const loading = ref(true)
 const activeIndex = ref(0)
@@ -111,10 +123,10 @@ const load = async () => {
   loading.value = true
   try {
     const [list, tpl] = await Promise.all([getMeterRecords(), getMeterTemplate()])
+    records.value = list
     template.value = tpl
     const index = list.findIndex((item) => Number(item.id) === recordId.value)
     record.value = index > -1 ? list[index] : null
-    prevRecord.value = index > -1 ? list[index + 1] || null : null
     if (record.value?.items.length) {
       activeIndex.value = Math.min(Math.max(activeIndex.value, 0), record.value.items.length - 1)
     } else {
@@ -146,35 +158,45 @@ const toShortMonth = (value: string) => {
 
 const currentMonthLabel = computed(() => (record.value ? toShortMonth(record.value.date) : '本月'))
 
-// 上月标签取记录日期往前推一个月，如 2026-11 -> 26-10
-const prevMonthLabel = computed(() => {
-  const datePart = String(record.value?.date || '').split(' ')[0]
-  const [year, month] = datePart.split('-')
-  if (!year || !month) return '上月'
-  let y = Number(year)
-  let m = Number(month) - 1
-  if (m === 0) {
-    m = 12
-    y -= 1
-  }
-  return `${String(y).slice(-2)}-${String(m).padStart(2, '0')}`
+/** 当前记录中每个房间最近一次非空电表读数（跳过中间没抄电表的月份） */
+const prevElectricMap = computed<Record<string, PreviousElectricReading>>(() => {
+  const list = records.value
+  const index = list.findIndex((item) => Number(item.id) === recordId.value)
+  const map: Record<string, PreviousElectricReading> = {}
+  if (index < 0) return map
+  ;(list[index]?.items || []).forEach((item) => {
+    const prev = findPreviousElectricDesc(list, index + 1, item.room)
+    if (prev) map[item.room] = prev
+  })
+  return map
 })
 
-/** 上月读数（上一条记录中同房间的读数），没有则返回 — */
-const prevValue = (item: MeterItem) => {
-  const prev = prevRecord.value
-  if (!prev) return '—'
-  const prevItem = prev.items.find((entry) => entry.room === item.room)
-  return prevItem ? prevItem.value : '—'
+const prevElectricOf = (item: MeterItem) => prevElectricMap.value[item.room] || null
+
+/** 本次电表读数，未抄时显示 — */
+const electricReadingText = (item: MeterItem) => {
+  const value = electricReadingOf(item)
+  return value === null ? '—' : String(value)
 }
 
-/** 差额：本月读数 - 上月读数 */
+/** 上次电表读数所在的月份标签，没有上次读数时显示“上次” */
+const prevElectricLabel = (item: MeterItem) => {
+  const prev = prevElectricOf(item)
+  return prev ? toShortMonth(prev.date) : '上次'
+}
+
+/** 上次电表读数，没有则返回 — */
+const prevElectricText = (item: MeterItem) => {
+  const prev = prevElectricOf(item)
+  return prev ? String(prev.reading) : '—'
+}
+
+/** 差额：本次电表读数 - 最近一次非空电表读数；电表为空时暂不计算 */
 const diffValue = (item: MeterItem): number | null => {
-  const prev = prevRecord.value
-  if (!prev) return null
-  const prevItem = prev.items.find((entry) => entry.room === item.room)
-  if (!prevItem) return null
-  const diff = round2(item.value - prevItem.value)
+  const current = electricReadingOf(item)
+  const prev = prevElectricOf(item)
+  if (current === null || !prev) return null
+  const diff = round2(current - prev.reading)
   return Number.isFinite(diff) ? diff : null
 }
 
@@ -192,21 +214,33 @@ const diffClass = (item: MeterItem) => {
   return 'diff--flat'
 }
 
-/** 房间对应模板配置 */
-const roomTemplate = (room: string) => template.value.find((item) => item.room === room)
-
-/** 本月是否抄了水表（未填写 / 0 视为未抄） */
-const hasWaterMeter = (item: MeterItem) => {
-  const water = Number(item.water)
-  return item.water !== undefined && item.water !== null && Number.isFinite(water) && water > 0
+/** 房间对应模板配置：优先使用本条记录保存时的模板快照，旧记录不受后续改模板影响 */
+const roomTemplate = (room: string) => {
+  const list = record.value?.template?.length ? record.value.template : template.value
+  return list.find((item) => item.room === room)
 }
+
+/** 当前记录中每个房间最近一次非空水表读数（跳过中间没抄水表的月份） */
+const prevWaterMap = computed<Record<string, PreviousWaterReading>>(() => {
+  const list = records.value
+  const index = list.findIndex((item) => Number(item.id) === recordId.value)
+  const map: Record<string, PreviousWaterReading> = {}
+  if (index < 0) return map
+  ;(list[index]?.items || []).forEach((item) => {
+    const prev = findPreviousWaterDesc(list, index + 1, item.room)
+    if (prev) map[item.room] = prev
+  })
+  return map
+})
 
 /** 水表读数说明 */
 const waterInfoText = (item: MeterItem) => {
-  if (!hasWaterMeter(item)) return '本次未抄水表，不计水费'
-  const prevWater = prevRecord.value?.items.find((entry) => entry.room === item.room)?.water
-  const prevText = prevWater !== undefined && prevWater !== null ? String(prevWater) : '—'
-  return `水表读数 ${item.water} 吨 · 上月 ${prevText} 吨`
+  const water = waterReadingOf(item)
+  if (water === null) return '本次未抄水表，不计水费'
+  const prev = prevWaterMap.value[item.room]
+  if (!prev) return `水表 ${water}吨 · 首次抄表，暂不计费`
+  const usage = Math.max(0, round2(water - prev.reading))
+  return `水表 ${water}吨 · 上次(${toShortMonth(prev.date)}) ${prev.reading}吨 · 用水 ${usage}吨`
 }
 
 /** 各房间费用明细：合计 = 基础费用（房租+垃圾费+楼梯灯费+网费+管理费）+ 水费 + 电费 */
@@ -214,18 +248,46 @@ const feesOf = (item: MeterItem) => {
   const tpl = roomTemplate(item.room)
   const rent = round2(tpl?.rent || 0)
   const price = Number(tpl?.price || 0)
+  const waterPrice = round2(tpl?.water || 0)
   const garbage = round2(tpl?.garbage || 0)
   const stairLight = round2(tpl?.stairLight || 0)
   const network = round2(tpl?.network || 0)
   const manage = round2(tpl?.manage || 0)
   const base = round2(rent + garbage + stairLight + network + manage)
+  const electricReading = electricReadingOf(item)
+  const electricCopied = electricReading !== null
+  const prevElectric = electricCopied ? prevElectricOf(item) : null
+  const electricPending = electricCopied && !prevElectric
   const diff = diffValue(item)
   const usage = diff !== null && diff > 0 ? diff : 0
-  const electric = round2(usage * price)
-  const waterCopied = hasWaterMeter(item)
-  const water = waterCopied ? round2(tpl?.water || 0) : 0
+  const electric = electricCopied && prevElectric ? round2(usage * price) : 0
+  const waterReading = waterReadingOf(item)
+  const waterCopied = waterReading !== null
+  const waterPrev = prevWaterMap.value[item.room] || null
+  const waterPending = waterReading !== null && !waterPrev
+  const waterUsage = waterReading !== null && waterPrev ? Math.max(0, round2(waterReading - waterPrev.reading)) : 0
+  const water = waterReading !== null ? round2(waterUsage * waterPrice) : 0
   const total = round2(base + water + electric)
-  return { rent, price, usage, electric, water, waterCopied, garbage, stairLight, network, manage, base, total }
+  return {
+    rent,
+    price,
+    usage,
+    electric,
+    electricCopied,
+    electricPending,
+    prevElectric,
+    waterPrice,
+    waterUsage,
+    water,
+    waterCopied,
+    waterPending,
+    garbage,
+    stairLight,
+    network,
+    manage,
+    base,
+    total,
+  }
 }
 
 const feeRows = (item: MeterItem) => {
@@ -245,10 +307,26 @@ const feeRows = (item: MeterItem) => {
   rows.push(
     {
       label: '水费',
-      text: fee.waterCopied ? `¥${formatAmount(fee.water)}` : '未抄水表，不计费',
-      className: fee.waterCopied ? '' : 'fee-row__value--muted',
+      text: !fee.waterCopied
+        ? '未抄水表，不计费'
+        : fee.waterPending
+          ? '首次抄表，暂不计费'
+          : fee.waterPrice > 0
+            ? `¥${formatAmount(fee.water)}`
+            : '未设置水费单价',
+      className: !fee.waterCopied || fee.waterPending || fee.waterPrice <= 0 ? 'fee-row__value--muted' : '',
     },
-    { label: '电费', text: `¥${formatAmount(fee.electric)}`, className: '' }
+    {
+      label: '电费',
+      text: !fee.electricCopied
+        ? '未抄电表，不计费'
+        : fee.electricPending
+          ? '首次抄表，暂不计费'
+          : fee.price > 0
+            ? `¥${formatAmount(fee.electric)}`
+            : '未设置电费单价',
+      className: !fee.electricCopied || fee.electricPending || fee.price <= 0 ? 'fee-row__value--muted' : '',
+    }
   )
   return rows
 }
@@ -333,8 +411,8 @@ const drawShareCanvas = (
 
   // 本月 / 上月 / 差额
   const cols = [
-    { label: currentMonthLabel.value, value: String(item.value) },
-    { label: prevMonthLabel.value, value: prevValue(item) },
+    { label: currentMonthLabel.value, value: electricReadingText(item) },
+    { label: prevElectricLabel(item), value: prevElectricText(item) },
     { label: '差额', value: diffText(item) },
   ]
   const colW = (width - pad * 2) / 3
@@ -584,11 +662,11 @@ const onDelete = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: $commonPadding $commonPadding 20rpx;
+  padding: $commonPadding $commonPadding $smallPadding;
   background: $color-bg;
   box-sizing: border-box;
   /* #ifdef APP-PLUS */
-  padding-bottom: 130rpx;
+  padding-bottom: calc($commonPadding * 5 + $smallPadding);
   /* #endif */
 }
 
@@ -599,7 +677,7 @@ const onDelete = () => {
   flex-direction: column;
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx 22rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
 
   &__meta {
@@ -640,7 +718,7 @@ const onDelete = () => {
 
 .room-card {
   box-sizing: border-box;
-  padding: 24rpx;
+  padding: $commonPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
@@ -669,7 +747,7 @@ const onDelete = () => {
   min-width: 180rpx;
   height: 96rpx;
   line-height: 96rpx;
-  padding: 0 24rpx;
+  padding: 0 $commonPadding;
   box-sizing: border-box;
   text-align: center;
   border-radius: $smallRadius;
@@ -684,7 +762,7 @@ const onDelete = () => {
   flex-direction: column;
   align-items: center;
   gap: 10rpx;
-  padding: 18rpx 8rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface;
 
@@ -701,6 +779,11 @@ const onDelete = () => {
     font-size: 36rpx;
     font-weight: 700;
     color: $text-title;
+
+    &--muted {
+      color: $text-weak;
+      font-weight: 500;
+    }
   }
 }
 
@@ -724,7 +807,7 @@ const onDelete = () => {
 }
 
 .water-info {
-  padding: 18rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: rgba(var(--theme-color-rgb), 0.08);
 
@@ -747,7 +830,7 @@ const onDelete = () => {
   flex-direction: column;
   border-radius: $smallRadius;
   background: $color-surface;
-  padding: 8rpx 18rpx;
+  padding: $smallPadding;
 }
 
 .fee-row {
@@ -783,7 +866,7 @@ const onDelete = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $theme-soft;
 
@@ -801,7 +884,7 @@ const onDelete = () => {
 }
 
 .empty-wrap {
-  padding-top: 80rpx;
+  padding-top: $commonPadding;
 }
 
 .share-bar {

@@ -42,17 +42,17 @@ const goBack = () => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 40rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 2);
   background: $color-bg;
   box-sizing: border-box;
 }
 
 .list {
-  padding-bottom: 40rpx;
+  padding-bottom: $commonPadding;
 }
 
 .note-item {
-  padding: 24rpx;
+  padding: $commonPadding;
   margin-bottom: 16rpx;
   background: $color-surface;
   border-radius: $smallRadius;
@@ -78,7 +78,7 @@ const goBack = () => {
   }
 
   &__checked {
-    padding: 2rpx 14rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: rgba(16, 172, 132, 0.1);
     font-size: 20rpx;

@@ -15,6 +15,8 @@ export interface HistorySet {
   r: number
   /** 纯计时组的时长，如 30s */
   tl?: string
+  /** 该组是否已完成（false 未完成以浅色展示；未记录时视为已完成） */
+  done?: boolean
   /** 热身组（训记 setType === '热'，记录里显示 1(热)） */
   warm?: boolean
   /** 本组完成后消耗的休息秒数 */

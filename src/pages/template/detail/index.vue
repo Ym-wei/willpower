@@ -169,7 +169,7 @@ onShow(async () => {
   &__main {
     flex: 1;
     min-width: 0;
-    padding: 24rpx;
+    padding: $commonPadding;
   }
 
   &__name {
@@ -189,7 +189,7 @@ onShow(async () => {
 
 .factor {
   margin: 12rpx 24rpx 4rpx;
-  padding: 20rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: $smallRadius;
   background: $color-surface;
 
@@ -230,14 +230,14 @@ onShow(async () => {
 }
 
 .list {
-  padding: 12rpx 24rpx 0;
+  padding: $smallPadding $commonPadding 0;
 }
 
 .mv {
   display: flex;
   align-items: flex-start;
   margin-bottom: 18rpx;
-  padding: 22rpx 20rpx;
+  padding: $commonPadding $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface;
 
@@ -308,7 +308,7 @@ onShow(async () => {
   margin-top: 14rpx;
 
   &__item {
-    padding: 6rpx 16rpx;
+    padding: $smallPadding;
     margin: 0 12rpx 12rpx 0;
     border-radius: 8rpx;
     background: $color-bg;
@@ -333,7 +333,7 @@ onShow(async () => {
 
 .footer {
   flex-shrink: 0;
-  padding: 16rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: $color-surface;
   border-top: 1rpx solid $color-border;
 

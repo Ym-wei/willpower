@@ -229,6 +229,10 @@ const goStats = () => {
   uni.navigateTo({ url: '/pages/stats/index' })
 }
 
+const goFitnessStats = () => {
+  uni.navigateTo({ url: '/pages/history/stats/index' })
+}
+
 const goMeter = () => {
   uni.navigateTo({ url: '/pages/meter/index' })
 }
@@ -465,8 +469,8 @@ const allGroups = [
     items: [
       {
         key: 'stats',
-        title: '统计报表',
-        desc: '看见坚持的轨迹',
+        title: '打卡统计',
+        desc: '意志力打卡的统计报表',
         icon: 'icon-tongji',
         iconBg: 'var(--color-secondary-soft)',
         iconColor: 'var(--color-secondary)',
@@ -505,6 +509,17 @@ const allGroups = [
         iconColor: 'var(--color-accent)',
         action: goHistory,
         plusAction: goHistory,
+        showPlus: false,
+      },
+      {
+        key: 'fitnessStats',
+        title: '健身统计',
+        desc: '训练趋势与肌群分布',
+        icon: 'icon-tongji',
+        iconBg: 'var(--theme-accent-soft)',
+        iconColor: 'var(--color-accent)',
+        action: goFitnessStats,
+        plusAction: goFitnessStats,
         showPlus: false,
       },
       {
@@ -583,7 +598,7 @@ const groups = computed(() => {
   min-height: 100vh;
   overflow: hidden;
   background: linear-gradient(180deg, $theme-soft 0%, $color-surface-soft 16%, $color-bg 34%, $color-surface 50%);
-  padding-bottom: 64rpx;
+  padding-bottom: calc($commonPadding * 2 + $smallPadding);
   box-sizing: border-box;
 
   // 极光背景层：静态多色柔光，onShow 时一次性扩散淡入
@@ -684,7 +699,7 @@ const groups = computed(() => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 32rpx;
+    padding: $commonPadding;
   }
 
   &__title {
@@ -724,7 +739,7 @@ const groups = computed(() => {
   margin: 0 24rpx 24rpx;
 
   &__head {
-    padding: 8rpx 8rpx 12rpx;
+    padding: $smallPadding;
   }
 
   &__title {
@@ -744,7 +759,7 @@ const groups = computed(() => {
   display: flex;
   align-items: center;
   min-height: 148rpx;
-  padding: 28rpx;
+  padding: $commonPadding;
   // 毛玻璃卡片：半透明 + 背景模糊（App 端自动降级为半透明白）
   background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.72);
   border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.78);
@@ -804,7 +819,7 @@ const groups = computed(() => {
 
   &__plus {
     margin-left: 16rpx;
-    padding: 8rpx 12rpx;
+    padding: $smallPadding;
     font-size: 52rpx;
     font-weight: 300;
     line-height: 1;
@@ -821,7 +836,7 @@ const groups = computed(() => {
   &__item {
     width: calc((100% - 32rpx) / 3);
     min-height: 138rpx;
-    padding: 16rpx 8rpx 14rpx;
+    padding: $smallPadding;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -932,7 +947,7 @@ const groups = computed(() => {
   margin-bottom: 16rpx;
   display: flex;
   align-items: center;
-  padding: 22rpx 20rpx;
+  padding: $commonPadding $smallPadding;
   border-radius: $smallRadius;
   border: 2rpx solid $color-border;
   background: $color-surface-soft;
@@ -975,14 +990,14 @@ const groups = computed(() => {
 }
 
 .inline-add {
-  padding: 20rpx;
+  padding: $smallPadding;
   margin-bottom: 16rpx;
   border-radius: $smallRadius;
   background: $color-bg;
 
   &__input {
     height: 76rpx;
-    padding: 0 20rpx;
+    padding: 0 $smallPadding;
     border-radius: $smallRadius;
     background: $color-surface;
     font-size: 28rpx;
@@ -1023,14 +1038,14 @@ const groups = computed(() => {
   }
 
   &__cancel {
-    padding: 12rpx 32rpx;
+    padding: $smallPadding $commonPadding;
     font-size: 26rpx;
     color: $text-muted;
   }
 
   &__confirm {
     margin-left: 16rpx;
-    padding: 12rpx 32rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: $theme-color;
     font-size: 26rpx;
@@ -1060,7 +1075,7 @@ const groups = computed(() => {
   width: 100%;
   min-height: 80rpx;
   margin-top: 20rpx;
-  padding: 20rpx 24rpx;
+  padding: $smallPadding $commonPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   font-size: 26rpx;
@@ -1081,7 +1096,7 @@ const groups = computed(() => {
   position: relative;
   z-index: 1;
   margin: 0 24rpx 24rpx;
-  padding: 32rpx 28rpx 28rpx;
+  padding: $commonPadding;
   border-radius: $smallRadius;
   background: rgba(var(--color-surface-rgb, 255, 255, 255), 0.82);
   border: 1rpx solid rgba(var(--color-surface-rgb, 255, 255, 255), 0.9);
@@ -1138,7 +1153,7 @@ const groups = computed(() => {
     align-items: center;
     width: 100%;
     height: 92rpx;
-    padding: 0 24rpx;
+    padding: 0 $commonPadding;
     box-sizing: border-box;
     background: $color-bg;
     border: 1rpx solid $color-border;

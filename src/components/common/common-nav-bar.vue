@@ -111,7 +111,9 @@ const _hasBack = computed(() => {
 }
 
 .app-mark {
-  padding-top: 28px;
+  height: 28px;
+
+  padding-top: 0;
 
   &.transparent {
     background: transparent;
@@ -170,7 +172,7 @@ const _hasBack = computed(() => {
   height: 100%;
   display: flex;
   align-items: center;
-  padding-right: 24rpx;
+  padding-right: $commonPadding;
   z-index: 2;
 }
 </style>

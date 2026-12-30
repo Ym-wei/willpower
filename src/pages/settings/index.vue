@@ -137,17 +137,17 @@ const onLogout = () => {
   background: $color-bg;
   box-sizing: border-box;
   padding-top: $commonPadding;
-  padding-bottom: 120rpx;
+  padding-bottom: calc($commonPadding * 5);
 }
 
 .content {
-  padding: 8rpx 24rpx 0;
+  padding: $smallPadding $commonPadding 0;
 }
 
 .status {
   display: flex;
   align-items: center;
-  padding: 26rpx;
+  padding: $commonPadding;
   border-radius: $smallRadius;
   background: $theme-soft;
   border: 1rpx solid $theme-line;
@@ -194,7 +194,7 @@ const onLogout = () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 26rpx;
+  padding: $commonPadding;
   margin-bottom: 24rpx;
   box-shadow: $card-shadow;
 
@@ -222,7 +222,7 @@ const onLogout = () => {
   display: flex;
   align-items: center;
   height: 88rpx;
-  padding: 0 20rpx;
+  padding: 0 $smallPadding;
   box-sizing: border-box;
   background: $color-bg;
   border: 1rpx solid $color-border;
@@ -258,7 +258,7 @@ const onLogout = () => {
 
 .tips {
   margin: 20rpx 0 26rpx;
-  padding: 18rpx 20rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   font-size: 23rpx;
@@ -274,6 +274,6 @@ const onLogout = () => {
   font-size: 22rpx;
   color: $text-muted;
   line-height: 1.6;
-  padding: 0 8rpx;
+  padding: 0 $smallPadding;
 }
 </style>

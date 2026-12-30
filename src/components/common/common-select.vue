@@ -196,7 +196,7 @@ const filterName = () => {
 .item {
   display: flex;
   justify-content: center;
-  padding: 20rpx 0;
+  padding: $smallPadding 0;
   margin-bottom: 10rpx;
   text-align: center;
   color: $text-color;
@@ -213,7 +213,7 @@ const filterName = () => {
 /* 弹窗标题区 */
 .select-head {
   position: relative;
-  padding: $commonPadding $commonPadding 20rpx;
+  padding: $commonPadding $commonPadding $smallPadding;
   background-color: $color-surface;
   border-bottom: 1rpx solid $border-color;
 

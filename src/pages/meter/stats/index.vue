@@ -175,7 +175,7 @@
           @click="openRoom(item.room)"
         >
           <text class="room-cell__badge" :style="roomStyle(item.room)">{{ item.room }}</text>
-          <text class="room-cell__latest">{{ item.latest }}</text>
+          <text class="room-cell__latest">{{ item.latest ?? '—' }}</text>
           <text class="room-cell__diff">{{ item.diffText }}</text>
           <view class="room-cell__foot">
             <text class="room-cell__total">累计 {{ item.usage }}</text>
@@ -197,6 +197,13 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { roomStyle } from '@/shared/utils/roomColors'
 import { getMeterRecords, getMeterTemplate, type MeterRecord, type MeterTemplateItem } from '@/shared/db'
+import {
+  calcWaterFee,
+  electricReadingOf,
+  findPreviousElectricAsc,
+  findPreviousWaterAsc,
+  waterReadingOf,
+} from '@/shared/utils/meterWater'
 
 const records = ref<MeterRecord[]>([])
 const template = ref<MeterTemplateItem[]>([])
@@ -217,7 +224,7 @@ const roomCompare = (a: string, b: string) => {
 
 interface RoomStat {
   room: string
-  latest: number
+  latest: number | null
   diff: number | null
   usage: number
   diffText: string
@@ -235,12 +242,13 @@ const roomStats = computed<RoomStat[]>(() => {
     const values: number[] = []
     records.value.forEach((record) => {
       const item = record.items.find((entry) => entry.room === room)
-      if (item) values.push(item.value)
+      const reading = electricReadingOf(item)
+      if (reading !== null) values.push(reading)
     })
-    const latest = values[0]
-    const oldest = values[values.length - 1]
-    const diff = values.length > 1 ? Math.round((latest - values[1]) * 100) / 100 : null
-    const usage = values.length > 1 ? Math.round((latest - oldest) * 100) / 100 : 0
+    const latest = values.length ? values[0] : null
+    const oldest = values.length ? values[values.length - 1] : null
+    const diff = values.length > 1 && latest !== null ? round2(latest - values[1]) : null
+    const usage = values.length > 1 && latest !== null && oldest !== null ? round2(latest - oldest) : 0
     return {
       room,
       latest,
@@ -275,8 +283,8 @@ interface TrendPoint {
 const CHART = { w: 620, h: 300, padL: 56, padR: 16, padT: 40, padB: 48 }
 
 /**
- * 近一年耗电量：每条记录相对上一条的用电量归属到本次抄表月份，
- * 取最近 12 个自然月按月小计，用于折线图展示。
+ * 近一年耗电量：每条记录相对最近一次非空电表读数的用电量归属到本次抄表月份，
+ * 本次电表为空或此前没有非空读数时暂不计算；取最近 12 个自然月按月小计，用于折线图展示。
  */
 const yearTrend = computed(() => {
   const sorted = records.value.slice().sort((a, b) => {
@@ -287,12 +295,13 @@ const yearTrend = computed(() => {
   const monthUsage = new Map<string, number>()
   for (let i = 1; i < sorted.length; i++) {
     const cur = sorted[i]
-    const prev = sorted[i - 1]
     let usage = 0
     cur.items.forEach((item) => {
-      const prevItem = prev.items.find((entry) => entry.room === item.room)
-      if (!prevItem) return
-      const diff = item.value - prevItem.value
+      const reading = electricReadingOf(item)
+      if (reading === null) return
+      const prev = findPreviousElectricAsc(sorted, i, item.room)
+      if (!prev) return
+      const diff = reading - prev.reading
       if (Number.isFinite(diff) && diff > 0) usage += diff
     })
     if (usage > 0) {
@@ -384,8 +393,10 @@ const formatAxisAmount = (value: number) => {
 }
 
 /**
- * 近一年收入：每条记录相对上一条的用电量按模板电费单价计电费，
+ * 近一年收入：每条记录相对最近一次非空电表读数的用电量按模板电费单价计电费，
+ * 电表为空或此前没有非空读数时暂不计算电费；
  * 加上基础费用（房租/垃圾费/楼梯灯费/网费/管理费）与水费，归属到本次抄表月份；
+ * 水费 = 本次用水量（本次水表读数 - 最近一次非空水表读数）× 水费单价（元/吨），
  * 电费成本按 ELECTRIC_COST_PER_KWH 元/度计算。
  */
 const incomeTrend = computed(() => {
@@ -393,8 +404,6 @@ const incomeTrend = computed(() => {
     const byDate = a.date.localeCompare(b.date)
     return byDate !== 0 ? byDate : a.id - b.id
   })
-  const tplMap = new Map(template.value.map((entry) => [entry.room, entry]))
-
   interface IncomeBucket {
     base: number
     water: number
@@ -402,10 +411,11 @@ const incomeTrend = computed(() => {
     cost: number
   }
   const monthMap = new Map<string, IncomeBucket>()
-
   for (let i = 1; i < sorted.length; i++) {
     const cur = sorted[i]
-    const prev = sorted[i - 1]
+    // 优先使用该条记录保存时的模板快照，历史月份按当时房租/单价计算
+    const tplList = cur.template?.length ? cur.template : template.value
+    const tplMap = new Map(tplList.map((entry) => [entry.room, entry]))
     const key = recordMonth(cur.date)
     const existing = monthMap.get(key)
     const bucket: IncomeBucket = existing || { base: 0, water: 0, electric: 0, cost: 0 }
@@ -413,8 +423,9 @@ const incomeTrend = computed(() => {
     cur.items.forEach((item) => {
       const tpl = tplMap.get(item.room)
       if (!tpl) return
-      const prevItem = prev.items.find((entry) => entry.room === item.room)
-      const diff = prevItem ? item.value - prevItem.value : 0
+      const electricReading = electricReadingOf(item)
+      const prevElectric = electricReading !== null ? findPreviousElectricAsc(sorted, i, item.room) : null
+      const diff = electricReading !== null && prevElectric ? electricReading - prevElectric.reading : 0
       const usage = Number.isFinite(diff) && diff > 0 ? diff : 0
       const base = round2(
         Number(tpl.rent || 0) +
@@ -423,12 +434,11 @@ const incomeTrend = computed(() => {
           Number(tpl.network || 0) +
           Number(tpl.manage || 0),
       )
-      const waterCopied =
-        item.water !== undefined &&
-        item.water !== null &&
-        Number.isFinite(Number(item.water)) &&
-        Number(item.water) > 0
-      const water = waterCopied ? round2(tpl.water || 0) : 0
+      const water = calcWaterFee(
+        waterReadingOf(item),
+        findPreviousWaterAsc(sorted, i, item.room),
+        Number(tpl.water || 0),
+      ).fee
       const electric = round2(usage * Number(tpl.price || 0))
       const cost = round2(usage * ELECTRIC_COST_PER_KWH)
       bucket.base = round2(bucket.base + base)
@@ -539,7 +549,7 @@ const goBack = () => {
 <style lang="scss" scoped>
 .page {
   min-height: calc(100vh - 140rpx);
-  padding: $commonPadding $commonPadding 80rpx;
+  padding: $commonPadding $commonPadding calc($commonPadding * 3);
   background: $color-bg;
   box-sizing: border-box;
 }
@@ -554,7 +564,7 @@ const goBack = () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 28rpx 0;
+    padding: $commonPadding 0;
     background: $color-surface;
     border-radius: $smallRadius;
     box-shadow: $card-shadow;
@@ -576,7 +586,7 @@ const goBack = () => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 24rpx;
+  padding: $commonPadding;
   box-shadow: $card-shadow;
   margin-bottom: 24rpx;
 
@@ -609,7 +619,7 @@ const goBack = () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 18rpx 0;
+    padding: $smallPadding 0;
     border-radius: $smallRadius;
     background: $color-surface-soft;
   }
@@ -725,14 +735,14 @@ const goBack = () => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 20rpx 18rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
 
   &__badge {
     align-self: flex-start;
-    padding: 4rpx 16rpx;
+    padding: $smallPadding;
     border-radius: $smallRadius;
     font-size: 26rpx;
     font-weight: 700;
@@ -757,7 +767,7 @@ const goBack = () => {
     align-items: center;
     justify-content: space-between;
     margin-top: 14rpx;
-    padding-top: 12rpx;
+    padding-top: $smallPadding;
     border-top: 1rpx solid $color-border;
   }
 
@@ -774,7 +784,7 @@ const goBack = () => {
 }
 
 .empty-wrap {
-  padding-top: 60rpx;
+  padding-top: $commonPadding;
 }
 
 /* ===== 近一年收入卡片 ===== */
@@ -798,7 +808,7 @@ const goBack = () => {
 
 .income-detail {
   margin-top: 20rpx;
-  padding-top: 18rpx;
+  padding-top: $smallPadding;
   border-top: 1rpx solid $color-border;
 
   &__head {
@@ -821,7 +831,7 @@ const goBack = () => {
 }
 
 .income-row {
-  padding: 18rpx 20rpx;
+  padding: $smallPadding;
   border-radius: $smallRadius;
   background: $color-surface-soft;
   margin-bottom: 12rpx;
@@ -865,7 +875,7 @@ const goBack = () => {
     align-items: center;
     justify-content: space-between;
     margin-top: 10rpx;
-    padding-top: 10rpx;
+    padding-top: $smallPadding;
     border-top: 1rpx dashed $color-border;
   }
 

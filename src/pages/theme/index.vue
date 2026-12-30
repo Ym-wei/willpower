@@ -186,15 +186,15 @@ onUnload(() => {
   background: $color-bg;
   box-sizing: border-box;
   padding-top: $commonPadding;
-  padding-bottom: 180rpx;
+  padding-bottom: calc($commonPadding * 8);
 }
 
 .content {
-  padding: 8rpx 24rpx 0;
+  padding: $smallPadding $commonPadding 0;
 }
 
 .preview {
-  padding: 26rpx;
+  padding: $commonPadding;
   border-radius: $smallRadius;
   background: $theme-soft;
   border: 1rpx solid $theme-line;
@@ -235,7 +235,7 @@ onUnload(() => {
   }
 
   &__surface {
-    padding: 24rpx;
+    padding: $commonPadding;
     border-radius: $smallRadius;
     background: $color-surface;
     border: 1rpx solid $color-border;
@@ -248,7 +248,7 @@ onUnload(() => {
   }
 
   &__btn {
-    padding: 14rpx 30rpx;
+    padding: $smallPadding $commonPadding;
     border-radius: 999rpx;
     background: $theme-gradient;
     color: #ffffff;
@@ -261,7 +261,7 @@ onUnload(() => {
   }
 
   &__accent {
-    padding: 8rpx 18rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: $accent-orange;
     color: #ffffff;
@@ -302,7 +302,7 @@ onUnload(() => {
 .card {
   background: $color-surface;
   border-radius: $smallRadius;
-  padding: 26rpx;
+  padding: $commonPadding;
   margin-bottom: 24rpx;
   box-shadow: $card-shadow;
 
@@ -407,7 +407,7 @@ onUnload(() => {
   font-size: 22rpx;
   color: $text-muted;
   line-height: 1.6;
-  padding: 0 8rpx;
+  padding: 0 $smallPadding;
 }
 
 .footer {
@@ -417,7 +417,7 @@ onUnload(() => {
   bottom: 0;
   display: flex;
   gap: 20rpx;
-  padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  padding: $smallPadding $commonPadding calc($smallPadding + env(safe-area-inset-bottom));
   background: $color-surface;
   border-top: 1rpx solid $color-border;
   box-shadow: 0 -4rpx 16rpx rgba(17, 24, 39, 0.05);

@@ -453,7 +453,7 @@ $chevron: #b1b1b1;
     position: relative;
     display: flex;
     align-items: center;
-    padding: 28rpx 28rpx 16rpx 32rpx;
+    padding: $commonPadding $commonPadding $smallPadding $commonPadding;
   }
 
   &__chevron {
@@ -487,7 +487,7 @@ $chevron: #b1b1b1;
     height: 34rpx;
     line-height: 34rpx;
     margin-left: 12rpx;
-    padding: 0 12rpx;
+    padding: 0 $smallPadding;
     border-radius: 17rpx;
     background: #e4e7ec;
     font-size: 22rpx;
@@ -519,13 +519,13 @@ $chevron: #b1b1b1;
   display: flex;
   flex-direction: column;
   gap: 16rpx;
-  padding: 4rpx 28rpx 14rpx;
+  padding: $smallPadding $commonPadding;
 }
 
 .tpl-row {
   display: flex;
   align-items: center;
-  padding: 24rpx 22rpx 24rpx 28rpx;
+  padding: $commonPadding;
   border-radius: 24rpx;
   background: $card-bg;
   box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.03);
@@ -559,7 +559,7 @@ $chevron: #b1b1b1;
   &__meta {
     flex-shrink: 0;
     margin-left: 16rpx;
-    padding: 4rpx 16rpx;
+    padding: $smallPadding;
     border-radius: 999rpx;
     background: #e8f1ff;
     font-size: 21rpx;
@@ -632,7 +632,7 @@ $chevron: #b1b1b1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20rpx;
-  padding: 20rpx 30rpx 10rpx;
+  padding: $smallPadding $commonPadding;
   box-sizing: border-box;
 }
 
@@ -651,7 +651,7 @@ $chevron: #b1b1b1;
   z-index: 2;
   min-width: 30rpx;
   height: 32rpx;
-  padding: 0 6rpx;
+  padding: 0 $smallPadding;
   border-radius: 8rpx;
   background: #8e8e93;
   color: #ffffff;
@@ -665,7 +665,7 @@ $chevron: #b1b1b1;
   right: 12rpx;
   top: 10rpx;
   z-index: 2;
-  padding: 4rpx 14rpx;
+  padding: $smallPadding;
   border-radius: 999rpx;
   background: rgba(0, 122, 255, 0.12);
   color: #007aff;
@@ -753,7 +753,7 @@ $chevron: #b1b1b1;
 
 /* ===== 文件夹空态 ===== */
 .folder__empty {
-  padding: 10rpx 40rpx 26rpx;
+  padding: $smallPadding $commonPadding $commonPadding;
   font-size: 26rpx;
   color: $body-gray;
 }
@@ -767,7 +767,7 @@ $chevron: #b1b1b1;
   display: flex;
   align-items: center;
   height: 84rpx;
-  padding: 0 30rpx 0 24rpx;
+  padding: 0 $commonPadding;
   border-radius: 42rpx;
   background: #2c2c2e;
   box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.25);
@@ -806,12 +806,12 @@ $chevron: #b1b1b1;
   width: 600rpx;
   max-height: 80vh;
   overflow-y: auto;
-  padding: 10rpx 0;
+  padding: $smallPadding 0;
   border-radius: 36rpx;
   background: #ffffff;
 
   &__title {
-    padding: 24rpx 36rpx 18rpx;
+    padding: $commonPadding $commonPadding $smallPadding;
     text-align: center;
     font-size: 30rpx;
     color: #8e8e93;
@@ -850,7 +850,7 @@ $chevron: #b1b1b1;
 
 .prompt-card {
   width: 600rpx;
-  padding: 40rpx 34rpx 30rpx;
+  padding: $commonPadding;
   box-sizing: border-box;
   border-radius: 36rpx;
   background: #ffffff;
@@ -866,7 +866,7 @@ $chevron: #b1b1b1;
   &__input {
     margin-top: 34rpx;
     height: 92rpx;
-    padding: 0 26rpx;
+    padding: 0 $commonPadding;
     border-radius: 20rpx;
     background: #f0f0f3;
     font-size: 34rpx;

@@ -240,7 +240,7 @@ const change = debounce((veiryPrev) => {
 
 .input-box {
   flex: 1;
-  padding: 8rpx 10rpx;
+  padding: $smallPadding;
 }
 .inp {
   width: 100%;

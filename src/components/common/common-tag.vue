@@ -43,7 +43,7 @@ const props = defineProps({
 .tag {
   display: inline-flex;
   color: #fff;
-  padding: 4rpx 16rpx;
+  padding: $smallPadding;
   border-radius: 6rpx;
   font-size: 24rpx;
 
@@ -68,7 +68,7 @@ const props = defineProps({
   }
   &.default {
     height: 60rpx;
-    padding: 13rpx 18rpx;
+    padding: $smallPadding;
     font-size: $fontSize-default;
     background-color: $color-surface-soft;
     border-radius: 30rpx;

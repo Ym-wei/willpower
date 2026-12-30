@@ -1,65 +1,137 @@
 <template>
+  <!-- 日期展示框：外部直接 v-model 绑定；日期范围则读写 dateObj 的 startKey / endKey -->
+  <view v-if="showField" class="dp-field">
+    <view
+      class="dp-field__box"
+      :class="{ 'dp-field__box--empty': !hasValue }"
+      @click="open"
+    >
+      <text class="dp-field__value">{{ displayValue }}</text>
+      <text class="dp-field__icon iconfont icon-riqi" />
+    </view>
+    <view v-if="clearable && hasValue" class="dp-field__clear" @click.stop="clearValue">×</view>
+  </view>
+
   <common-popup
     ref="popupRef"
-    title="选择日期"
-    height="1020rpx"
+    :title="popupTitle"
+    :height="popupHeight"
     :has-close-btn="false"
     :show-bottom="true"
     @close="onClose"
   >
     <view class="dp">
-      <!-- 快捷日期 -->
-      <view class="dp__quick">
+      <!-- 快捷日期仅单日模式 -->
+      <view v-if="isSingleDate" class="dp__quick">
         <view
           v-for="quick in quickList"
           :key="quick.label"
           class="dp__quick-item"
-          :class="{ 'dp__quick-item--on': value === quick.value }"
+          :class="{ 'dp__quick-item--on': pendingValue === quick.value }"
           @click="pickDate(quick.value)"
         >
           {{ quick.label }}
         </view>
       </view>
 
-      <!-- 月份切换 -->
-      <view class="dp__head">
-        <view class="dp__nav" @click="changeMonth(-1)">‹</view>
-        <text class="dp__month">{{ monthTitle }}</text>
-        <view class="dp__nav" @click="changeMonth(1)">›</view>
-      </view>
-
-      <!-- 星期表头 + 日期网格：支持左右滑动切换月份 -->
-      <view
-        class="dp__body"
-        @touchstart="onTouchStart"
-        @touchmove="onTouchMove"
-        @touchend="onTouchEnd"
-        @touchcancel="onTouchEnd"
-      >
-        <view ref="slideRef" class="dp__slide">
-          <view class="dp__week">
-            <text v-for="week in WEEK_LABELS" :key="week" class="dp__week-item">{{ week }}</text>
-          </view>
-
-          <!-- 日期网格 -->
-          <view class="dp__grid">
-            <view v-for="(cell, index) in cells" :key="index" class="dp__cell">
-              <view
-                v-if="cell"
-                class="dp__day"
-                :class="{
-                  'dp__day--selected': cell.date === value,
-                  'dp__day--today': cell.date === todayStr,
-                }"
-                @click="pickDate(cell.date)"
-              >
-                {{ cell.day }}
-              </view>
-            </view>
-          </view>
+      <!-- 日期范围：起止日期概览 -->
+      <view v-if="isRange" class="dp__range">
+        <view class="dp__range-item" :class="{ 'dp__range-item--active': rangeStep === 'start' }">
+          <text class="dp__range-label">开始日期</text>
+          <text class="dp__range-value" :class="{ 'dp__range-value--empty': !pendingStart }">
+            {{ pendingStart || '请选择' }}
+          </text>
+        </view>
+        <text class="dp__range-sep">-</text>
+        <view class="dp__range-item" :class="{ 'dp__range-item--active': rangeStep === 'end' }">
+          <text class="dp__range-label">结束日期</text>
+          <text class="dp__range-value" :class="{ 'dp__range-value--empty': !pendingEnd }">
+            {{ pendingEnd || '请选择' }}
+          </text>
         </view>
       </view>
 
+      <!-- 切换标题 -->
+      <view class="dp__head">
+        <view class="dp__nav" @click="changePanel(-1)">‹</view>
+        <text class="dp__month">{{ panelTitle }}</text>
+        <view class="dp__nav" @click="changePanel(1)">›</view>
+      </view>
+
+      <!-- 日期 / 日期范围 -->
+      <template v-if="isDateLike">
+        <view class="dp__week">
+          <text v-for="week in WEEK_LABELS" :key="week" class="dp__week-item">{{ week }}</text>
+        </view>
+
+        <swiper
+          class="dp__swiper"
+          :current="monthSwiperCurrent"
+          :duration="monthSwiperDuration"
+          @change="onMonthSwiperChange"
+        >
+          <swiper-item v-for="slot in TRIPLE_SWIPER_SLOTS" :key="slot" class="dp__swiper-item">
+            <view class="dp__grid">
+              <view v-for="(cell, index) in monthPanels[slot].cells" :key="index" class="dp__cell">
+                <view
+                  v-if="cell"
+                  class="dp__day"
+                  :class="dayClass(cell.date)"
+                  @click="onDayClick(cell.date)"
+                >
+                  {{ cell.day }}
+                </view>
+              </view>
+            </view>
+          </swiper-item>
+        </swiper>
+      </template>
+
+      <!-- 月份选择 -->
+      <swiper
+        v-else-if="isMonth"
+        class="dp__swiper dp__swiper--options"
+        :current="yearSwiperCurrent"
+        :duration="yearSwiperDuration"
+        @change="onYearSwiperChange"
+      >
+        <swiper-item v-for="slot in TRIPLE_SWIPER_SLOTS" :key="slot" class="dp__swiper-item">
+          <view class="dp__option-grid">
+            <view v-for="month in monthYearPanels[slot].months" :key="month" class="dp__option-cell">
+              <view
+                class="dp__option"
+                :class="monthOptionClass(monthYearPanels[slot].year, month)"
+                @click="pickMonth(monthYearPanels[slot].year, month)"
+              >
+                {{ month }}月
+              </view>
+            </view>
+          </view>
+        </swiper-item>
+      </swiper>
+
+      <!-- 年份选择 -->
+      <swiper
+        v-else
+        class="dp__swiper dp__swiper--options dp__swiper--years"
+        :current="decadeSwiperCurrent"
+        :duration="decadeSwiperDuration"
+        @change="onDecadeSwiperChange"
+      >
+        <swiper-item v-for="slot in TRIPLE_SWIPER_SLOTS" :key="slot" class="dp__swiper-item">
+          <view class="dp__option-grid dp__option-grid--years">
+            <view v-for="year in decadePanels[slot].years" :key="year" class="dp__option-cell">
+              <view
+                class="dp__option"
+                :class="yearOptionClass(year)"
+                @click="pickYear(year)"
+              >
+                {{ year }}
+              </view>
+            </view>
+          </view>
+        </swiper-item>
+      </swiper>
     </view>
 
     <!-- 操作按钮固定在弹层底部 -->
@@ -74,43 +146,275 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { addMonth, buildMonthCells, getMonthTitle, getToday, parseDate } from '@/shared/utils/calendar'
+import { addMonth, buildMonthCells, getMonthTitle, getToday, pad2, parseDate } from '@/shared/utils/calendar'
+import { TRIPLE_SWIPER_SLOTS, useTripleSwiper } from '@/shared/utils/tripleSwiper'
 
+type PickerType = 'date' | 'month' | 'year' | 'daterange'
+
+const props = defineProps({
+  /** date 单日 / month 月份 / year 年份 / daterange 日期范围 */
+  type: {
+    type: String,
+    default: 'date',
+  },
+  /** 已选值，格式随 type：YYYY-MM-DD、YYYY-MM、YYYY */
+  modelValue: {
+    type: String,
+    default: '',
+  },
+  placeholder: {
+    type: String,
+    default: '',
+  },
+  clearable: {
+    type: Boolean,
+    default: true,
+  },
+  /** 日期范围使用的对象，例如表单行对象 */
+  dateObj: {
+    type: Object,
+    default: null,
+  },
+  /** dateObj 中保存开始日期的字段名 */
+  startKey: {
+    type: String,
+    default: 'start',
+  },
+  /** 日期范围中保存结束日期的字段名 */
+  endKey: {
+    type: String,
+    default: 'end',
+  },
+  /** 最小可选日期 YYYY-MM-DD，空表示不限制 */
+  minDate: {
+    type: String,
+    default: '',
+  },
+  /** 最大可选日期 YYYY-MM-DD，空表示不限制 */
+  maxDate: {
+    type: String,
+    default: '',
+  },
+  /** 是否渲染默认展示框；false 时只保留弹层，可通过 ref.open() 打开 */
+  showField: {
+    type: Boolean,
+    default: true,
+  },
+})
+
+const emits = defineEmits<{
+  (e: 'update:modelValue', value: string): void
+  (e: 'update:dateObj', value: Record<string, any>): void
+  (e: 'close'): void
+}>()
+
+const PICKER_TYPES: PickerType[] = ['date', 'month', 'year', 'daterange']
+const POPUP_TITLES: Record<PickerType, string> = {
+  date: '选择日期',
+  month: '选择月份',
+  year: '选择年份',
+  daterange: '选择日期范围',
+}
+const DEFAULT_PLACEHOLDERS: Record<PickerType, string> = {
+  date: '选择日期',
+  month: '选择月份',
+  year: '选择年份',
+  daterange: '选择日期范围',
+}
 const WEEK_LABELS = ['日', '一', '二', '三', '四', '五', '六']
-
-const emits = defineEmits(['confirm', 'close'])
+/** 左右各预置一项，供 swiper 左右滑动 */
+const MONTH_OFFSETS = [-1, 0, 1]
+const YEAR_OFFSETS = [-1, 0, 1]
+const DECADE_OFFSETS = [-10, 0, 10]
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1)
 
 const popupRef = ref<any>(null)
-const value = ref('')
+/** 弹层内正在选择的单值（单日 / 月份 / 年份） */
+const pendingValue = ref('')
+/** 日期范围草稿 */
+const pendingStart = ref('')
+const pendingEnd = ref('')
 const todayStr = ref(getToday())
+const todayMonth = computed(() => todayStr.value.slice(0, 7))
+const todayYear = computed(() => todayStr.value.slice(0, 4))
 /** 当前展示的月份，格式 YYYY-MM */
-const viewMonth = ref(todayStr.value.slice(0, 7))
+const viewMonth = ref(todayMonth.value)
+/** 月份选择当前展示的年份 */
+const viewYear = ref(Number(todayYear.value))
+/** 年份选择当前展示的年代起始年，如 2020 */
+const viewDecade = ref(Math.floor(Number(todayYear.value) / 10) * 10)
+/** 直接修改 dateObj 时，用于触发自身的展示刷新 */
+const rangeVersion = ref(0)
 
-const monthTitle = computed(() => getMonthTitle(viewMonth.value))
-const cells = computed(() => buildMonthCells(viewMonth.value))
+const pickerType = computed<PickerType>(() =>
+  PICKER_TYPES.includes(props.type as PickerType) ? (props.type as PickerType) : 'date',
+)
+const isRange = computed(() => pickerType.value === 'daterange')
+const isMonth = computed(() => pickerType.value === 'month')
+const isYear = computed(() => pickerType.value === 'year')
+const isDateLike = computed(() => !isMonth.value && !isYear.value)
+const isSingleDate = computed(() => !isMonth.value && !isYear.value && !isRange.value)
+
+const popupTitle = computed(() => POPUP_TITLES[pickerType.value])
+const popupHeight = computed(() => {
+  if (isMonth.value) return '820rpx'
+  if (isYear.value) return '700rpx'
+  if (isRange.value) return '1080rpx'
+  return '1080rpx'
+})
+
+const readRangeField = (key: string) => {
+  // 依赖 rangeVersion，保证非响应式对象被组件写入后也能刷新展示
+  rangeVersion.value
+  const obj = props.dateObj as Record<string, any> | null
+  const raw = obj ? String(obj[key] ?? '') : ''
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : ''
+}
+
+const rangeStart = computed(() => readRangeField(props.startKey))
+const rangeEnd = computed(() => readRangeField(props.endKey))
+const rangeText = computed(() => {
+  const start = rangeStart.value
+  const end = rangeEnd.value
+  if (start && end) return `${start} - ${end}`
+  return start || end || ''
+})
+const hasValue = computed(() =>
+  isRange.value ? Boolean(rangeStart.value || rangeEnd.value) : Boolean(props.modelValue),
+)
+const displayPlaceholder = computed(() => props.placeholder || DEFAULT_PLACEHOLDERS[pickerType.value])
+const displayValue = computed(() => {
+  const text = isRange.value ? rangeText.value : props.modelValue
+  return text || displayPlaceholder.value
+})
+
+const panelTitle = computed(() => {
+  if (isMonth.value) return `${viewYear.value}年`
+  if (isYear.value) return `${viewDecade.value}年 - ${viewDecade.value + 9}年`
+  return getMonthTitle(viewMonth.value)
+})
+
+const monthPanels = computed(() =>
+  MONTH_OFFSETS.map((offset) => {
+    const month = addMonth(viewMonth.value, offset)
+    return { month, cells: buildMonthCells(month) }
+  }),
+)
+
+const monthYearPanels = computed(() =>
+  YEAR_OFFSETS.map((offset) => ({
+    year: viewYear.value + offset,
+    months: MONTH_OPTIONS,
+  })),
+)
+
+const decadePanels = computed(() =>
+  DECADE_OFFSETS.map((offset) => {
+    const start = viewDecade.value + offset
+    return {
+      start,
+      years: Array.from({ length: 10 }, (_, index) => start + index),
+    }
+  }),
+)
+
+const {
+  current: monthSwiperCurrent,
+  duration: monthSwiperDuration,
+  onChange: onMonthSwiperChange,
+} = useTripleSwiper((direction) => {
+  viewMonth.value = addMonth(viewMonth.value, direction)
+})
+
+const {
+  current: yearSwiperCurrent,
+  duration: yearSwiperDuration,
+  onChange: onYearSwiperChange,
+} = useTripleSwiper((direction) => {
+  viewYear.value += direction
+})
+
+const {
+  current: decadeSwiperCurrent,
+  duration: decadeSwiperDuration,
+  onChange: onDecadeSwiperChange,
+} = useTripleSwiper((direction) => {
+  viewDecade.value += direction * 10
+})
 
 const shiftDate = (days: number) => {
   const date = parseDate(todayStr.value)
   date.setDate(date.getDate() + days)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
-const quickList = computed(() => [
-  { label: '今天', value: todayStr.value },
-  { label: '昨天', value: shiftDate(-1) },
-  { label: '前天', value: shiftDate(-2) },
-])
+/** 向前 / 向后推自然月，遇到月末自动取目标月最后一天（如 3 月 31 日 → 2 月 28/29 日） */
+const shiftMonthDate = (months: number) => {
+  const base = parseDate(todayStr.value)
+  const target = new Date(base.getFullYear(), base.getMonth() + months, 1)
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  const day = Math.min(base.getDate(), lastDay)
+  return `${target.getFullYear()}-${pad2(target.getMonth() + 1)}-${pad2(day)}`
+}
+
+const MIN_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const minLimit = computed(() => (MIN_DATE_RE.test(props.minDate) ? props.minDate : ''))
+const maxLimit = computed(() => (MIN_DATE_RE.test(props.maxDate) ? props.maxDate : ''))
+
+const isDisabledDate = (dateStr: string) => {
+  if (!MIN_DATE_RE.test(dateStr)) return false
+  if (minLimit.value && dateStr < minLimit.value) return true
+  if (maxLimit.value && dateStr > maxLimit.value) return true
+  return false
+}
+
+const clampDate = (dateStr: string) => {
+  let next = dateStr
+  if (maxLimit.value && next > maxLimit.value) next = maxLimit.value
+  if (minLimit.value && next < minLimit.value) next = minLimit.value
+  return next
+}
+
+const quickList = computed(() =>
+  [
+    { label: '今天', value: todayStr.value },
+    { label: '昨天', value: shiftDate(-1) },
+    { label: '前天', value: shiftDate(-2) },
+    { label: '3天前', value: shiftDate(-3) },
+    { label: '一周前', value: shiftDate(-7) },
+    { label: '一个月前', value: shiftMonthDate(-1) },
+  ].filter((item) => !isDisabledDate(item.value)),
+)
 
 const syncMonth = (dateStr: string) => {
   if (/^\d{4}-\d{2}/.test(dateStr)) viewMonth.value = dateStr.slice(0, 7)
 }
 
-/** 打开日历，可传入当前已选日期 */
+/** 打开选择器；单日 / 月份 / 年份读取 v-model，日期范围读取 dateObj */
 const open = (dateStr?: string) => {
   todayStr.value = getToday()
-  value.value = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : todayStr.value
-  syncMonth(value.value)
+
+  if (isRange.value) {
+    const start = rangeStart.value
+    const end = rangeEnd.value
+    pendingStart.value = start || end ? clampDate(start || end) : ''
+    pendingEnd.value = start && end ? clampDate(end) : ''
+    syncMonth(pendingStart.value || clampDate(todayStr.value))
+  } else if (isMonth.value) {
+    const initial = dateStr ?? props.modelValue
+    pendingValue.value = initial && /^\d{4}-\d{2}$/.test(initial) ? initial : todayMonth.value
+    viewYear.value = Number(pendingValue.value.slice(0, 4))
+  } else if (isYear.value) {
+    const initial = dateStr ?? props.modelValue
+    pendingValue.value = initial && /^\d{4}$/.test(initial) ? initial : todayYear.value
+    viewDecade.value = Math.floor(Number(pendingValue.value) / 10) * 10
+  } else {
+    const initial = dateStr ?? props.modelValue
+    const fallback = clampDate(todayStr.value)
+    pendingValue.value = initial && MIN_DATE_RE.test(initial) ? clampDate(initial) : fallback
+    syncMonth(pendingValue.value)
+  }
+
   popupRef.value?.open()
 }
 
@@ -122,102 +426,126 @@ const onClose = () => {
   emits('close')
 }
 
-const changeMonth = (delta: number) => {
-  viewMonth.value = addMonth(viewMonth.value, delta)
-}
-
-/** 水平滑动超过该距离（px）即切换月份 */
-const SWIPE_THRESHOLD = 40
-/** 拖动位移上限（px） */
-const DRAG_MAX = 110
-/** 移动超过该距离（px）才判定滑动方向 */
-const DIRECTION_LOCK = 8
-
-/** 滑动状态全部用普通变量，不进入响应式，避免拖动时每帧重渲染整个日历网格 */
-const slideRef = ref<any>(null)
-let startX = 0
-let startY = 0
-let dragX = 0
-let axis: '' | 'h' | 'v' = ''
-let dragging = false
-/** 最近一次滑动结束的时间戳，用于忽略滑动后误触发的日期点击 */
-let lastSwipeAt = 0
-let rafId = 0
-
-/** 直接操作滑动层 DOM 的 transform（H5 / App-Vue 等有 DOM 的端生效，其余端静默跳过） */
-const setSlideX = (x: number, animate: boolean) => {
-  const target: any = slideRef.value
-  const el = target?.$el || target
-  if (!el || !el.style) return
-  el.style.transition = animate ? 'transform 0.18s ease' : 'none'
-  el.style.transform = `translateX(${x}px)`
-}
-
-/** 每帧只写入一次位移 */
-const flushSlide = () => {
-  rafId = 0
-  setSlideX(dragX, false)
-}
-
-const onTouchStart = (e: any) => {
-  const touch = e.touches?.[0]
-  if (!touch) return
-  startX = touch.clientX
-  startY = touch.clientY
-  axis = ''
-  dragging = false
-  dragX = 0
-  // 若上次回弹动画还没结束，立即归零，避免拖拽从偏移位置开始
-  if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
-  rafId = 0
-  setSlideX(0, false)
-}
-
-const onTouchMove = (e: any) => {
-  const touch = e.touches?.[0]
-  if (!touch) return
-  const dx = touch.clientX - startX
-  const dy = touch.clientY - startY
-  if (!axis) {
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < DIRECTION_LOCK) return
-    axis = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
-  }
-  if (axis !== 'h') return
-  dragging = true
-  dragX = Math.max(-DRAG_MAX, Math.min(DRAG_MAX, dx))
-  if (rafId) return
-  if (typeof requestAnimationFrame === 'function') {
-    rafId = requestAnimationFrame(flushSlide)
-  } else {
-    flushSlide()
-  }
-}
-
-const onTouchEnd = () => {
-  if (axis === 'h' && dragging) {
-    if (Math.abs(dragX) > DIRECTION_LOCK) lastSwipeAt = Date.now()
-    // 右滑看上月，左滑看下月
-    if (dragX >= SWIPE_THRESHOLD) changeMonth(-1)
-    else if (dragX <= -SWIPE_THRESHOLD) changeMonth(1)
-  }
-  if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
-  rafId = 0
-  axis = ''
-  dragging = false
-  dragX = 0
-  // 松手后回弹到中间
-  setSlideX(0, true)
+const changePanel = (delta: number) => {
+  if (isMonth.value) viewYear.value += delta
+  else if (isYear.value) viewDecade.value += delta * 10
+  else viewMonth.value = addMonth(viewMonth.value, delta)
 }
 
 const pickDate = (dateStr: string) => {
-  // 滑动结束后短时间内忽略误触发的点击
-  if (Date.now() - lastSwipeAt < 300) return
-  value.value = dateStr
+  if (isDisabledDate(dateStr)) return
+  pendingValue.value = dateStr
   syncMonth(dateStr)
 }
 
+const pickMonth = (year: number, month: number) => {
+  pendingValue.value = `${year}-${pad2(month)}`
+}
+
+const pickYear = (year: number) => {
+  pendingValue.value = String(year)
+}
+
+const monthOptionClass = (year: number, month: number) => {
+  const value = `${year}-${pad2(month)}`
+  const on = pendingValue.value === value
+  return {
+    'dp__option--on': on,
+    'dp__option--today': !on && todayMonth.value === value,
+  }
+}
+
+const yearOptionClass = (year: number) => {
+  const value = String(year)
+  const on = pendingValue.value === value
+  return {
+    'dp__option--on': on,
+    'dp__option--today': !on && todayYear.value === value,
+  }
+}
+
+const rangeStep = computed(() => {
+  if (!pendingStart.value) return 'start'
+  if (!pendingEnd.value) return 'end'
+  return ''
+})
+
+/** 日期范围：第一次点选开始日期，第二次点选结束日期；再点则重新开始 */
+const pickRangeDate = (dateStr: string) => {
+  if (isDisabledDate(dateStr)) return
+  if (!pendingStart.value || pendingEnd.value) {
+    pendingStart.value = dateStr
+    pendingEnd.value = ''
+  } else if (dateStr < pendingStart.value) {
+    pendingEnd.value = pendingStart.value
+    pendingStart.value = dateStr
+  } else {
+    pendingEnd.value = dateStr
+  }
+  syncMonth(dateStr)
+}
+
+const rangeDayClass = (dateStr: string) => {
+  const start = pendingStart.value
+  const end = pendingEnd.value
+  const disabled = isDisabledDate(dateStr)
+  const selected = !disabled && (dateStr === start || dateStr === end)
+  const inRange = !disabled && Boolean(start && end && dateStr > start && dateStr < end)
+  return {
+    'dp__day--disabled': disabled,
+    'dp__day--selected': selected,
+    'dp__day--in-range': inRange,
+    'dp__day--today': !disabled && !selected && !inRange && dateStr === todayStr.value,
+  }
+}
+
+const dayClass = (dateStr: string) => {
+  if (isRange.value) return rangeDayClass(dateStr)
+  const disabled = isDisabledDate(dateStr)
+  const selected = !disabled && dateStr === pendingValue.value
+  return {
+    'dp__day--disabled': disabled,
+    'dp__day--selected': selected,
+    'dp__day--today': !disabled && dateStr === todayStr.value,
+  }
+}
+
+const onDayClick = (dateStr: string) => {
+  if (isRange.value) pickRangeDate(dateStr)
+  else pickDate(dateStr)
+}
+
+const clearValue = () => {
+  if (isRange.value) {
+    const obj = props.dateObj as Record<string, any> | null
+    if (!obj) return
+    obj[props.startKey] = ''
+    obj[props.endKey] = ''
+    rangeVersion.value += 1
+    emits('update:dateObj', obj)
+    return
+  }
+  emits('update:modelValue', '')
+}
+
 const confirm = () => {
-  emits('confirm', value.value)
+  if (isRange.value) {
+    let start = pendingStart.value
+    let end = pendingEnd.value
+    // 只选了一个日期时按单日范围处理
+    if (start && !end) end = start
+    if (!start && end) start = end
+    const obj = props.dateObj as Record<string, any> | null
+    if (obj) {
+      obj[props.startKey] = start
+      obj[props.endKey] = end
+      rangeVersion.value += 1
+      emits('update:dateObj', obj)
+    }
+    close()
+    return
+  }
+  emits('update:modelValue', pendingValue.value)
   close()
 }
 
@@ -225,20 +553,78 @@ defineExpose({ open, close })
 </script>
 
 <style lang="scss" scoped>
+.dp-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+
+  &__box {
+    flex: 1;
+    min-width: 0;
+    height: 76rpx;
+    padding: 0 $commonPadding;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12rpx;
+    background: $color-bg;
+    border-radius: $smallRadius;
+    box-sizing: border-box;
+
+    &--empty {
+      .dp-field__value {
+        color: $text-weak;
+      }
+    }
+  }
+
+  &__value {
+    flex: 1;
+    min-width: 0;
+    font-size: 28rpx;
+    color: $text-title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    font-size: 30rpx;
+    color: $text-muted;
+  }
+
+  &__clear {
+    width: 48rpx;
+    height: 48rpx;
+    line-height: 44rpx;
+    text-align: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: $color-bg;
+    font-size: 30rpx;
+    color: $text-muted;
+  }
+}
+
 .dp {
   display: flex;
   flex-direction: column;
 
   &__quick {
     display: flex;
-    gap: 16rpx;
+    flex-wrap: wrap;
+    gap: 12rpx;
     margin-bottom: 18rpx;
   }
 
   &__quick-item {
-    flex: 1;
-    height: 64rpx;
-    line-height: 64rpx;
+    width: calc((100% - 24rpx) / 3);
+    height: 60rpx;
+    line-height: 58rpx;
+    box-sizing: border-box;
     text-align: center;
     font-size: 25rpx;
     color: $text-body;
@@ -252,6 +638,56 @@ defineExpose({ open, close })
       background: $theme-soft;
       border-color: $theme-line;
     }
+  }
+
+  &__range {
+    display: flex;
+    align-items: center;
+    gap: 10rpx;
+    margin-bottom: 14rpx;
+  }
+
+  &__range-item {
+    flex: 1;
+    min-width: 0;
+    padding: $smallPadding $commonPadding;
+    background: $color-surface-soft;
+    border: 1rpx solid $color-border;
+    border-radius: $smallRadius;
+    box-sizing: border-box;
+
+    &--active {
+      background: $theme-soft;
+      border-color: $theme-line;
+    }
+  }
+
+  &__range-label {
+    display: block;
+    font-size: 22rpx;
+    color: $text-muted;
+  }
+
+  &__range-value {
+    display: block;
+    margin-top: 4rpx;
+    font-size: 26rpx;
+    font-weight: 500;
+    color: $text-title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &--empty {
+      color: $text-weak;
+      font-weight: 400;
+    }
+  }
+
+  &__range-sep {
+    flex-shrink: 0;
+    font-size: 24rpx;
+    color: $text-muted;
   }
 
   &__head {
@@ -278,16 +714,6 @@ defineExpose({ open, close })
     color: $text-title;
   }
 
-  &__body {
-    overflow: hidden;
-    // H5：允许纵向滚动，横向手势交给脚本处理
-    touch-action: pan-y;
-  }
-
-  &__slide {
-    will-change: transform;
-  }
-
   &__week {
     display: flex;
     margin-bottom: 6rpx;
@@ -302,9 +728,27 @@ defineExpose({ open, close })
     color: $text-muted;
   }
 
+  &__swiper {
+    width: 100%;
+    height: 516rpx;
+
+    &--options {
+      height: 448rpx;
+    }
+
+    &--years {
+      height: 336rpx;
+    }
+  }
+
+  &__swiper-item {
+    height: 100%;
+  }
+
   &__grid {
     display: flex;
     flex-wrap: wrap;
+    align-content: flex-start;
   }
 
   &__cell {
@@ -334,7 +778,69 @@ defineExpose({ open, close })
       background: $theme-soft;
     }
 
+    &--in-range {
+      color: $theme-color;
+      background: $theme-soft;
+    }
+
     &--selected {
+      color: #ffffff;
+      font-weight: 600;
+      background: $theme-gradient;
+      border-color: transparent;
+      box-shadow: 0 4rpx 12rpx rgba(var(--theme-color-rgb), 0.25);
+    }
+
+    &--disabled {
+      color: $text-weak;
+      opacity: 0.38;
+    }
+  }
+
+  &__option-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+
+    &--years {
+      .dp__option-cell {
+        width: calc(100% / 4);
+      }
+
+      .dp__option {
+        width: 140rpx;
+      }
+    }
+  }
+
+  &__option-cell {
+    width: calc(100% / 3);
+    height: 112rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__option {
+    width: 176rpx;
+    height: 80rpx;
+    line-height: 76rpx;
+    text-align: center;
+    border-radius: $smallRadius;
+    border: 2rpx solid transparent;
+    box-sizing: border-box;
+    font-size: 28rpx;
+    font-weight: 500;
+    color: $text-body;
+
+    &--today {
+      color: $theme-color;
+      font-weight: 600;
+      border-color: $theme-line;
+      background: $theme-soft;
+    }
+
+    &--on {
       color: #ffffff;
       font-weight: 600;
       background: $theme-gradient;

@@ -4,6 +4,7 @@
  * 训练中页、编辑数据页、模板编辑页共用这一份结构。
  */
 import { formatDate } from './date'
+import { estimateTrainCalories } from './calorie'
 import {
   resolveCardioUnit,
   resolveMovementKind,
@@ -243,19 +244,20 @@ export const buildTrainFromDraft = (
 ): HistoryTrain | null => {
   const { movements, setCount, volume } = collectDoneMovements(draft)
   if (!movements.length) return null
+  const duration = Math.max(1, Math.round((endedAt - startedAt) / 1000))
 
   return {
     id: `local-${endedAt}`,
     date: formatDate(endedAt, 'YYYY-mm-dd'),
     start: startedAt,
     end: endedAt,
-    duration: Math.max(1, Math.round((endedAt - startedAt) / 1000)),
+    duration,
     title: template.name,
     templateKey: template.name,
     templateId: template.id,
     color: template.color,
     note: '',
-    calorie: 0,
+    calorie: estimateTrainCalories({ start: startedAt, end: endedAt, duration, movements }),
     volume,
     setCount,
     movements,

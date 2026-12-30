@@ -80,7 +80,7 @@ const btnClick = debounce(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 10rpx 20rpx;
+  padding: $smallPadding;
   color: #fff;
   border-radius: $smallRadius;
   border: 1px solid transparent;
@@ -100,7 +100,7 @@ const btnClick = debounce(() => {
   }
 
   &.small {
-    padding: 6rpx 16rpx;
+    padding: $smallPadding;
     font-size: 26rpx;
   }
 

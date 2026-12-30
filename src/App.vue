@@ -87,7 +87,7 @@ watch(roleRef, (role) => {
   &__item {
     height: 52rpx;
     line-height: 52rpx;
-    padding: 0 22rpx;
+    padding: 0 $commonPadding;
     font-size: 24rpx;
     font-weight: 500;
     color: #ffffff;
@@ -100,7 +100,7 @@ watch(roleRef, (role) => {
 .nav-bar-del {
   height: 52rpx;
   line-height: 52rpx;
-  padding: 0 22rpx;
+  padding: 0 $commonPadding;
   font-size: 24rpx;
   font-weight: 500;
   color: #ffffff;
