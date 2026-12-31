@@ -60,6 +60,14 @@
                 <view class="card__divider" />
                 <text class="iconfont icon-shezhi1 card__gear" @click.stop="openMoveMenu(mi)" />
               </view>
+              <view class="card__tags">
+                <text
+                  v-for="(tag, ti) in tagsOf(movement)"
+                  :key="ti"
+                  class="card__tag"
+                  :class="tag.tone ? `card__tag--${tag.tone}` : ''"
+                >{{ tag.text }}</text>
+              </view>
               <text class="card__sets">{{ movement.sets.length }}组</text>
               <view class="card__dots">
                 <view
@@ -174,9 +182,14 @@
               </view>
             </view>
 
-            <view class="add-set" @click="addSet(mi)">
-              <text class="add-set__plus">＋</text>
-              <text>添加一组</text>
+            <view class="set-actions">
+              <view class="set-actions__btn" @click="addSet(mi)">
+                <text class="set-actions__plus">＋</text>
+                <text>添加一组</text>
+              </view>
+              <view class="set-actions__btn" @click="openMoveHistory(movement)">
+                <text>动作历史</text>
+              </view>
             </view>
           </view>
         </view>
@@ -556,8 +569,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
+import { getCatalogTagsOf } from '@/shared/utils/catalogView'
 import { estimateTrainCalories } from '@/shared/utils/calorie'
 import { scanCachedAssets } from '@/shared/utils/xunjiAsset'
 import { openExercisePicker, takePickerResult } from '@/shared/utils/exercisePicker'
@@ -580,6 +594,7 @@ import {
   formatDuration,
   formatVolume,
   getActiveSession,
+  getActiveSessionElapsed,
   movementDoneVolume,
   movementTargetVolume,
   parseDuration,
@@ -625,8 +640,32 @@ let clockTimer: ReturnType<typeof setInterval> | null = null
 
 const clock = computed(() => formatDuration(elapsed.value))
 
+/** 以时间戳为准计时：最小化、切到其他页面或应用进后台后，回来自动补上经过的时间 */
+let runStartedAt = 0
+let runBaseElapsed = 0
+const syncElapsed = () => {
+  if (!running.value || !runStartedAt) return
+  const next = runBaseElapsed + Math.floor((Date.now() - runStartedAt) / 1000)
+  if (next !== elapsed.value) elapsed.value = next
+}
+const startElapsedClock = () => {
+  if (runStartedAt) return
+  runBaseElapsed = elapsed.value
+  runStartedAt = Date.now()
+}
+const stopElapsedClock = () => {
+  syncElapsed()
+  runStartedAt = 0
+}
+
 const togglePlay = () => {
-  running.value = !running.value
+  if (running.value) {
+    stopElapsedClock()
+    running.value = false
+    return
+  }
+  running.value = true
+  startElapsedClock()
 }
 
 /** ===== 有氧 / 计时动作：开始计时（官方准备倒数 + 弹窗）、手动记录、重置 ===== */
@@ -776,7 +815,10 @@ const startSetTimer = (mi: number, si: number) => {
     }
     settleSetTimerSession()
   }
-  if (mode.value === 'work' && !running.value) running.value = true
+  if (mode.value === 'work' && !running.value) {
+    running.value = true
+    startElapsedClock()
+  }
   timerSession.value = {
     mi,
     si,
@@ -1022,6 +1064,26 @@ const thumbOf = (key: string) => {
 
 const moveKind = (movement: DraftMovement): MovementKind => resolveMovementKind(movement)
 
+/** 动作名称下方的部位 / 细分 / 器械 / 类型标签（与编辑模板一致） */
+const tagsOf = (movement: DraftMovement): { text: string; tone?: string }[] => {
+  const info = getCatalogTagsOf(movement.key)
+  const kind = moveKind(movement)
+  const tags: { text: string; tone?: string }[] = []
+  if (info.part) tags.push({ text: info.part, tone: 'part' })
+  else if (kind === 'cardio') tags.push({ text: '全身', tone: 'part' })
+  if (info.sub && info.sub !== info.part) tags.push({ text: info.sub })
+  if (info.equip) tags.push({ text: info.equip })
+  tags.push(
+    kind === 'cardio'
+      ? { text: '有氧', tone: 'cardio' }
+      : kind === 'record'
+        ? { text: '计时', tone: 'record' }
+        : { text: '力量' }
+  )
+  if (movement.singleSide) tags.push({ text: '单边', tone: 'soft' })
+  return tags
+}
+
 const cardioSeconds = (movement: DraftMovement) =>
   movement.sets.reduce((sum, set) => sum + parseDuration(set.duration || ''), 0)
 
@@ -1033,6 +1095,18 @@ const cardVolumeText = (movement: DraftMovement) => {
   }
   if (hideVolume.value) return '--'
   return `${formatVolume(movementDoneVolume(movement), true)}/${formatVolume(movementTargetVolume(movement), true)}`
+}
+
+/** ===== 动作历史：跳转独立页面 ===== */
+const openMoveHistory = (movement: DraftMovement) => {
+  const kind = resolveMovementKind(movement)
+  const params = [
+    `key=${encodeURIComponent(movement.key || '')}`,
+    `name=${encodeURIComponent(movement.name || '')}`,
+    `unit=${encodeURIComponent(movement.unit || '')}`,
+    `kind=${encodeURIComponent(kind)}`,
+  ].join('&')
+  uni.navigateTo({ url: `/pages/workout/move-history/index?${params}` })
 }
 
 const toggleExpand = (index: number) => {
@@ -1140,7 +1214,10 @@ const toggleSet = (mi: number, si: number) => {
   if (session && session.mi === mi && session.si === si) settleSetTimerSession()
   set.done = !set.done
   if (set.done) {
-    if (mode.value === 'work' && !running.value) running.value = true
+    if (mode.value === 'work' && !running.value) {
+      running.value = true
+      startElapsedClock()
+    }
     // 官方有氧 / 计时动作不启动组间休息计时
     if (moveKind(movement) !== 'weight') {
       set.timeText = ''
@@ -1319,10 +1396,12 @@ const toggleVoice = () => {
 
 const persistActive = () => {
   if (mode.value !== 'work' || !template.value) return
+  syncElapsed()
   saveActiveSession({
     startedAt: startedAt.value,
     elapsed: elapsed.value,
     running: running.value,
+    savedAt: Date.now(),
     title: title.value,
     color: color.value,
     note: note.value,
@@ -1453,6 +1532,8 @@ const initNew = (tpl: WorkoutTemplate, factor: number) => {
   startedAt.value = Date.now()
   elapsed.value = 0
   running.value = false
+  runStartedAt = 0
+  runBaseElapsed = 0
   expanded.value = -1
 }
 
@@ -1465,8 +1546,13 @@ const restoreActive = (active: ReturnType<typeof getActiveSession>) => {
   color.value = active.color || active.template.color || '#4c8bf5'
   note.value = active.note || ''
   startedAt.value = active.startedAt || Date.now()
-  elapsed.value = active.elapsed || 0
+  // 运行中：把最小化/后台期间经过的时间也补回来
+  const restoredElapsed = getActiveSessionElapsed(active)
+  elapsed.value = restoredElapsed
   running.value = !!active.running
+  runStartedAt = 0
+  runBaseElapsed = restoredElapsed
+  if (running.value) startElapsedClock()
   draft.value = active.draft
   expanded.value = -1
 }
@@ -1483,13 +1569,13 @@ const initEdit = (train: HistoryTrain) => {
   startedAt.value = train.start || Date.now()
   elapsed.value = train.duration || 0
   running.value = false
+  runStartedAt = 0
+  runBaseElapsed = elapsed.value
   expanded.value = -1
 }
 
 onLoad((options) => {
-  clockTimer = setInterval(() => {
-    if (running.value) elapsed.value += 1
-  }, 1000)
+  clockTimer = setInterval(syncElapsed, 1000)
 
   scanCachedAssets().then(() => {
     tick.value++
@@ -1552,6 +1638,7 @@ onLoad((options) => {
 })
 
 onShow(async () => {
+  syncElapsed()
   await scanCachedAssets()
   tick.value++
   const picked = takePickerResult()
@@ -1568,6 +1655,12 @@ onShow(async () => {
   picked.forEach((item) => draft.value.push(createDraftMovement(item, 4)))
   expanded.value = draft.value.length - 1
   uni.showToast({ title: `已添加 ${picked.length} 个动作`, icon: 'none' })
+})
+
+/** 应用退到后台时保存现场，避免进程被系统回收后进度丢失；运行中时长会在回来时按时间戳续上 */
+onHide(() => {
+  if (closed || mode.value !== 'work') return
+  persistActive()
 })
 
 onUnload(() => {
@@ -1594,13 +1687,15 @@ $cell-bg: #ebebf0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(180deg, #d3d3d3 0%, #e2e2e2 12%, #efefef 26%, #efefef 100%);
+  background:
+    radial-gradient(120% 52% at 50% 0%, #e5effc 0%, rgba(229, 239, 252, 0) 64%),
+    linear-gradient(180deg, #f1f5fa 0%, #f4f5f7 46%, #f5f6f8 100%);
 }
 
 /* ===== 头部 ===== */
 .head {
   flex-shrink: 0;
-  padding: $commonPadding;
+  padding: 28rpx 28rpx 24rpx;
 
   &__timer-row {
     display: flex;
@@ -1608,11 +1703,11 @@ $cell-bg: #ebebf0;
   }
 
   &__timer {
-    font-size: 92rpx;
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -1rpx;
-    color: $text-main;
+    font-size: 84rpx;
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -2rpx;
+    color: #1c1c1e;
     font-variant-numeric: tabular-nums;
 
     &--run {
@@ -1621,24 +1716,32 @@ $cell-bg: #ebebf0;
   }
 
   &__play {
-    width: 60rpx;
-    height: 60rpx;
-    margin-left: 22rpx;
+    width: 56rpx;
+    height: 56rpx;
+    margin-left: 20rpx;
     border-radius: 50%;
-    background: #e3e3e6;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1rpx solid rgba(15, 23, 42, 0.04);
+    box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.06);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+
+    &:active {
+      transform: scale(0.94);
+      opacity: 0.86;
+    }
   }
 
   &__play-tri {
     width: 0;
     height: 0;
-    margin-left: 6rpx;
-    border-top: 14rpx solid transparent;
-    border-bottom: 14rpx solid transparent;
-    border-left: 20rpx solid #6b6b70;
+    margin-left: 5rpx;
+    border-top: 13rpx solid transparent;
+    border-bottom: 13rpx solid transparent;
+    border-left: 18rpx solid #5f6670;
   }
 
   &__play-pause {
@@ -1648,43 +1751,48 @@ $cell-bg: #ebebf0;
 
   &__play-bar {
     width: 6rpx;
-    height: 22rpx;
+    height: 20rpx;
     margin: 0 2rpx;
-    border-radius: 2rpx;
+    border-radius: 3rpx;
     background: $blue;
   }
 
   &__done {
     margin-left: auto;
-    min-width: 126rpx;
-    height: 72rpx;
-    padding: 0 $commonPadding;
+    min-width: 120rpx;
+    height: 68rpx;
+    padding: 0 28rpx;
     box-sizing: border-box;
     border-radius: 999rpx;
-    background: $blue;
+    background: linear-gradient(180deg, #2f97ff 0%, #007aff 100%);
+    box-shadow: 0 8rpx 20rpx rgba(0, 122, 255, 0.22);
     color: #ffffff;
-    font-size: 30rpx;
-    font-weight: 700;
+    font-size: 28rpx;
+    font-weight: 500;
+    letter-spacing: 1rpx;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: transform 0.15s ease, opacity 0.15s ease;
 
     &:active {
-      opacity: 0.85;
+      transform: scale(0.96);
+      opacity: 0.86;
     }
   }
 
   &__title-row {
     display: flex;
     align-items: center;
-    margin-top: 30rpx;
+    margin-top: 26rpx;
   }
 
   &__pen {
-    width: 34rpx;
-    height: 34rpx;
-    margin-right: 14rpx;
+    width: 30rpx;
+    height: 30rpx;
+    margin-right: 12rpx;
     flex-shrink: 0;
+    opacity: 0.72;
     background-repeat: no-repeat;
     background-position: center;
     background-size: contain;
@@ -1694,10 +1802,12 @@ $cell-bg: #ebebf0;
   &__title {
     flex: 1;
     min-width: 0;
-    height: 60rpx;
-    font-size: 36rpx;
+    height: 54rpx;
+    padding: 0;
+    font-size: 34rpx;
     font-weight: 500;
-    color: $text-main;
+    color: #1c1c1e;
+    letter-spacing: 0.2rpx;
   }
 
   &__stats {
@@ -1709,9 +1819,10 @@ $cell-bg: #ebebf0;
   }
 
   &__stat {
-    font-size: 24rpx;
-    line-height: 1.45;
-    color: $text-gray;
+    font-size: 22rpx;
+    line-height: 1.55;
+    color: #8a8a90;
+    letter-spacing: 0.2rpx;
   }
 }
 
@@ -1719,23 +1830,27 @@ $cell-bg: #ebebf0;
 .sheet {
   flex: 1;
   min-height: 0;
-  border-radius: 44rpx 44rpx 0 0;
-  background: #f5f5f5;
+  border-radius: 36rpx 36rpx 0 0;
+  background: #f4f6f9;
+  box-shadow: inset 0 1rpx 0 rgba(255, 255, 255, 0.9);
   overflow: hidden;
 }
 
 .body {
   height: 100%;
-  padding: $commonPadding $commonPadding 0;
+  padding: 20rpx $commonPadding 0;
   box-sizing: border-box;
 }
 
 .card {
-  margin-bottom: 20rpx;
-  padding: $commonPadding;
-  border-radius: 36rpx;
-  background: #ffffff;
-  box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, 0.025);
+  margin-bottom: 16rpx;
+  padding: 22rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1rpx solid rgba(15, 23, 42, 0.035);
+  box-shadow:
+    0 2rpx 4rpx rgba(15, 23, 42, 0.02),
+    0 12rpx 28rpx rgba(15, 23, 42, 0.045);
 
   &__head {
     display: flex;
@@ -1743,10 +1858,12 @@ $cell-bg: #ebebf0;
   }
 
   &__thumb {
-    width: 140rpx;
-    height: 140rpx;
+    width: 132rpx;
+    height: 132rpx;
     flex-shrink: 0;
-    margin-right: 20rpx;
+    margin-right: 18rpx;
+    border-radius: 22rpx;
+    background: linear-gradient(145deg, #fafbfd 0%, #f1f4f8 100%);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1754,12 +1871,12 @@ $cell-bg: #ebebf0;
   }
 
   &__img {
-    width: 138rpx;
-    height: 138rpx;
+    width: 124rpx;
+    height: 124rpx;
   }
 
   &__ph {
-    font-size: 48rpx;
+    font-size: 46rpx;
     color: $text-gray;
   }
 
@@ -1776,9 +1893,10 @@ $cell-bg: #ebebf0;
   &__name {
     flex: 1;
     min-width: 0;
-    font-size: 38rpx;
+    font-size: 36rpx;
     font-weight: 500;
-    color: $text-main;
+    color: #1c1c1e;
+    letter-spacing: 0.2rpx;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -1787,30 +1905,78 @@ $cell-bg: #ebebf0;
   &__volume {
     flex-shrink: 0;
     margin-left: 10rpx;
-    font-size: 26rpx;
-    color: $text-soft;
+    font-size: 24rpx;
+    color: #9a9aa0;
     font-variant-numeric: tabular-nums;
   }
 
   &__divider {
     width: 2rpx;
-    height: 30rpx;
-    margin: 0 16rpx;
-    background: #dedee2;
+    height: 26rpx;
+    margin: 0 14rpx;
+    background: #e7e8ec;
   }
 
   &__gear {
     flex-shrink: 0;
-    font-size: 44rpx;
+    font-size: 40rpx;
     line-height: 1;
-    color: $blue;
+    color: #4d9dff;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 8rpx;
+    margin-bottom: -4rpx;
+  }
+
+  &__tag {
+    height: 30rpx;
+    padding: 0 10rpx;
+    margin-right: 6rpx;
+    margin-bottom: 4rpx;
+    border-radius: 999rpx;
+    background: #f3f5f8;
+    color: #7c8798;
+    font-size: 19rpx;
+    font-weight: 500;
+    letter-spacing: 0.2rpx;
+    line-height: 30rpx;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &--part {
+      background: #ffffff;
+      border: 1rpx solid #e3e9f1;
+      box-sizing: border-box;
+      color: #566477;
+    }
+
+    &--cardio {
+      background: #eaf3ff;
+      color: #4c7fe8;
+    }
+
+    &--record {
+      background: #edf7f2;
+      color: #3d896f;
+    }
+
+    &--soft {
+      background: #f1f4f9;
+      color: #8791a3;
+    }
   }
 
   &__sets {
     display: block;
-    margin-top: 14rpx;
-    font-size: 26rpx;
-    color: $text-gray;
+    margin-top: 10rpx;
+    font-size: 24rpx;
+    color: #8e8e93;
   }
 
   &__dots {
@@ -1821,20 +1987,20 @@ $cell-bg: #ebebf0;
   }
 
   &__dot {
-    width: 14rpx;
-    height: 14rpx;
+    width: 12rpx;
+    height: 12rpx;
     margin: 0 10rpx 4rpx 0;
     border-radius: 50%;
-    background: #d2d2d6;
+    background: #d8dbe1;
 
     &--on {
-      background: $blue;
+      background: linear-gradient(180deg, #2f97ff 0%, #007aff 100%);
     }
   }
 }
 
 .card--open {
-  padding-bottom: $commonPadding;
+  padding-bottom: 22rpx;
 }
 
 .panel {
@@ -2538,20 +2704,41 @@ $cell-bg: #ebebf0;
   }
 }
 
-.add-set {
+.set-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  height: 70rpx;
-  margin-top: 4rpx;
-  border-radius: 18rpx;
-  border: 2rpx dashed #d6d6da;
-  font-size: 26rpx;
-  color: $text-gray;
+  margin-top: 8rpx;
+
+  &__btn {
+    flex: 1;
+    height: 68rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16rpx;
+    background: #f2f4f8;
+    border: 1rpx solid rgba(15, 23, 42, 0.03);
+    color: #3a3d45;
+    font-size: 26rpx;
+    font-weight: 500;
+    box-sizing: border-box;
+    transition: background 0.15s ease, opacity 0.15s ease;
+
+    &:first-child {
+      margin-right: 14rpx;
+    }
+
+    &:active {
+      background: #e8ebf0;
+      opacity: 0.86;
+    }
+  }
 
   &__plus {
-    margin-right: 8rpx;
+    margin-right: 6rpx;
     font-size: 30rpx;
+    font-weight: 400;
+    line-height: 1;
   }
 }
 
@@ -2566,13 +2753,16 @@ $cell-bg: #ebebf0;
   height: 40rpx;
 }
 
+
 /* ===== 底部栏 ===== */
 .footer {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: $smallPadding $smallPadding calc($smallPadding + env(safe-area-inset-bottom));
-  background: #f2f2f4;
+  padding: 14rpx 20rpx calc(14rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid rgba(15, 23, 42, 0.05);
+  box-shadow: 0 -8rpx 24rpx rgba(15, 23, 42, 0.04);
 
   &__item {
     flex: 1;
@@ -2580,11 +2770,18 @@ $cell-bg: #ebebf0;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    padding: 4rpx 0;
+    transition: opacity 0.15s ease;
+
+    &:active {
+      opacity: 0.66;
+    }
   }
 
   &__ico {
-    width: 48rpx;
-    height: 48rpx;
+    width: 44rpx;
+    height: 44rpx;
+    opacity: 0.78;
     background-repeat: no-repeat;
     background-position: center;
     background-size: contain;
@@ -2603,21 +2800,23 @@ $cell-bg: #ebebf0;
   }
 
   &__plus {
-    width: 52rpx;
-    height: 52rpx;
-    line-height: 48rpx;
+    width: 50rpx;
+    height: 50rpx;
+    line-height: 46rpx;
     text-align: center;
     border-radius: 50%;
-    background: $blue;
+    background: linear-gradient(180deg, #2f97ff 0%, #007aff 100%);
+    box-shadow: 0 6rpx 14rpx rgba(0, 122, 255, 0.22);
     color: #ffffff;
-    font-size: 40rpx;
+    font-size: 38rpx;
     font-weight: 500;
   }
 
   &__label {
-    margin-top: 6rpx;
-    font-size: 24rpx;
-    color: #3a3a3c;
+    margin-top: 5rpx;
+    font-size: 22rpx;
+    color: #6b6b70;
+    letter-spacing: 0.2rpx;
   }
 }
 

@@ -185,7 +185,8 @@
     <common-popup
       ref="fieldPopupRef"
       title="编辑字段"
-      :height="fieldPopupHeight"
+      height="auto"
+      max-height="85vh"
       btn-name="确认"
       show-bottom
       @submit="onSubmitFields"
@@ -268,7 +269,8 @@
     <common-popup
       ref="recordPopupRef"
       :title="recordEditIndex > -1 ? '编辑记录' : '添加记录'"
-      :height="popupHeight"
+      height="auto"
+      max-height="90vh"
       show-bottom
       @close="onPopupClose"
     >
@@ -303,7 +305,20 @@
           />
 
           <!-- 日期 -->
-          <common-date-picker v-else-if="col.type === 'date'" v-model="draft[ci]" />
+          <view v-else-if="col.type === 'date'" class="record-form__date">
+            <view class="record-form__date-box" @click="openRecordDatePicker(ci)">
+              <text
+                class="record-form__date-text"
+                :class="{ 'record-form__date-text--ph': !draft[ci] }"
+              >
+                {{ draft[ci] || '选择日期' }}
+              </text>
+              <text class="iconfont icon-riqi record-form__date-icon" />
+            </view>
+            <view v-if="draft[ci]" class="record-form__date-clear" @click.stop="clearRecordDate(ci)">
+              ×
+            </view>
+          </view>
 
           <!-- 数值 -->
           <view v-else-if="col.type === 'number'" class="record-form__number">
@@ -340,12 +355,19 @@
         </view>
       </view>
     </common-popup>
+
+    <!-- 记录日期选择（放到页面根节点，避免被弹层内的 transform 裁切） -->
+    <common-date-picker
+      ref="recordDatePickerRef"
+      v-model="recordDateValue"
+      :show-field="false"
+    />
   </view>
 </template>
 
 <script setup lang="ts">
 import { themeVarsRef } from '@/shared'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import {
   addNote,
@@ -457,11 +479,31 @@ const rows = ref<string[][]>([])
 /** 编辑字段弹窗 */
 const fieldPopupRef = ref<any>(null)
 const fieldDraft = ref<FieldDraft[]>([])
+/** 字段结构变化后重新判断弹窗高度与底部留白 */
+const refreshFieldPopupHeight = () => {
+  nextTick(() => fieldPopupRef.value?.refreshAutoHeight?.())
+}
 
 /** 记录弹窗 */
 const recordPopupRef = ref<any>(null)
 const recordEditIndex = ref(-1)
 const draft = ref<Array<string | number>>([])
+const recordDatePickerRef = ref<any>(null)
+const recordDateTarget = ref(-1)
+const recordDateValue = computed({
+  get: () =>
+    recordDateTarget.value > -1 ? String(draft.value[recordDateTarget.value] ?? '') : '',
+  set: (value: string) => {
+    if (recordDateTarget.value > -1) draft.value[recordDateTarget.value] = value
+  },
+})
+const openRecordDatePicker = (ci: number) => {
+  recordDateTarget.value = ci
+  recordDatePickerRef.value?.open(String(draft.value[ci] ?? ''))
+}
+const clearRecordDate = (ci: number) => {
+  draft.value[ci] = ''
+}
 
 const isEdit = computed(() => noteId.value > 0)
 const isProject = computed(() => type.value === 'project')
@@ -702,12 +744,6 @@ const dateGap = (ci: number, ri: number): number | null => dateGapMap.value[ci]?
 
 /** 内容超过 15 字符才换行完整显示，否则保持单行不省略 */
 const shouldWrap = (value: unknown) => String(value ?? '').length > 15
-const popupHeight = computed(() => {
-  return `90vh`
-})
-const fieldPopupHeight = computed(() => {
-  return `85vh`
-})
 
 /** 深拷贝字段（保留 origin，选项独立，重新分配渲染 key） */
 const cloneFields = (list: Array<Omit<FieldDraft, 'uid'> & { uid?: number }>): FieldDraft[] =>
@@ -777,6 +813,7 @@ const editFields = () => {
 
 const addField = () => {
   fieldDraft.value.push({ name: '', type: 'text', options: [], secondary: false, uid: nextFieldUid() })
+  refreshFieldPopupHeight()
 }
 
 const removeField = (ci: number) => {
@@ -785,6 +822,7 @@ const removeField = (ci: number) => {
     return
   }
   fieldDraft.value.splice(ci, 1)
+  refreshFieldPopupHeight()
 }
 
 /** 调整字段顺序：dir = -1 上移，1 下移 */
@@ -800,6 +838,7 @@ const setFieldType = (ci: number, next: NoteFieldType) => {
   const col = fieldDraft.value[ci]
   col.type = next
   if ((next === 'radio' || next === 'multi') && !col.options.length) col.options.push('')
+  refreshFieldPopupHeight()
 }
 
 const toggleFieldSecondary = (ci: number) => {
@@ -808,6 +847,7 @@ const toggleFieldSecondary = (ci: number) => {
 
 const addOption = (ci: number) => {
   fieldDraft.value[ci].options.push('')
+  refreshFieldPopupHeight()
 }
 
 const removeOption = (ci: number, oi: number) => {
@@ -817,6 +857,7 @@ const removeOption = (ci: number, oi: number) => {
     return
   }
   col.options.splice(oi, 1)
+  refreshFieldPopupHeight()
 }
 
 /** 清理单选选项：去首尾空格并去重 */
@@ -919,6 +960,7 @@ const toggleMulti = (ci: number, option: string) => {
 
 const onPopupClose = () => {
   recordEditIndex.value = -1
+  recordDateTarget.value = -1
   draft.value = []
 }
 
@@ -1696,6 +1738,60 @@ const onDelete = () => {
       height: 76rpx;
       border-radius: $smallRadius;
     }
+  }
+
+  &__date {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10rpx;
+  }
+
+  &__date-box {
+    flex: 1;
+    min-width: 0;
+    height: 76rpx;
+    padding: 0 $commonPadding;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12rpx;
+    box-sizing: border-box;
+    background: $color-bg;
+    border-radius: $smallRadius;
+  }
+
+  &__date-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 28rpx;
+    color: $text-title;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &--ph {
+      color: $text-weak;
+    }
+  }
+
+  &__date-icon {
+    flex-shrink: 0;
+    font-size: 30rpx;
+    color: $text-muted;
+  }
+
+  &__date-clear {
+    width: 48rpx;
+    height: 48rpx;
+    line-height: 44rpx;
+    text-align: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: $color-bg;
+    font-size: 30rpx;
+    color: $text-muted;
   }
 
   &__radios {

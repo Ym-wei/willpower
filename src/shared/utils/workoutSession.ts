@@ -450,11 +450,22 @@ export interface WorkoutActiveSession {
   startedAt: number
   elapsed: number
   running: boolean
+  /** 最近一次保存现场的时间戳；running 时用它续算最小化/后台期间经过的时间 */
+  savedAt?: number
   title: string
   color: string
   note: string
   template: WorkoutTemplate
   draft: DraftMovement[]
+}
+
+/** 当前实际训练时长：运行中会补上保存后经过的时间（应用在后台被冻结也能续上） */
+export const getActiveSessionElapsed = (session: WorkoutActiveSession | null, now = Date.now()) => {
+  if (!session) return 0
+  const base = Math.max(0, Number(session.elapsed) || 0)
+  if (!session.running || !session.savedAt) return base
+  const passed = Math.max(0, Math.floor((now - session.savedAt) / 1000))
+  return base + passed
 }
 
 const ACTIVE_KEY = 'wp_workout_active_v1'

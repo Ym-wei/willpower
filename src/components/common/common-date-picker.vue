@@ -51,15 +51,35 @@
         </view>
       </view>
 
-      <!-- 切换标题 -->
+      <!-- 切换标题：日期模式下年份 / 月份均可点击切换 -->
       <view class="dp__head">
         <view class="dp__nav" @click="changePanel(-1)">‹</view>
-        <text class="dp__month">{{ panelTitle }}</text>
+        <view class="dp__title">
+          <template v-if="activePanel === 'day'">
+            <view class="dp__title-pick" @click="openYearPanel">
+              <text>{{ viewYearLabel }}年</text>
+              <text class="dp__title-arrow">▾</text>
+            </view>
+            <view class="dp__title-pick" @click="openMonthPanel">
+              <text>{{ viewMonthLabel }}月</text>
+              <text class="dp__title-arrow">▾</text>
+            </view>
+          </template>
+          <view
+            v-else-if="activePanel === 'month'"
+            class="dp__title-pick"
+            @click="openYearPanel"
+          >
+            <text>{{ viewYear }}年</text>
+            <text class="dp__title-arrow">▾</text>
+          </view>
+          <text v-else class="dp__month">{{ panelTitle }}</text>
+        </view>
         <view class="dp__nav" @click="changePanel(1)">›</view>
       </view>
 
       <!-- 日期 / 日期范围 -->
-      <template v-if="isDateLike">
+      <template v-if="activePanel === 'day'">
         <view class="dp__week">
           <text v-for="week in WEEK_LABELS" :key="week" class="dp__week-item">{{ week }}</text>
         </view>
@@ -89,7 +109,7 @@
 
       <!-- 月份选择 -->
       <swiper
-        v-else-if="isMonth"
+        v-else-if="activePanel === 'month'"
         class="dp__swiper dp__swiper--options"
         :current="yearSwiperCurrent"
         :duration="yearSwiperDuration"
@@ -242,6 +262,8 @@ const pendingEnd = ref('')
 const todayStr = ref(getToday())
 const todayMonth = computed(() => todayStr.value.slice(0, 7))
 const todayYear = computed(() => todayStr.value.slice(0, 4))
+/** 当前打开的子面板：day 日期 / month 月份 / year 年份 */
+const activePanel = ref<'day' | 'month' | 'year'>('day')
 /** 当前展示的月份，格式 YYYY-MM */
 const viewMonth = ref(todayMonth.value)
 /** 月份选择当前展示的年份 */
@@ -251,13 +273,15 @@ const viewDecade = ref(Math.floor(Number(todayYear.value) / 10) * 10)
 /** 直接修改 dateObj 时，用于触发自身的展示刷新 */
 const rangeVersion = ref(0)
 
+const viewYearLabel = computed(() => viewMonth.value.slice(0, 4))
+const viewMonthLabel = computed(() => Number(viewMonth.value.slice(5, 7)))
+
 const pickerType = computed<PickerType>(() =>
   PICKER_TYPES.includes(props.type as PickerType) ? (props.type as PickerType) : 'date',
 )
 const isRange = computed(() => pickerType.value === 'daterange')
 const isMonth = computed(() => pickerType.value === 'month')
 const isYear = computed(() => pickerType.value === 'year')
-const isDateLike = computed(() => !isMonth.value && !isYear.value)
 const isSingleDate = computed(() => !isMonth.value && !isYear.value && !isRange.value)
 
 const popupTitle = computed(() => POPUP_TITLES[pickerType.value])
@@ -294,8 +318,8 @@ const displayValue = computed(() => {
 })
 
 const panelTitle = computed(() => {
-  if (isMonth.value) return `${viewYear.value}年`
-  if (isYear.value) return `${viewDecade.value}年 - ${viewDecade.value + 9}年`
+  if (activePanel.value === 'month') return `${viewYear.value}年`
+  if (activePanel.value === 'year') return `${viewDecade.value}年 - ${viewDecade.value + 9}年`
   return getMonthTitle(viewMonth.value)
 })
 
@@ -395,9 +419,22 @@ const syncMonth = (dateStr: string) => {
   if (/^\d{4}-\d{2}/.test(dateStr)) viewMonth.value = dateStr.slice(0, 7)
 }
 
+const syncMonthYear = () => {
+  const year = Number(viewMonth.value.slice(0, 4))
+  viewYear.value = year
+  viewDecade.value = Math.floor(year / 10) * 10
+}
+
+/** 按目标年月生成合法日期，避免 1 月 31 日切到 2 月出现 02-31 */
+const buildSafeDate = (year: number, month: number, day: number) => {
+  const lastDay = new Date(year, month, 0).getDate()
+  return clampDate(`${year}-${pad2(month)}-${pad2(Math.min(day, lastDay))}`)
+}
+
 /** 打开选择器；单日 / 月份 / 年份读取 v-model，日期范围读取 dateObj */
 const open = (dateStr?: string) => {
   todayStr.value = getToday()
+  activePanel.value = isMonth.value ? 'month' : isYear.value ? 'year' : 'day'
 
   if (isRange.value) {
     const start = rangeStart.value
@@ -405,19 +442,23 @@ const open = (dateStr?: string) => {
     pendingStart.value = start || end ? clampDate(start || end) : ''
     pendingEnd.value = start && end ? clampDate(end) : ''
     syncMonth(pendingStart.value || clampDate(todayStr.value))
+    syncMonthYear()
   } else if (isMonth.value) {
     const initial = dateStr ?? props.modelValue
     pendingValue.value = initial && /^\d{4}-\d{2}$/.test(initial) ? initial : todayMonth.value
     viewYear.value = Number(pendingValue.value.slice(0, 4))
+    viewDecade.value = Math.floor(viewYear.value / 10) * 10
   } else if (isYear.value) {
     const initial = dateStr ?? props.modelValue
     pendingValue.value = initial && /^\d{4}$/.test(initial) ? initial : todayYear.value
+    viewYear.value = Number(pendingValue.value)
     viewDecade.value = Math.floor(Number(pendingValue.value) / 10) * 10
   } else {
     const initial = dateStr ?? props.modelValue
     const fallback = clampDate(todayStr.value)
     pendingValue.value = initial && MIN_DATE_RE.test(initial) ? clampDate(initial) : fallback
     syncMonth(pendingValue.value)
+    syncMonthYear()
   }
 
   popupRef.value?.open()
@@ -431,29 +472,92 @@ const onClose = () => {
   emits('close')
 }
 
+const openYearPanel = () => {
+  if (isYear.value || activePanel.value === 'year') return
+  const year = activePanel.value === 'month' ? viewYear.value : Number(viewMonth.value.slice(0, 4))
+  viewYear.value = year
+  viewDecade.value = Math.floor(year / 10) * 10
+  activePanel.value = 'year'
+}
+
+const openMonthPanel = () => {
+  if (isMonth.value || activePanel.value === 'month') return
+  viewYear.value = Number(viewMonth.value.slice(0, 4))
+  activePanel.value = 'month'
+}
+
 const changePanel = (delta: number) => {
-  if (isMonth.value) viewYear.value += delta
-  else if (isYear.value) viewDecade.value += delta * 10
-  else viewMonth.value = addMonth(viewMonth.value, delta)
+  if (activePanel.value === 'day') viewMonth.value = addMonth(viewMonth.value, delta)
+  else if (activePanel.value === 'month') viewYear.value += delta
+  else viewDecade.value += delta * 10
 }
 
 const pickDate = (dateStr: string) => {
   if (isDisabledDate(dateStr)) return
   pendingValue.value = dateStr
   syncMonth(dateStr)
+  activePanel.value = 'day'
 }
 
+const selectedMonthValue = computed(() =>
+  isRange.value ? viewMonth.value.slice(0, 7) : pendingValue.value.slice(0, 7),
+)
+const selectedYearValue = computed(() =>
+  isRange.value ? viewMonth.value.slice(0, 4) : pendingValue.value.slice(0, 4),
+)
+
 const pickMonth = (year: number, month: number) => {
-  pendingValue.value = `${year}-${pad2(month)}`
+  const monthStr = pad2(month)
+  if (isMonth.value) {
+    pendingValue.value = `${year}-${monthStr}`
+    viewYear.value = year
+    return
+  }
+  if (isRange.value) {
+    viewMonth.value = `${year}-${monthStr}`
+    activePanel.value = 'day'
+    return
+  }
+  const day = Number(pendingValue.value.slice(8, 10)) || 1
+  const next = buildSafeDate(year, month, day)
+  pendingValue.value = next
+  syncMonth(next)
+  activePanel.value = 'day'
 }
 
 const pickYear = (year: number) => {
-  pendingValue.value = String(year)
+  if (isYear.value) {
+    pendingValue.value = String(year)
+    return
+  }
+  if (isRange.value) {
+    const month = viewMonth.value.slice(5, 7) || '01'
+    viewMonth.value = `${year}-${month}`
+    viewYear.value = year
+    activePanel.value = 'month'
+    return
+  }
+  if (isMonth.value) {
+    const month = /^\d{4}-\d{2}$/.test(pendingValue.value)
+      ? pendingValue.value.slice(5, 7)
+      : todayMonth.value.slice(5, 7)
+    pendingValue.value = `${year}-${month}`
+    viewYear.value = year
+    activePanel.value = 'month'
+    return
+  }
+  const month = Number(pendingValue.value.slice(5, 7)) || 1
+  const day = Number(pendingValue.value.slice(8, 10)) || 1
+  const next = buildSafeDate(year, month, day)
+  pendingValue.value = next
+  syncMonth(next)
+  syncMonthYear()
+  activePanel.value = 'month'
 }
 
 const monthOptionClass = (year: number, month: number) => {
   const value = `${year}-${pad2(month)}`
-  const on = pendingValue.value === value
+  const on = selectedMonthValue.value === value
   return {
     'dp__option--on': on,
     'dp__option--today': !on && todayMonth.value === value,
@@ -462,7 +566,7 @@ const monthOptionClass = (year: number, month: number) => {
 
 const yearOptionClass = (year: number) => {
   const value = String(year)
-  const on = pendingValue.value === value
+  const on = selectedYearValue.value === value
   return {
     'dp__option--on': on,
     'dp__option--today': !on && todayYear.value === value,
@@ -488,6 +592,7 @@ const pickRangeDate = (dateStr: string) => {
     pendingEnd.value = dateStr
   }
   syncMonth(dateStr)
+  activePanel.value = 'day'
 }
 
 const rangeDayClass = (dateStr: string) => {
@@ -713,9 +818,41 @@ defineExpose({ open, close })
     border-radius: $smallRadius;
   }
 
+  &__title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12rpx;
+  }
+
+  &__title-pick {
+    height: 56rpx;
+    padding: 0 22rpx;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8rpx;
+    box-sizing: border-box;
+    font-size: 28rpx;
+    font-weight: 500;
+    color: $text-title;
+    background: $color-surface-soft;
+    border: 1rpx solid $color-border;
+    border-radius: 999rpx;
+  }
+
+  &__title-arrow {
+    font-size: 18rpx;
+    line-height: 1;
+    color: $text-muted;
+    transform: translateY(-2rpx);
+  }
+
   &__month {
     font-size: 30rpx;
-    font-weight: 600;
+    font-weight: 500;
     color: $text-title;
   }
 

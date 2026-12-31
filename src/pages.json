@@ -184,6 +184,13 @@
       }
     },
     {
+      "path": "pages/workout/move-history/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "动作历史"
+      }
+    },
+    {
       "path": "pages/body/index",
       "style": {
         "navigationStyle": "custom",

@@ -133,8 +133,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import {
   createFolder,
   deleteFolder,
@@ -147,7 +147,7 @@ import {
   type TemplateFolder,
   type WorkoutTemplate,
 } from '@/shared/utils/templateStore'
-import { getActiveSession, formatDuration } from '@/shared/utils/workoutSession'
+import { getActiveSession, getActiveSessionElapsed, formatDuration } from '@/shared/utils/workoutSession'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { getPartLabelOf } from '@/shared/utils/catalogView'
 import CommonNavBar from "@/components/common/common-nav-bar.vue";
@@ -407,10 +407,25 @@ const promptNewFolder = () => {
 
 /** ===== 最小化后恢复训练 ===== */
 const activeText = ref('')
+let activeTick: ReturnType<typeof setInterval> | null = null
+
+const stopActiveTick = () => {
+  if (activeTick) {
+    clearInterval(activeTick)
+    activeTick = null
+  }
+}
 
 const refreshActive = () => {
   const active = getActiveSession()
-  activeText.value = active ? formatDuration(active.elapsed) : ''
+  activeText.value = active ? formatDuration(getActiveSessionElapsed(active)) : ''
+  if (!active?.running) stopActiveTick()
+}
+
+const startActiveTick = () => {
+  stopActiveTick()
+  const active = getActiveSession()
+  if (active?.running) activeTick = setInterval(refreshActive, 1000)
 }
 
 const resumeWorkout = () => {
@@ -420,6 +435,15 @@ const resumeWorkout = () => {
 onShow(() => {
   refresh()
   refreshActive()
+  startActiveTick()
+})
+
+onHide(() => {
+  stopActiveTick()
+})
+
+onBeforeUnmount(() => {
+  stopActiveTick()
 })
 </script>
 
