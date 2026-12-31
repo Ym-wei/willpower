@@ -25,7 +25,9 @@
             <scroll-view scroll-y class="detail__scroll" :show-scrollbar="false">
               <view class="room-card">
                 <view class="room-card__head">
-                  <view class="room-cell" :style="roomStyle(item.room)">{{ item.room }}</view>
+                  <view class="room-cell" :style="roomStyle(item.room)" @click="goRoomDetail(item.room)">
+                    {{ item.room }}
+                  </view>
                   <text class="room-card__sub">房号</text>
                 </view>
 
@@ -143,6 +145,12 @@ onShow(load)
 const onSwiperChange = (event: any) => {
   const current = Number(event?.detail?.current)
   if (Number.isFinite(current)) activeIndex.value = current
+}
+
+/** 点击房号进入该房间的历史记录 */
+const goRoomDetail = (room: string) => {
+  if (!room) return
+  uni.navigateTo({ url: `/pages/meter/room/index?room=${encodeURIComponent(room)}` })
 }
 
 const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100

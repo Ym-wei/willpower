@@ -27,7 +27,7 @@ const toast = (title: string) => {
 /** Gitee API 原始文件下载地址（私有仓库需要 access_token；网页 raw 地址对私仓会 403） */
 const buildDownloadUrl = (repoPath: string) => {
   const { token, owner, repo } = getRepoConfig()
-  return `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${repoPath}?ref=${BRANCH}&access_token=${encodeURIComponent(token)}`
+  return `https://gitee.com/api/v5/repos/${owner}/${repo}/raw/${encodeURIComponent(repoPath)}?ref=${BRANCH}&access_token=${encodeURIComponent(token)}`
 }
 
 /** 下载 wgt 后静默安装并重启 */

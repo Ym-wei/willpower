@@ -168,7 +168,7 @@
       </view>
     </common-popup>
 
-    <view class="footer">willpower · v{{ appJson.versionName }} · wgt-{{ appJson.wgtVersion }}</view>
+    <view class="footer">willpower · v{{ appVersionName }} · wgt-{{ appJson.wgtVersion }}</view>
   </view>
 </template>
 
@@ -191,12 +191,15 @@ import {
 } from '@/shared/db'
 import { roleRef, setAccessByCode } from '@/shared/permission'
 import appJson from '@/manifest.json'
+import { getLocalApkVersionName } from '@/shared/utils/apkUpdate'
 
 const statusBarHeight = getStatusBarHeight()
+const appVersionName = ref(getLocalApkVersionName())
 
 // 每次进入功能页重新触发入场与图标动效
 const pageActive = ref(false)
 onShow(() => {
+  appVersionName.value = getLocalApkVersionName()
   pageActive.value = false
   setTimeout(() => {
     pageActive.value = true
@@ -233,6 +236,10 @@ const goFitnessStats = () => {
   uni.navigateTo({ url: '/pages/history/stats/index' })
 }
 
+const goBody = () => {
+  uni.navigateTo({ url: '/pages/body/index' })
+}
+
 const goMeter = () => {
   uni.navigateTo({ url: '/pages/meter/index' })
 }
@@ -249,9 +256,7 @@ const goWeather = () => {
   uni.navigateTo({ url: '/pages/weather/index' })
 }
 
-const goTheme = () => {
-  uni.navigateTo({ url: '/pages/theme/index' })
-}
+
 
 const goSettings = () => {
   uni.navigateTo({ url: '/pages/settings/index' })
@@ -523,6 +528,17 @@ const allGroups = [
         showPlus: false,
       },
       {
+        key: 'body',
+        title: '身体数据',
+        desc: '体重围度变化趋势',
+        icon: 'icon-jilu',
+        iconBg: 'var(--theme-soft)',
+        iconColor: 'var(--theme-color)',
+        action: goBody,
+        plusAction: goBody,
+        showPlus: false,
+      },
+      {
         key: 'template',
         title: '训练模板',
         desc: '套用模板开始一次训练',
@@ -548,17 +564,6 @@ const allGroups = [
         iconColor: 'var(--color-accent)',
         action: goBackup,
         plusAction: goBackup,
-        showPlus: false,
-      },
-      {
-        key: 'theme',
-        title: '主题配色',
-        desc: '自定义主题色与渐变风格',
-        icon: 'icon-yanse',
-        iconBg: 'var(--theme-accent-soft)',
-        iconColor: 'var(--color-accent)',
-        action: goTheme,
-        plusAction: goTheme,
         showPlus: false,
       },
       {

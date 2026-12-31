@@ -15,7 +15,7 @@ onLaunch(() => {
   initPermission()
   // H5：提前捕获浏览器的安装事件，供「我的」页面的添加到主屏幕提示使用
   initAddToHome()
-  // App：启动时检查整包 / wgt 资源更新
+  // App：启动时检查 wgt 资源更新（APK 整包更新在设置页手动检查）
   checkAppUpdate()
   // App：核对云端动作动图版本，版本变了就清掉旧缓存，重新按需下载
   syncAssetVersion()

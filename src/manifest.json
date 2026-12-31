@@ -2,9 +2,9 @@
   "name": "willpower",
   "appid": "__UNI__C7231BC",
   "description": "",
-  "versionName": "1.0.0",
-  "versionCode": 100,
-  "wgtVersion": 143,
+  "versionName": "1.0.6",
+  "versionCode": 106,
+  "wgtVersion": 148,
   "transformPx": false,
   "mp-weixin": {
     "appid": "wx4a16d4c51cae38e7",
@@ -64,7 +64,8 @@
         "permissions": [
           "<uses-permission android:name=\"android.permission.INTERNET\"/>",
           "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
-          "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\"/>"
+          "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\"/>",
+          "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\"/>"
         ],
         "packagename": "com.willpower.app"
       },

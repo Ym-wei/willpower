@@ -33,3 +33,8 @@ yarn-error.log*
 
 xunji-assets/
 .xunji-assets-uploaded.json
+
+# Android 离线打包构建产物（本地生成，不提交）
+platforms/android/build-alt/
+platforms/android/build-rel/
+platforms/android/.gradle/

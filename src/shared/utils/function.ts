@@ -226,51 +226,74 @@ export const deepMerge = <T extends Record<string, any>>(...sources: T[]): T => 
   return target as T
 }
 
+/** 下载 APK 并调起系统安装（设置页点击「版本号」检查到更新后使用） */
 export const downloadVersion = (url: string) => {
+  // #ifdef APP-PLUS
   uni.hideLoading()
-  // 下载文件并打开
-  const downloadtask = plus.downloader.createDownload(url, {}, function (d, status) {
-    if (status === 200) {
-      if (d.filename != null) {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        plus.runtime.install(plus.io.convertLocalFileSystemURL(d.filename), {}, {}, function () {
-          toast('安装失败')
-        })
-      }
-    } else {
-      toast('更新失败')
+  const showUpdateError = (title: string, content: string) => {
+    try {
+      uni.showModal({ title, content, showCancel: false })
+    } catch (e) {
+      toast(title)
     }
-  })
+  }
+  const showLoading = plus.nativeUI.showWaiting('正在下载安装包 0%')
+  let lastPercent = -1
+  const closeWaiting = () => {
+    try {
+      plus.nativeUI.closeWaiting()
+    } catch (e) {
+      // 忽略关闭异常
+    }
+  }
+  let task: any
   try {
-    downloadtask.start()
-    let prg = 0
-    const showLoading = plus.nativeUI.showWaiting('正在下载中...')
-    downloadtask.addEventListener('statechanged', function (task, status) {
-      switch (task.state) {
-        case 1:
-          showLoading.setTitle('正在下载中...')
-          break
-        case 2:
-          showLoading.setTitle('已链接到服务器')
-          break
-        case 3:
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore
-          prg = parseInt(String((parseFloat(task.downloadedSize) / parseFloat(task.totalSize)) * 100))
-          showLoading.setTitle('  正在下载' + prg + '%  ')
-          break
-        case 4:
-          plus.nativeUI.closeWaiting()
-          break
-        case 5:
-          plus.downloader.clear()
+    task = plus.downloader.createDownload(url, {}, (d: any, status: number) => {
+      closeWaiting()
+      if (status === 200 && d?.filename) {
+        uni.showLoading({ title: '正在安装...', mask: true })
+        plus.runtime.install(
+          plus.io.convertLocalFileSystemURL(d.filename),
+          {},
+          () => {
+            uni.hideLoading()
+          },
+          (e: any) => {
+            uni.hideLoading()
+            console.error('APK 安装失败', e)
+            showUpdateError(
+              '安装失败',
+              '安装包已下载，但无法调起系统安装。请先在手机设置中允许本应用安装未知应用；若当前安装的是旧版 APK，请手动安装一次新版 APK 后再使用应用内更新。',
+            )
+          },
+        )
+      } else {
+        console.error('APK 下载失败', status, d)
+        plus.downloader.clear()
+        showUpdateError('更新失败', `安装包下载失败（HTTP ${status}），请稍后重试`)
       }
     })
-  } catch (err) {
-    plus.nativeUI.closeWaiting()
-    toast('更新失败')
+    task.addEventListener('statechanged', (t: any) => {
+      if (t?.state !== 3 || !Number(t.totalSize)) return
+      const percent = Math.min(
+        100,
+        Math.floor((Number(t.downloadedSize) / Number(t.totalSize)) * 100),
+      )
+      if (percent === lastPercent) return
+      lastPercent = percent
+      try {
+        showLoading.setTitle(`正在下载安装包 ${percent}%`)
+      } catch (e) {
+        // 忽略标题更新异常
+      }
+    })
+    task.start()
+  } catch (err: any) {
+    closeWaiting()
+    console.error('APK 下载异常', err)
+    showUpdateError('更新失败', `启动下载失败：${err?.message || '未知错误'}`)
   }
+  // #endif
 }
 
 /**

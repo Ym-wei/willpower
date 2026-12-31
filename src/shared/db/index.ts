@@ -1,5 +1,11 @@
 import { diffDays, getRecentDates, getToday } from '@/shared/utils/calendar'
 import { themeColor } from '@/shared/theme'
+import {
+  exportBodyBackup,
+  hasBodyBackupData,
+  importBodyBackup,
+  type BodyBackupData,
+} from '@/shared/utils/bodyData'
 
 export interface CheckOption {
   id: number
@@ -160,6 +166,8 @@ export interface BackupData {
   meters?: MeterRecord[]
   meterTemplate?: MeterTemplateItem[]
   notes?: NoteItem[]
+  /** 身体数据（角色、各角色记录、体重单位偏好）；旧备份没有该字段 */
+  body?: BodyBackupData
 }
 
 export interface OptionCount {
@@ -1576,10 +1584,11 @@ export const exportBackup = async (): Promise<BackupData> => {
     meters,
     meterTemplate,
     notes,
+    body: exportBodyBackup(),
   }
 }
 
-/** 仅导出基础数据（打卡选项、记录、备注、笔记），不含抄电表 */
+/** 仅导出基础数据（打卡选项、记录、备注、笔记、身体数据），不含抄电表 */
 export const exportBasicBackup = async () => {
   const db = await getDriver()
   const [options, records, days, notes] = await Promise.all([
@@ -1599,6 +1608,7 @@ export const exportBasicBackup = async () => {
     records,
     days,
     notes,
+    body: exportBodyBackup(),
   }
 }
 
@@ -1667,6 +1677,8 @@ export const importBackup = async (text: string) => {
   const meters = parseMeterRecords(data.meters)
   const meterTemplate = normalizeMeterTemplate(data.meterTemplate)
   const notes = parseNotes(data.notes)
+  // 旧备份没有 body 字段：导入时保留本地身体数据不动
+  const hasBody = hasBodyBackupData(data.body)
 
   const options: CheckOption[] = (Array.isArray(data.options) ? data.options : [])
     .filter((option: any) => option && Number.isFinite(Number(option.id)) && typeof option.name === 'string')
@@ -1691,10 +1703,11 @@ export const importBackup = async (text: string) => {
         )
       }
       if (meterTemplate.length) await db.saveMeterTemplate(meterTemplate)
+      if (hasBody) importBodyBackup(data.body)
       return
     }
     // 仅含部分数据的备份：合并导入，不影响打卡数据
-    if (!meters.length && !notes.length) throw new Error('INVALID_BACKUP')
+    if (!meters.length && !notes.length && !hasBody) throw new Error('INVALID_BACKUP')
     const existing = await db.listMeterRecords()
     const existingMonths = new Set(existing.map((record) => String(record.date).slice(0, 7)))
     for (const record of meters) {
@@ -1730,6 +1743,7 @@ export const importBackup = async (text: string) => {
         )
       }
     }
+    if (hasBody) importBodyBackup(data.body)
     return
   }
 
@@ -1752,7 +1766,9 @@ export const importBackup = async (text: string) => {
       meterTemplate: await db.getMeterTemplate(),
       notes,
     })
+    if (hasBody) importBodyBackup(data.body)
     return
   }
   await db.replaceAll({ options, records, days, meters, meterTemplate, notes })
+  if (hasBody) importBodyBackup(data.body)
 }

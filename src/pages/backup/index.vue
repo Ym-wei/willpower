@@ -27,7 +27,7 @@
         </view>
         <view class="scope__body">
           <text class="scope__title">基础数据</text>
-          <text class="scope__desc">打卡选项、记录、备注、笔记</text>
+          <text class="scope__desc">打卡选项、记录、备注、笔记、身体数据</text>
         </view>
       </view>
       <view :class="['scope__item', meterOnlyRole ? 'scope__item--last' : '']" @click="toggleScope('meter')">
@@ -73,7 +73,7 @@
           {{
             meterOnlyRole
               ? '当前为仅抄表权限，只会备份 / 恢复抄表数据（willpower-meter.json）。'
-              : '基础数据与抄表一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json；健身记录与训练模板分别上传 willpower-fit.json、willpower-templates.json。'
+              : '基础数据（含身体数据）与抄表一起备份到 willpower-data.json；只勾抄表时写入 willpower-meter.json；健身记录与训练模板分别上传 willpower-fit.json、willpower-templates.json。'
           }}
         </view>
         <view class="link" @click="onUnbindRepo">解除绑定</view>
@@ -158,7 +158,13 @@ const confirmImport = (text: string, selected: { basic: boolean; meter: boolean 
   const optionCount = Array.isArray(payload?.options) ? payload.options.length : 0
   const recordCount = Array.isArray(payload?.records) ? payload.records.length : 0
   const noteCount = Array.isArray(payload?.notes) ? payload.notes.length : 0
-  const basicCount = optionCount + recordCount + noteCount
+  // 身体数据（随基础数据备份；旧备份没有 body 字段，恢复时保留本地身体数据）
+  const bodyRaw = payload?.body && typeof payload.body === 'object' && Array.isArray(payload.body.profiles) ? payload.body : null
+  const bodyRoleCount = bodyRaw ? bodyRaw.profiles.length : 0
+  const bodyRecordCount = bodyRaw
+    ? bodyRaw.profiles.reduce((sum: number, role: any) => sum + (Array.isArray(role?.records) ? role.records.length : 0), 0)
+    : 0
+  const basicCount = optionCount + recordCount + noteCount + (bodyRaw ? 1 : 0)
   if (selected.basic && !basicCount) {
     uni.showToast({ title: '备份里没有基础数据', icon: 'none' })
     return
@@ -185,14 +191,17 @@ const confirmImport = (text: string, selected: { basic: boolean; meter: boolean 
 
   const parts: string[] = []
   if (selected.basic) {
-    parts.push(`${optionCount} 个选项 / ${recordCount} 条记录${noteCount ? ` / ${noteCount} 篇笔记` : ''}`)
+    let basicDesc = `${optionCount} 个选项 / ${recordCount} 条记录`
+    if (noteCount) basicDesc += ` / ${noteCount} 篇笔记`
+    if (bodyRaw) basicDesc += ` / ${bodyRoleCount} 个身体数据角色（${bodyRecordCount} 条记录）`
+    parts.push(basicDesc)
   }
   if (selected.meter) parts.push(`${meters.length} 条抄表记录`)
   const content =
     selected.basic && selected.meter
       ? `检测到 ${parts.join('、')}。导入会覆盖当前全部数据，确定继续吗？`
       : selected.basic
-      ? `检测到 ${parts.join('')}。将覆盖打卡、选项、备注与笔记，抄表数据不受影响。确定继续吗？`
+      ? `检测到 ${parts.join('')}。将覆盖打卡、选项、备注与笔记，身体数据若备份包含则一并覆盖，抄表数据不受影响。确定继续吗？`
       : `检测到 ${parts.join('')}。将整体替换抄表记录与模板，其他数据不受影响。确定继续吗？`
   uni.showModal({
     title: '导入备份',

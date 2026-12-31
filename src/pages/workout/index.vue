@@ -741,7 +741,11 @@ const finishSetTimerSession = () => {
   if (session.phase === 'clock') {
     const seconds = Math.max(0, Math.floor((Date.now() - session.clockStartedAt) / 1000))
     const set = draft.value[session.mi]?.sets[session.si]
-    if (set) set.duration = seconds > 0 ? formatDuration(seconds) : ''
+    if (set) {
+      set.duration = seconds > 0 ? formatDuration(seconds) : ''
+      // 计时结束（有实际用时）即视为完成该组，否则顶部会显示 0/1 组并判定「未完成任何组」
+      set.done = seconds > 0
+    }
   }
   cancelSetTimerSession()
 }
@@ -997,6 +1001,8 @@ const saveManualTimer = () => {
         (parseInt(manualM.value, 10) || 0) * 60 +
         (parseInt(manualS.value, 10) || 0)
       set.duration = seconds > 0 ? formatDuration(seconds) : ''
+      // 手动补录用时 > 0 也视为完成该组
+      set.done = seconds > 0
     }
   }
   closeManualTimer()

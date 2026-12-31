@@ -75,7 +75,7 @@
               :class="{ 'card--picked': isPicked(item) }"
               @click="onCardClick(item)"
             >
-              <view class="card__thumb">
+              <view class="card__thumb" :id="'asset-' + item.key" :data-asset="mediaOf(item)?.asset || ''">
                 <image v-if="srcOf(item)" class="card__img" :src="srcOf(item)" mode="aspectFit" lazy-load />
                 <text v-else class="card__ph">{{ item.name.slice(0, 1) }}</text>
                 <text v-if="!srcOf(item) && videoOf(item)" class="card__badge">视频</text>
@@ -102,14 +102,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
+import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { themeVarsRef } from '@/shared'
 import { EXERCISE_CATALOG, type CatalogItem, type CatalogPart } from '@/shared/constant/exerciseCatalog'
 import { filterCatalogItems, getEquipmentChips, groupCatalogByEquipment } from '@/shared/utils/catalogView'
 import { getExerciseMedia } from '@/shared/utils/exerciseMedia'
 import { setPickerResult } from '@/shared/utils/exercisePicker'
-import { hasAssetAccess, isAssetReady, prefetchAssets, scanCachedAssets } from '@/shared/utils/xunjiAsset'
+import { canCacheAsset, hasAssetAccess, isAssetReady, assetSrc, ensureAsset, scanCachedAssets } from '@/shared/utils/xunjiAsset'
 
 const parts: CatalogPart[] = EXERCISE_CATALOG
 const partKey = ref(parts[0].key)
@@ -158,17 +158,13 @@ const srcOf = (item: CatalogItem | null) => {
   if (!item) return ''
   const media = mediaOf(item)
   if (!media) return ''
-  // App 端未缓存到本地时不给远端地址，避免 <image> 主动发起大量远端请求把页面拖死；
-  // 由 prefetchAssets 下载完成后触发 tick 刷新，届时 isAssetReady 为 true 再显示本地图
-  if (media.asset && !isAssetReady(media.asset)) return ''
-  return media.image || ''
+  // 无云端 asset 时（官方 gif 兜底）直接展示
+  if (!media.asset) return media.image || ''
+  // 未缓存到本地时先占位，避免 <image> 主动发起大量远端请求把页面拖死；
+  // 卡片进入视口后由懒加载下载到本机，完成后触发 tick 刷新，届时显示本地文件
+  if (!isAssetReady(media.asset)) return ''
+  return assetSrc(media.asset)
 }
-
-const assetFilesOf = (items: CatalogItem[]) =>
-  items.flatMap((item) => {
-    const media = mediaOf(item)
-    return media && media.asset ? [media.asset] : []
-  })
 
 const switchPart = (key: string) => {
   if (partKey.value === key) {
@@ -228,24 +224,67 @@ onLoad((options) => {
   multi.value = String(options?.multi ?? '1') !== '0'
 })
 
-watch(groups, () => {
-  prefetchCurrent()
-})
+const instance = getCurrentInstance()
+let observer: any = null
+const loadingAssets = new Set<string>()
 
-const prefetchCurrent = () => {
-  const files = groups.value.flatMap((group) => assetFilesOf(group.items))
-  if (!files.length) return
-  prefetchAssets(files, 2).then(() => {
-    tick.value++
-  })
+/** 懒加载：卡片进入视口才下载，下载成功后持久化到本机（_doc/xunji），之后无需重新拉取 */
+const lazyLoadAsset = (rel: string) => {
+  if (!rel || isAssetReady(rel)) return
+  if (loadingAssets.has(rel)) return
+  loadingAssets.add(rel)
+  ensureAsset(rel)
+    .then(() => {
+      tick.value++
+    })
+    .catch(() => {
+      // 单个失败等下次进入视口再重试
+    })
+    .finally(() => {
+      loadingAssets.delete(rel)
+    })
 }
+
+/** 监听卡片可见性，滚到哪张下载哪张；H5 端无本地缓存能力，交给 <image lazy-load> 兜底 */
+const observeCards = () => {
+  if (observer) {
+    observer.disconnect()
+    observer = null
+  }
+  if (!canCacheAsset()) return
+  // uni-app 的 observe 对 class 多节点只会回调第一个，必须用唯一 id 逐个 observe
+  observer = uni.createIntersectionObserver(instance?.proxy as any, { thresholds: [0] })
+  observer.relativeTo('.main')
+  for (const group of groups.value) {
+    for (const item of group.items) {
+      const media = mediaOf(item)
+      if (!media?.asset) continue
+      const rel = media.asset
+      observer.observe(`#asset-${item.key}`, (res: any) => {
+        if (res.intersectionRatio <= 0) return
+        lazyLoadAsset(rel)
+      })
+    }
+  }
+}
+
+watch(groups, async () => {
+  await nextTick()
+  observeCards()
+})
 
 onShow(async () => {
   hasAccess.value = hasAssetAccess()
   mediaCache.clear()
   await scanCachedAssets()
   tick.value++
-  prefetchCurrent()
+  await nextTick()
+  observeCards()
+})
+
+onUnload(() => {
+  observer?.disconnect()
+  observer = null
 })
 
 const goBackup = () => {

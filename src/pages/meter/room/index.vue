@@ -108,7 +108,15 @@
                       class="chart__dot"
                       :style="{ left: point.left + '%', top: point.top + '%' }"
                     >
-                      <text v-if="point.showValue" class="chart__value">{{ point.label }}</text>
+                      <text
+                        v-if="point.showValue"
+                        class="chart__value"
+                        :class="{
+                          'chart__value--start': point.labelAlign === 'start',
+                          'chart__value--end': point.labelAlign === 'end',
+                        }"
+                        >{{ point.label }}</text
+                      >
                     </view>
                   </view>
 
@@ -261,7 +269,15 @@
               class="chart__dot"
               :style="{ left: point.left + '%', top: point.top + '%' }"
             >
-              <text v-if="point.showValue" class="chart__value">{{ point.label }}</text>
+              <text
+                v-if="point.showValue"
+                class="chart__value"
+                :class="{
+                  'chart__value--start': point.labelAlign === 'start',
+                  'chart__value--end': point.labelAlign === 'end',
+                }"
+                >{{ point.label }}</text
+              >
             </view>
           </view>
 
@@ -500,8 +516,8 @@ const chartRange = computed(() => {
   const values = monthSeries.value.map((entry) => entry.usage)
   if (!values.length) return { min: 0, max: 1 }
   const rawMax = Math.max(...values)
-  // 用量不会为负，Y 轴从 0 起，顶部留 15% 余量
-  const max = rawMax > 0 ? rawMax * 1.15 : 1
+  // 用量不会为负，Y 轴从 0 起，顶部留 25% 余量给数据点数值标签
+  const max = rawMax > 0 ? rawMax * 1.25 : 1
   return { min: 0, max }
 })
 
@@ -524,14 +540,15 @@ const chartPoints = computed(() => {
     left: chartX(index, total),
     top: chartY(entry.usage),
     label: `${Math.round(entry.usage * 100) / 100}`,
-    showValue: total <= 6,
+    showValue: true,
+    labelAlign: index === 0 ? 'start' : index === total - 1 ? 'end' : 'center',
   }))
 })
 
 // 折线段：用 view 旋转画线段，规避 App 端内联 SVG polyline 不渲染的问题。
-// plot 实际尺寸（rpx）：宽 = 750 - 48(页面) - 48(卡片) - 8(chart) - 76(左轴) - 14(右) = 556，高 = 320
-const CHART_PLOT_W = 556
-const CHART_PLOT_H = 320
+// plot 实际尺寸（rpx）：宽 = 750 - 48(页面) - 32(卡片) - 70(左轴) - 10(右) = 590，高 = 480
+const CHART_PLOT_W = 590
+const CHART_PLOT_H = 480
 
 const chartSegments = computed(() => {
   const pts = chartPoints.value
@@ -803,12 +820,14 @@ const goBack = () => {
 
 .chart-card {
   margin-bottom: 24rpx;
+  padding: $commonPadding $smallPadding;
 
   &__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12rpx;
+    padding: 0 8rpx;
   }
 
   &__title {
@@ -824,13 +843,13 @@ const goBack = () => {
 }
 
 .chart {
-  padding: $smallPadding $smallPadding 0;
+  padding: 16rpx 0 0;
 
   &__plot {
     position: relative;
-    height: 320rpx;
-    margin-left: 76rpx;
-    margin-right: 14rpx;
+    height: 480rpx;
+    margin-left: 40rpx;
+    margin-right: 10rpx;
   }
 
   &__grid {
@@ -842,9 +861,9 @@ const goBack = () => {
 
   &__axis {
     position: absolute;
-    left: -76rpx;
+    left: -70rpx;
     top: 0;
-    width: 66rpx;
+    width: 60rpx;
     transform: translateY(-50%);
     text-align: right;
     font-size: 20rpx;
@@ -870,7 +889,7 @@ const goBack = () => {
   // 折线段：绝对定位 + 旋转，transform-origin 在左端
   &__line {
     position: absolute;
-    height: 3rpx;
+    height: 4rpx;
     background: $theme-color;
     transform-origin: left center;
     border-radius: 2rpx;
@@ -878,33 +897,46 @@ const goBack = () => {
 
   &__dot {
     position: absolute;
-    width: 14rpx;
-    height: 14rpx;
-    margin-left: -7rpx;
-    margin-top: -7rpx;
+    width: 18rpx;
+    height: 18rpx;
+    margin-left: -9rpx;
+    margin-top: -9rpx;
     border-radius: 50%;
     background: $color-surface;
-    border: 3rpx solid $theme-color;
+    border: 4rpx solid $theme-color;
     box-sizing: border-box;
   }
 
   &__value {
     position: absolute;
     left: 50%;
-    bottom: 16rpx;
+    bottom: 18rpx;
     transform: translateX(-50%);
     white-space: nowrap;
-    font-size: 18rpx;
+    font-size: 20rpx;
     font-weight: 600;
     color: $theme-color;
+    line-height: 1;
+
+    // 首个/末尾点的数值贴边对齐，避免压到 Y 轴刻度或超出卡片
+    &--start {
+      left: 0;
+      transform: none;
+    }
+
+    &--end {
+      left: auto;
+      right: 0;
+      transform: none;
+    }
   }
 
   &__labels {
     position: relative;
     height: 44rpx;
-    margin-left: 76rpx;
-    margin-right: 14rpx;
-    margin-top: 14rpx;
+    margin-left: 70rpx;
+    margin-right: 10rpx;
+    margin-top: 16rpx;
   }
 
   &__label {
@@ -915,8 +947,10 @@ const goBack = () => {
   }
 
   &__label-text {
+    display: block;
     font-size: 20rpx;
     color: $text-muted;
+    white-space: nowrap;
   }
 
   &__empty {

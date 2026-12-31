@@ -100,6 +100,37 @@ export const scanCachedAssets = () => {
 
 export const hasCachedAsset = (rel: string) => cachedNames.has(cacheName(rel))
 
+export interface AssetCacheStats {
+  /** 已缓存文件数 */
+  count: number
+  /** 已缓存文件总大小（字节） */
+  totalBytes: number
+}
+
+/** 统计本机已缓存的动图数量与总大小，供设置页「缓存占用」展示 */
+export const getAssetCacheStats = async (): Promise<AssetCacheStats> => {
+  if (!canCacheAsset()) return { count: 0, totalBytes: 0 }
+  try {
+    const dir = await cacheDir()
+    const entries: any[] = await new Promise((resolve, reject) => {
+      dir.createReader().readEntries(resolve, reject)
+    })
+    const files = entries.filter((entry: any) => entry.isFile)
+    let totalBytes = 0
+    for (const file of files) {
+      try {
+        const meta: any = await new Promise((resolve, reject) => file.getMetadata(resolve, reject))
+        totalBytes += Number(meta?.size || 0)
+      } catch {
+        // 单个文件元数据读取失败不阻断整体统计
+      }
+    }
+    return { count: files.length, totalBytes }
+  } catch {
+    return { count: 0, totalBytes: 0 }
+  }
+}
+
 /**
  * 该资源是否已可安全展示：
  * - App 端：只有已下载缓存到本地才返回 true，避免 <image> 主动加载远端图造成请求风暴
