@@ -8,13 +8,31 @@ import {
 
 /** 动作 key -> 一级部位中文名（用于模板弹层等只有 key 的场景） */
 const PART_LABEL_BY_KEY = new Map<string, string>()
+
+export interface CatalogTags {
+  part: string
+  sub: string
+  equip: string
+}
+
+const TAGS_BY_KEY = new Map<string, CatalogTags>()
+
 EXERCISE_CATALOG.forEach((part) => {
+  const subLabelByKey = new Map(part.subs.map((sub) => [sub.key, sub.label]))
   part.items.forEach((item) => {
     if (!PART_LABEL_BY_KEY.has(item.key)) PART_LABEL_BY_KEY.set(item.key, part.label)
+    if (!TAGS_BY_KEY.has(item.key)) {
+      const sub = item.sub.map((key) => subLabelByKey.get(key)).find(Boolean) || ''
+      TAGS_BY_KEY.set(item.key, { part: part.label, sub, equip: item.equip || '' })
+    }
   })
 })
 
 export const getPartLabelOf = (key?: string) => (key ? PART_LABEL_BY_KEY.get(key) || '' : '')
+
+/** 动作 key -> 部位、细分部位、器械标签（用于卡片标题下方） */
+export const getCatalogTagsOf = (key?: string): CatalogTags =>
+  (key && TAGS_BY_KEY.get(key)) || { part: '', sub: '', equip: '' }
 
 export interface EquipmentChip {
   key: string

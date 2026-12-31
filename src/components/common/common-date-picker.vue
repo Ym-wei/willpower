@@ -22,7 +22,7 @@
   >
     <view class="dp">
       <!-- 快捷日期仅单日模式 -->
-      <view v-if="isSingleDate" class="dp__quick">
+      <view v-if="isSingleDate && showQuick" class="dp__quick">
         <view
           v-for="quick in quickList"
           :key="quick.label"
@@ -197,6 +197,11 @@ const props = defineProps({
   },
   /** 是否渲染默认展示框；false 时只保留弹层，可通过 ref.open() 打开 */
   showField: {
+    type: Boolean,
+    default: true,
+  },
+  /** 单日模式是否展示今天/昨天等快捷选项（出生日期等场景可关闭） */
+  showQuick: {
     type: Boolean,
     default: true,
   },

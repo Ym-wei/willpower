@@ -3,15 +3,14 @@
  *
  * 角色档案（wp_body_profiles_v1）：
  * { activeId: 'me', profiles: [{ id, name, records: BodyRecord[] }] }
- * 每条记录：{ date: 'YYYY-MM-DD', values: { weight: 70, bodyFat: 18.5, forearm: 35 }, updatedAt: 1700000000000 }
- * 体重统一按 kg 保存，体脂按 %，围度/身高按 cm
+ * 每条记录：{ date: 'YYYY-MM-DD', values: { weight: 70, forearm: 35 }, updatedAt: 1700000000000 }
+ * 体重统一按 kg 保存，围度/身高按 cm
  * 展示时按需换算（斤 = kg * 2）；BMI 不落库，由体重 + 最近一次身高自动计算
  * 默认没有任何角色（profiles: []），需要用户先新增；旧数据 wp_body_records_v1 首次读取时自动迁移到角色「我」
  */
 
 export type BodyMetricKey =
   | 'weight'
-  | 'bodyFat'
   | 'bmi'
   | 'height'
   | 'neck'
@@ -41,7 +40,6 @@ export interface BodyMetricGroup {
 /** 常规身体成分指标（BMI 由体重 + 身高自动推导） */
 const COMPOSITION_METRICS: BodyMetricDef[] = [
   { key: 'weight', label: '体重', unit: 'kg' },
-  { key: 'bodyFat', label: '体脂', unit: '%' },
   { key: 'bmi', label: 'BMI', unit: 'kg/m²' },
   { key: 'height', label: '身高', unit: 'cm' },
 ]
@@ -87,10 +85,21 @@ export interface BodyRecord {
   updatedAt: number
 }
 
+export type BodyGender = 'male' | 'female'
+
 export interface BodyProfile {
   id: string
   name: string
+  /** 基础信息：性别 */
+  gender?: BodyGender
+  /** 基础信息：出生日期 YYYY-MM-DD */
+  birthDate?: string
   records: BodyRecord[]
+}
+
+export interface BodyProfileExtraInfo {
+  gender?: BodyGender | ''
+  birthDate?: string
 }
 
 export interface BodyProfilesState {
@@ -105,6 +114,36 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const NAME_MAX = 8
 
 const round2 = (value: number) => Math.round(value * 100) / 100
+
+const normalizeGender = (raw: any): BodyGender | undefined =>
+  raw === 'male' || raw === 'female' ? raw : undefined
+
+const normalizeBirthDate = (raw: any): string | undefined => {
+  const text = String(raw ?? '').trim()
+  if (!DATE_RE.test(text)) return undefined
+  const [year, month, day] = text.split('-').map(Number)
+  const date = new Date(year, month - 1, day)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined
+  }
+  return text
+}
+
+/** 由出生日期计算周岁；未填写或格式错误返回 null */
+export const calcAgeFromBirthDate = (birthDate?: string): number | null => {
+  if (!birthDate || !DATE_RE.test(birthDate)) return null
+  const [year, month, day] = birthDate.split('-').map(Number)
+  const now = new Date()
+  let age = now.getFullYear() - year
+  if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) {
+    age -= 1
+  }
+  return age >= 0 && age < 150 ? age : null
+}
 
 const sanitizeValues = (raw: any): BodyRecordValues => {
   const out: BodyRecordValues = {}
@@ -156,7 +195,12 @@ const normalizeProfiles = (raw: any): BodyProfilesState | null => {
     if (seen.has(id)) continue
     seen.add(id)
     const name = String(item.name ?? '').trim().slice(0, NAME_MAX) || `角色${profiles.length + 1}`
-    profiles.push({ id, name, records: normalizeList(item.records) })
+    const profile: BodyProfile = { id, name, records: normalizeList(item.records) }
+    const gender = normalizeGender(item.gender)
+    const birthDate = normalizeBirthDate(item.birthDate)
+    if (gender) profile.gender = gender
+    if (birthDate) profile.birthDate = birthDate
+    profiles.push(profile)
   }
   let activeId = typeof raw.activeId === 'string' ? raw.activeId : ''
   if (!profiles.length) activeId = ''
@@ -230,15 +274,44 @@ const genProfileId = (state: BodyProfilesState): string => {
   return id
 }
 
-export const addBodyProfile = (rawName: string): RoleResult => {
+export const addBodyProfile = (rawName: string, extra?: BodyProfileExtraInfo): RoleResult => {
   const name = String(rawName ?? '').trim().slice(0, NAME_MAX)
   if (!name) return { ok: false, message: '请输入角色名称' }
   const state = readState()
   if (state.profiles.some((p) => p.name === name)) return { ok: false, message: `已有角色「${name}」` }
   const profile: BodyProfile = { id: genProfileId(state), name, records: [] }
+  const gender = normalizeGender(extra?.gender)
+  const birthDate = normalizeBirthDate(extra?.birthDate)
+  if (gender) profile.gender = gender
+  if (birthDate) profile.birthDate = birthDate
   const wasEmpty = state.profiles.length === 0
   state.profiles.push(profile)
   if (wasEmpty) state.activeId = profile.id
+  writeState(state)
+  return { ok: true, profile }
+}
+
+/** 更新角色基础信息（名称、性别、出生日期） */
+export const updateBodyProfileInfo = (
+  id: string,
+  rawName: string,
+  extra?: BodyProfileExtraInfo,
+): RoleResult => {
+  const name = String(rawName ?? '').trim().slice(0, NAME_MAX)
+  if (!name) return { ok: false, message: '请输入角色名称' }
+  const state = readState()
+  const profile = state.profiles.find((p) => p.id === id)
+  if (!profile) return { ok: false, message: '角色不存在' }
+  if (state.profiles.some((p) => p.id !== id && p.name === name)) {
+    return { ok: false, message: `已有角色「${name}」` }
+  }
+  profile.name = name
+  const gender = normalizeGender(extra?.gender)
+  const birthDate = normalizeBirthDate(extra?.birthDate)
+  if (gender) profile.gender = gender
+  else delete profile.gender
+  if (birthDate) profile.birthDate = birthDate
+  else delete profile.birthDate
   writeState(state)
   return { ok: true, profile }
 }

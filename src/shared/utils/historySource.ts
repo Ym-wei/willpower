@@ -59,6 +59,8 @@ export interface HistoryTrain {
   templateId: string
   /** 模板配色（训练记录在日历/详情里的色块颜色） */
   color?: string
+  /** 是否在历史详情里手动改过颜色；手动色不跟随模板配色变化 */
+  colorCustom?: boolean
   note: string
   /** 卡路里，取自 note 里的 calorie */
   calorie: number
@@ -199,6 +201,28 @@ export const deleteLocalTrain = (id: string): HistoryData | null => {
   const current = getCachedHistory()
   if (!current) return null
   return writeTrains(current, current.trains.filter((item) => item.id !== id))
+}
+
+/**
+ * 模版改色后，把同模版的历史训练配色同步过去（手动改过颜色的记录保留原色）。
+ * 只更新本地缓存，随后导出历史备份时会把新颜色一起写入仓库。
+ */
+export const syncTemplateColorToHistory = (template: { id: string; name?: string; color?: string }) => {
+  const current = getCachedHistory()
+  const color = template.color
+  if (!current || !color) return 0
+  let changed = 0
+  const trains = current.trains.map((train) => {
+    if (train.colorCustom) return train
+    const sameTemplate =
+      train.templateId === template.id ||
+      (!!template.name && (train.templateKey === template.name || train.title === template.name))
+    if (!sameTemplate || train.color === color) return train
+    changed++
+    return { ...train, color }
+  })
+  if (changed) writeTrains(current, trains)
+  return changed
 }
 
 /** 复制一条训练到某天：生成新 id，用时/起止时间按原记录平移 */

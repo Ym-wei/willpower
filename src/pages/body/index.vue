@@ -99,12 +99,50 @@
           </view>
         </view>
 
+        <!-- BMI 颜色区间与当前分级 -->
+        <view v-if="metricKey === 'bmi'" class="bmi-panel">
+          <view class="bmi-panel__head">
+            <view class="bmi-panel__title-wrap">
+              <text class="bmi-panel__title">BMI 区间</text>
+              <text v-if="bmiPanel.standardName" class="bmi-panel__standard">{{ bmiPanel.standardName }}</text>
+            </view>
+            <view
+              v-if="bmiPanel.category"
+              class="bmi-panel__badge"
+              :style="{ color: bmiPanel.category.color, backgroundColor: bmiPanel.category.bg }"
+            >
+              <text>{{ bmiPanel.category.label }}</text>
+            </view>
+          </view>
+          <view v-if="bmiPanel.zones.length" class="bmi-panel__zones">
+            <view
+              v-for="zone in bmiPanel.zones"
+              :key="zone.key"
+              class="bmi-zone"
+              :class="{ 'bmi-zone--on': bmiPanel.category?.key === zone.key }"
+              :style="{
+                borderColor: bmiPanel.category?.key === zone.key ? zone.color : 'transparent',
+                backgroundColor: zone.bg,
+              }"
+            >
+              <view class="bmi-zone__dot" :style="{ backgroundColor: zone.color }" />
+              <text class="bmi-zone__label">{{ zone.label }}</text>
+              <text class="bmi-zone__range">{{ zone.range }}</text>
+            </view>
+          </view>
+          <text v-if="bmiPanel.note" class="bmi-panel__note">{{ bmiPanel.note }}</text>
+        </view>
+
         <!-- 汇总 -->
         <view class="summary">
           <view class="summary__col">
             <text class="summary__label">最新{{ metric.label }}</text>
             <view class="summary__value-row">
-              <text class="summary__value summary__value--accent" :class="{ 'summary__value--compact': latestText.length >= 5 }">{{ latestText }}</text>
+              <text
+                class="summary__value summary__value--accent"
+                :class="{ 'summary__value--compact': latestText.length >= 5 }"
+                :style="latestValueStyle"
+              >{{ latestText }}</text>
               <text class="summary__unit">{{ displayUnit }}</text>
             </view>
             <text class="summary__sub">{{ latestPoint ? latestPoint.dateLabel : '-' }}</text>
@@ -205,7 +243,7 @@
     <common-popup
       ref="roleRef"
       title="角色管理"
-      height="72vh"
+      height="78vh"
       :show-bottom="true"
       btn-name="完成"
       @submit="closeRoleManager"
@@ -224,6 +262,44 @@
             <text>添加</text>
           </view>
         </view>
+
+        <!-- 新增角色的基础信息 -->
+        <view class="roles__base">
+          <view class="roles__base-row">
+            <text class="roles__base-label">性别</text>
+            <view class="gender-tabs">
+              <view
+                class="gender-tabs__item"
+                :class="{ 'gender-tabs__item--on': newRoleGender === 'male' }"
+                @click="toggleNewGender('male')"
+              >
+                <text>男</text>
+              </view>
+              <view
+                class="gender-tabs__item"
+                :class="{ 'gender-tabs__item--on': newRoleGender === 'female' }"
+                @click="toggleNewGender('female')"
+              >
+                <text>女</text>
+              </view>
+            </view>
+          </view>
+          <view class="roles__base-row roles__base-row--date" @click="openBirthPicker('new')">
+            <text class="roles__base-label">出生日期</text>
+            <view class="roles__date-value">
+              <text class="roles__date-text" :class="{ 'roles__date-text--ph': !newRoleBirthDate }">
+                {{ newRoleBirthDate || '请选择' }}
+              </text>
+              <text
+                v-if="newRoleBirthDate"
+                class="roles__date-clear"
+                @click.stop="newRoleBirthDate = ''"
+              >×</text>
+              <text class="iconfont icon-xiala roles__date-arrow" />
+            </view>
+          </view>
+        </view>
+
         <view class="roles__quick">
           <view
             v-for="name in QUICK_ROLES"
@@ -236,26 +312,75 @@
           </view>
         </view>
         <view class="roles__hint">
-          <text>点选常用角色快速添加，也可以输入自定义名称；切换顶部标签即可查看各自的图表</text>
+          <text>点选常用角色快速添加，添加后可点「编辑」补充基础信息；切换顶部标签即可查看各自的图表</text>
         </view>
 
-        <view v-for="item in profiles" :key="item.id" class="role-row">
+        <view
+          v-for="item in profiles"
+          :key="item.id"
+          class="role-row"
+          :class="{ 'role-row--editing': editingRoleId === item.id }"
+        >
           <template v-if="editingRoleId === item.id">
-            <input v-model="editingRoleName" class="roles__input roles__input--row" maxlength="8" />
-            <view class="role-row__btn role-row__btn--primary" @click="saveRename">
-              <text>确定</text>
-            </view>
-            <view class="role-row__btn" @click="cancelRename">
-              <text>取消</text>
+            <view class="role-edit">
+              <text class="role-edit__title">编辑角色</text>
+              <view class="role-edit__field">
+                <text class="role-edit__label">名称</text>
+                <input v-model="editingRoleName" class="role-edit__input" maxlength="8" />
+              </view>
+              <view class="role-edit__field">
+                <text class="role-edit__label">性别</text>
+                <view class="gender-tabs">
+                  <view
+                    class="gender-tabs__item"
+                    :class="{ 'gender-tabs__item--on': editingRoleGender === 'male' }"
+                    @click="toggleEditingGender('male')"
+                  >
+                    <text>男</text>
+                  </view>
+                  <view
+                    class="gender-tabs__item"
+                    :class="{ 'gender-tabs__item--on': editingRoleGender === 'female' }"
+                    @click="toggleEditingGender('female')"
+                  >
+                    <text>女</text>
+                  </view>
+                </view>
+              </view>
+              <view class="role-edit__field" @click="openBirthPicker('edit')">
+                <text class="role-edit__label">出生日期</text>
+                <view class="roles__date-value">
+                  <text class="roles__date-text" :class="{ 'roles__date-text--ph': !editingRoleBirthDate }">
+                    {{ editingRoleBirthDate || '请选择' }}
+                  </text>
+                  <text
+                    v-if="editingRoleBirthDate"
+                    class="roles__date-clear"
+                    @click.stop="editingRoleBirthDate = ''"
+                  >×</text>
+                  <text class="iconfont icon-xiala roles__date-arrow" />
+                </view>
+              </view>
+              <view class="role-edit__actions">
+                <view class="role-row__btn" @click="cancelEditRole">
+                  <text>取消</text>
+                </view>
+                <view class="role-row__btn role-row__btn--primary" @click="saveRoleEdit">
+                  <text>保存</text>
+                </view>
+              </view>
             </view>
           </template>
           <template v-else>
             <view class="role-row__info">
-              <text class="role-row__name" :class="{ 'role-row__name--on': item.id === activeId }">{{ item.name }}</text>
-              <text class="role-row__count">{{ item.records.length ? `${item.records.length} 条记录` : '暂无记录' }}</text>
+              <view class="role-row__line">
+                <text class="role-row__name" :class="{ 'role-row__name--on': item.id === activeId }">{{ item.name }}</text>
+                <text class="role-row__count">{{ item.records.length ? `${item.records.length} 条记录` : '暂无记录' }}</text>
+              </view>
+              <text class="role-row__meta">{{ roleMetaText(item) }}</text>
             </view>
-            <view class="role-row__btn" @click="startRename(item)">
-              <text>重命名</text>
+            <view class="role-row__btn" @click="startEditRole(item)">
+              <text>编辑</text>
             </view>
             <view class="role-row__btn role-row__btn--danger" @click="handleDeleteRole(item)">
               <text>删除</text>
@@ -267,6 +392,15 @@
 
     <!-- 记录日期选择（放到页面根节点，避免被弹层内的 transform 裁切） -->
     <common-date-picker ref="editorDatePickerRef" v-model="draftDate" :show-field="false" :max-date="today" />
+    <!-- 角色出生日期选择 -->
+    <common-date-picker
+      ref="birthDatePickerRef"
+      v-model="birthDateModel"
+      :show-field="false"
+      :show-quick="false"
+      min-date="1900-01-01"
+      :max-date="today"
+    />
   </view>
 </template>
 
@@ -279,24 +413,25 @@ import {
   BODY_METRICS,
   BODY_METRIC_GROUPS,
   addBodyProfile,
+  calcAgeFromBirthDate,
   deleteBodyProfile,
   deleteBodyRecord,
   getBodyProfilesState,
   getBodyRecord,
   getBodyWeightUnit,
-  renameBodyProfile,
   saveBodyRecord,
   setActiveBodyProfile,
   setBodyWeightUnit,
+  updateBodyProfileInfo,
+  type BodyGender,
   type BodyMetricDef,
   type BodyMetricKey,
   type BodyProfile,
   type BodyRecord,
 } from '@/shared/utils/bodyData'
+import { getBmiStandard, type BmiZone } from '@/shared/utils/bmi'
 import iconWeight from '@/assets/body-icons/weight.png'
 import iconWeightOn from '@/assets/body-icons/weight-on.png'
-import iconBodyfat from '@/assets/body-icons/bodyfat.png'
-import iconBodyfatOn from '@/assets/body-icons/bodyfat-on.png'
 import iconBmi from '@/assets/body-icons/bmi.png'
 import iconBmiOn from '@/assets/body-icons/bmi-on.png'
 import iconHeight from '@/assets/body-icons/height.png'
@@ -320,10 +455,9 @@ import iconThighOn from '@/assets/body-icons/thigh-on.png'
 import iconForearm from '@/assets/body-icons/forearm.png'
 import iconForearmOn from '@/assets/body-icons/forearm-on.png'
 
-/** 左侧指标图标：官方 11 个线稿（体重/体脂/围度）+ 同风格补充的身高、BMI */
+/** 左侧指标图标：体重/围度线稿 + 同风格补充的身高、BMI */
 const BODY_METRIC_ICONS: Record<BodyMetricKey, { base: string; on: string }> = {
   weight: { base: iconWeight, on: iconWeightOn },
-  bodyFat: { base: iconBodyfat, on: iconBodyfatOn },
   bmi: { base: iconBmi, on: iconBmiOn },
   height: { base: iconHeight, on: iconHeightOn },
   neck: { base: iconNeck, on: iconNeckOn },
@@ -372,6 +506,9 @@ const selIndex = ref(0)
 const activeProfile = computed<BodyProfile | null>(() => profiles.value.find((item) => item.id === activeId.value) || profiles.value[0] || null)
 const metric = computed<BodyMetricDef>(() => BODY_METRICS.find((item) => item.key === metricKey.value) || BODY_METRICS[0])
 const isJin = computed(() => weightUnit.value === 'jin')
+const bmiStandard = computed(() =>
+  getBmiStandard(activeProfile.value?.gender, activeProfile.value?.birthDate),
+)
 
 const unitForMetric = (item: BodyMetricDef) => {
   if (item.key !== 'weight') return item.unit
@@ -404,27 +541,58 @@ const switchProfile = (id: string) => {
 const roleRef = ref<any>(null)
 const rolePopupOpen = ref(false)
 const newRoleName = ref('')
+const newRoleGender = ref<BodyGender | ''>('')
+const newRoleBirthDate = ref('')
 const editingRoleId = ref('')
 const editingRoleName = ref('')
+const editingRoleGender = ref<BodyGender | ''>('')
+const editingRoleBirthDate = ref('')
 
-const openRoleManager = () => {
+const birthDatePickerRef = ref<any>(null)
+const birthPickerTarget = ref<'new' | 'edit'>('new')
+const birthDateModel = computed({
+  get: () => (birthPickerTarget.value === 'edit' ? editingRoleBirthDate.value : newRoleBirthDate.value),
+  set: (value: string) => {
+    if (birthPickerTarget.value === 'edit') editingRoleBirthDate.value = value
+    else newRoleBirthDate.value = value
+  },
+})
+
+const openBirthPicker = (target: 'new' | 'edit') => {
+  birthPickerTarget.value = target
+  const current = target === 'edit' ? editingRoleBirthDate.value : newRoleBirthDate.value
+  const seedYear = new Date().getFullYear() - 30
+  birthDatePickerRef.value?.open(current || `${seedYear}-01-01`)
+}
+
+const resetNewRoleForm = () => {
   newRoleName.value = ''
+  newRoleGender.value = ''
+  newRoleBirthDate.value = ''
+}
+
+const resetEditingRole = () => {
   editingRoleId.value = ''
   editingRoleName.value = ''
+  editingRoleGender.value = ''
+  editingRoleBirthDate.value = ''
+}
+
+const openRoleManager = () => {
+  resetNewRoleForm()
+  resetEditingRole()
   rolePopupOpen.value = true
   roleRef.value?.open()
 }
 
 const closeRoleManager = () => {
-  editingRoleId.value = ''
-  editingRoleName.value = ''
+  resetEditingRole()
   roleRef.value?.close()
   rolePopupOpen.value = false
 }
 
 const onRolePopupClose = () => {
-  editingRoleId.value = ''
-  editingRoleName.value = ''
+  resetEditingRole()
   rolePopupOpen.value = false
 }
 
@@ -438,14 +606,40 @@ const focusRoleTab = (id: string) => {
 const QUICK_ROLES = ['我', '爸爸', '妈妈', '女儿', '儿子', '爷爷', '奶奶', '外公', '外婆']
 const hasRole = (name: string) => profiles.value.some((item) => item.name === name)
 
-const doAddRole = (rawName: string) => {
-  const res = addBodyProfile(rawName)
+const toggleNewGender = (gender: BodyGender) => {
+  newRoleGender.value = newRoleGender.value === gender ? '' : gender
+}
+
+const toggleEditingGender = (gender: BodyGender) => {
+  editingRoleGender.value = editingRoleGender.value === gender ? '' : gender
+}
+
+const roleMetaText = (item: BodyProfile) => {
+  const parts: string[] = []
+  if (item.gender) parts.push(item.gender === 'male' ? '男' : '女')
+  if (item.birthDate) {
+    const age = calcAgeFromBirthDate(item.birthDate)
+    const ageText = age === null ? '' : age === 0 ? '不满1岁' : `${age}岁`
+    parts.push(ageText ? `${item.birthDate} · ${ageText}` : item.birthDate)
+  }
+  return parts.length ? parts.join(' · ') : '未填写基础信息'
+}
+
+const doAddRole = (
+  rawName: string,
+  extra?: { gender?: BodyGender | ''; birthDate?: string },
+) => {
+  const res = addBodyProfile(rawName, extra)
   if (!res.ok || !res.profile) {
     uni.showToast({ title: res.message || '添加失败', icon: 'none' })
     return
   }
   const created = res.profile
   newRoleName.value = ''
+  if (extra) {
+    newRoleGender.value = ''
+    newRoleBirthDate.value = ''
+  }
   editingRoleId.value = ''
   reloadProfiles()
   if (activeProfile.value && activeProfile.value.id === created.id) focusRoleTab(created.id)
@@ -453,7 +647,10 @@ const doAddRole = (rawName: string) => {
 }
 
 const handleAddRole = () => {
-  doAddRole(newRoleName.value)
+  doAddRole(newRoleName.value, {
+    gender: newRoleGender.value,
+    birthDate: newRoleBirthDate.value,
+  })
 }
 
 const quickAddRole = (name: string) => {
@@ -464,23 +661,27 @@ const quickAddRole = (name: string) => {
   doAddRole(name)
 }
 
-const startRename = (item: BodyProfile) => {
+const startEditRole = (item: BodyProfile) => {
   editingRoleId.value = item.id
   editingRoleName.value = item.name
+  editingRoleGender.value = item.gender || ''
+  editingRoleBirthDate.value = item.birthDate || ''
 }
 
-const cancelRename = () => {
-  editingRoleId.value = ''
-  editingRoleName.value = ''
+const cancelEditRole = () => {
+  resetEditingRole()
 }
 
-const saveRename = () => {
-  const res = renameBodyProfile(editingRoleId.value, editingRoleName.value)
+const saveRoleEdit = () => {
+  const res = updateBodyProfileInfo(editingRoleId.value, editingRoleName.value, {
+    gender: editingRoleGender.value,
+    birthDate: editingRoleBirthDate.value,
+  })
   if (!res.ok) {
     uni.showToast({ title: res.message || '修改失败', icon: 'none' })
     return
   }
-  cancelRename()
+  cancelEditRole()
   reloadProfiles()
   uni.showToast({ title: '已修改', icon: 'none' })
 }
@@ -500,7 +701,7 @@ const handleDeleteRole = (item: BodyProfile) => {
         uni.showToast({ title: del.message || '删除失败', icon: 'none' })
         return
       }
-      if (editingRoleId.value === item.id) cancelRename()
+      if (editingRoleId.value === item.id) cancelEditRole()
       reloadProfiles()
       if (activeProfile.value) focusRoleTab(activeProfile.value.id)
       uni.showToast({ title: '已删除', icon: 'none' })
@@ -607,6 +808,36 @@ const avgText = computed(() => {
   return fmtNum(sum / list.length)
 })
 
+const bmiPanel = computed<{
+  standardName: string
+  note: string
+  zones: BmiZone[]
+  category: BmiZone | null
+}>(() => {
+  const standard = bmiStandard.value
+  if (!standard.applicable) {
+    return { standardName: '', note: standard.note, zones: standard.zones, category: null }
+  }
+  const latest = metricKey.value === 'bmi' ? latestPoint.value : null
+  const categoryKey = latest ? standard.categoryOf(latest.value) : null
+  const category = categoryKey
+    ? standard.zones.find((zone) => zone.key === categoryKey) || null
+    : null
+  return {
+    standardName: standard.standardName,
+    note: standard.note,
+    zones: standard.zones,
+    category,
+  }
+})
+
+const latestValueStyle = computed(() => {
+  if (metricKey.value === 'bmi' && bmiPanel.value.category) {
+    return { color: bmiPanel.value.category.color }
+  }
+  return undefined
+})
+
 /* ============================================================
  * 图表 SVG（App 端模板内联 svg 不渲染，统一走 v-html）
  * ============================================================ */
@@ -647,6 +878,19 @@ const chartSvg = computed(() => {
   const yAt = (v: number) => PLOT_T + ((hi - v) / (hi - lo)) * plotH
   const sel = Math.min(Math.max(selIndex.value, 0), n - 1)
   const coords = list.map((item, i) => ({ x: xPos(i, n), y: yAt(item.value) }))
+
+  // 0. BMI 分级区间背景色
+  let bmiBands = ''
+  if (metricKey.value === 'bmi' && bmiStandard.value.applicable) {
+    bmiStandard.value.zones.forEach((zone) => {
+      const topValue = Math.min(hi, zone.max)
+      const bottomValue = Math.max(lo, zone.min)
+      if (bottomValue >= topValue) return
+      const yTop = yAt(topValue)
+      const yBottom = yAt(bottomValue)
+      bmiBands += `<rect x="${PLOT_L}" y="${yTop.toFixed(1)}" width="${PLOT_R - PLOT_L}" height="${(yBottom - yTop).toFixed(1)}" fill="${zone.bg}" />`
+    })
+  }
 
   // 1. 网格线 + 右侧刻度
   let grid = ''
@@ -743,6 +987,7 @@ const chartSvg = computed(() => {
     `font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif" ` +
     `style="display:block;width:100%;height:auto;">` +
     defs +
+    bmiBands +
     grid +
     series +
     guide +
@@ -1311,6 +1556,103 @@ onShow(() => {
   }
 }
 
+/* BMI 分级区间 */
+.bmi-panel {
+  margin-top: 12rpx;
+  padding: 12rpx $commonPadding;
+  border-radius: 18rpx;
+  background: $color-surface-soft;
+  border: 1rpx solid $color-border;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__title-wrap {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 24rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__standard {
+    margin-left: 10rpx;
+    font-size: 21rpx;
+    color: $text-weak;
+  }
+
+  &__badge {
+    flex-shrink: 0;
+    margin-left: 12rpx;
+    padding: 4rpx 16rpx;
+    border-radius: 999rpx;
+    font-size: 22rpx;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  &__zones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-top: 6rpx;
+  }
+
+  &__note {
+    display: block;
+    margin-top: 8rpx;
+    font-size: 21rpx;
+    line-height: 1.4;
+    color: $text-weak;
+  }
+}
+
+.bmi-zone {
+  width: 48.8%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  margin-top: 8rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid transparent;
+
+  &--on {
+    .bmi-zone__label {
+      font-weight: 600;
+    }
+  }
+
+  &__dot {
+    width: 12rpx;
+    height: 12rpx;
+    flex-shrink: 0;
+    border-radius: 50%;
+  }
+
+  &__label {
+    margin-left: 8rpx;
+    font-size: 22rpx;
+    color: $text-title;
+    white-space: nowrap;
+  }
+
+  &__range {
+    margin-left: auto;
+    font-size: 20rpx;
+    color: $text-secondary;
+    white-space: nowrap;
+  }
+}
+
 .summary {
   display: flex;
   align-items: stretch;
@@ -1559,6 +1901,70 @@ onShow(() => {
     box-shadow: 0 6rpx 14rpx rgba(var(--color-primary-rgb, 47, 142, 242), 0.22);
   }
 
+  &__base {
+    margin-top: 12rpx;
+    padding: 0 $commonPadding;
+    border-radius: $smallRadius;
+    background: $color-surface-soft;
+    border: 1rpx solid $color-border;
+  }
+
+  &__base-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 76rpx;
+  }
+
+  &__base-row + &__base-row {
+    border-top: 1rpx solid $color-border;
+  }
+
+  &__base-label {
+    flex-shrink: 0;
+    margin-right: 16rpx;
+    font-size: 26rpx;
+    color: $text-secondary;
+  }
+
+  &__date-value {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  &__date-text {
+    font-size: 28rpx;
+    color: $text-title;
+
+    &--ph {
+      font-size: 26rpx;
+      color: $text-weak;
+    }
+  }
+
+  &__date-clear {
+    flex-shrink: 0;
+    width: 36rpx;
+    height: 36rpx;
+    margin-left: 10rpx;
+    line-height: 32rpx;
+    text-align: center;
+    border-radius: 50%;
+    background: $color-bg;
+    font-size: 26rpx;
+    color: $text-weak;
+  }
+
+  &__date-arrow {
+    flex-shrink: 0;
+    margin-left: 10rpx;
+    font-size: 24rpx;
+    color: $text-weak;
+  }
+
   &__quick {
     display: flex;
     flex-wrap: wrap;
@@ -1569,6 +1975,33 @@ onShow(() => {
     margin: $smallPadding 4rpx;
     font-size: 22rpx;
     color: $text-weak;
+  }
+}
+
+.gender-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1;
+
+  &__item {
+    padding: 8rpx 28rpx;
+    border-radius: 999rpx;
+    border: 1rpx solid $color-border;
+    background: $color-surface;
+    font-size: 24rpx;
+    color: $text-secondary;
+
+    &--on {
+      border-color: transparent;
+      background: $theme-gradient;
+      color: #ffffff;
+      font-weight: 600;
+    }
+  }
+
+  &__item + &__item {
+    margin-left: 12rpx;
   }
 }
 
@@ -1601,11 +2034,23 @@ onShow(() => {
   background: $color-surface-soft;
   border: 1rpx solid $color-border;
 
+  &--editing {
+    display: block;
+    padding: 0;
+  }
+
   &__info {
     flex: 1;
     min-width: 0;
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  &__line {
+    display: flex;
     align-items: baseline;
+    max-width: 100%;
   }
 
   &__name {
@@ -1622,6 +2067,14 @@ onShow(() => {
     margin-left: 14rpx;
     font-size: 22rpx;
     color: $text-weak;
+  }
+
+  &__meta {
+    margin-top: 6rpx;
+    font-size: 22rpx;
+    line-height: 1.35;
+    color: $text-weak;
+    word-break: break-all;
   }
 
   &__btn {
@@ -1641,6 +2094,54 @@ onShow(() => {
     &--danger {
       color: #f66f39;
     }
+  }
+}
+
+.role-edit {
+  padding: $smallPadding $commonPadding;
+
+  &__title {
+    display: block;
+    margin-bottom: 8rpx;
+    font-size: 28rpx;
+    font-weight: 600;
+    color: $text-title;
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 76rpx;
+  }
+
+  &__field + &__field {
+    border-top: 1rpx solid $color-border;
+  }
+
+  &__label {
+    flex-shrink: 0;
+    margin-right: 16rpx;
+    font-size: 26rpx;
+    color: $text-secondary;
+  }
+
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 64rpx;
+    padding: 0 $commonPadding;
+    box-sizing: border-box;
+    border-radius: $smallRadius;
+    background: $color-bg;
+    font-size: 28rpx;
+    color: $text-title;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12rpx;
   }
 }
 </style>

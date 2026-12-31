@@ -2,9 +2,9 @@
   "name": "willpower",
   "appid": "__UNI__C7231BC",
   "description": "",
-  "versionName": "1.0.6",
-  "versionCode": 106,
-  "wgtVersion": 148,
+  "versionName": "1.0.8",
+  "versionCode": 108,
+  "wgtVersion": 149,
   "transformPx": false,
   "mp-weixin": {
     "appid": "wx4a16d4c51cae38e7",
@@ -46,7 +46,8 @@
     "compilerVersion": 3,
     "modules": {
       "SQLite": {},
-      "Share": {}
+      "Share": {},
+      "VideoPlayer": {}
     },
     "optimization": {
       "subPackages": true

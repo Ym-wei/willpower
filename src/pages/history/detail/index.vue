@@ -30,7 +30,7 @@
           <view class="title-row">
             <text class="title-row__title">{{ item.title || '训练' }}</text>
             <view class="title-row__color" @click="colorOpen = true">
-              <view class="title-row__swatch" :style="{ background: item.color || '#cfd8e6' }" />
+              <view class="title-row__swatch" :style="{ background: colorOfTrain(item) }" />
               <text>颜色</text>
             </view>
           </view>
@@ -169,7 +169,7 @@
             v-for="value in PALETTE"
             :key="value"
             class="color-sheet__dot"
-            :class="{ 'color-sheet__dot--on': train.color === value }"
+            :class="{ 'color-sheet__dot--on': train && colorOfTrain(train) === value }"
             :style="{ background: value }"
             @click="setColor(value)"
           />
@@ -231,7 +231,7 @@ import {
   type HistorySet,
   type HistoryTrain,
 } from '@/shared/utils/historySource'
-import { saveTemplate } from '@/shared/utils/templateStore'
+import { saveTemplate, getTemplates } from '@/shared/utils/templateStore'
 import {
   formatDuration,
   formatVolume,
@@ -541,11 +541,27 @@ const onMoveDate = (target: string) => {
 }
 
 /** ===== 颜色 / 心得 ===== */
+const templateOfTrain = (item: HistoryTrain) => {
+  const templates = getTemplates()
+  return (
+    templates.find((tpl) => tpl.id === item.templateId) ||
+    templates.find((tpl) => tpl.name === item.templateKey || tpl.name === item.title)
+  )
+}
+
+/** 模版配色优先，手动改过色的历史记录保留自己的颜色 */
+const colorOfTrain = (item: HistoryTrain) => {
+  const tpl = templateOfTrain(item)
+  if (tpl?.color && !item.colorCustom) return tpl.color
+  return item.color || tpl?.color || '#cfd8e6'
+}
+
 const setColor = (value: string) => {
   const t = train.value
   colorOpen.value = false
   if (!t) return
-  patchTrain({ ...t, color: value || '#4c8bf5' })
+  const tpl = templateOfTrain(t)
+  patchTrain({ ...t, color: value || tpl?.color || '#4c8bf5', colorCustom: !!value })
 }
 
 const saveNote = () => {

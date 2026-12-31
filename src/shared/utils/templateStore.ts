@@ -4,6 +4,7 @@
  */
 import { TEMPLATE_SEED, type WorkoutTemplateSeed } from '../constant/templateSeed'
 import { exportToRepo, fetchRepoFile } from './repoBackup'
+import { syncTemplateColorToHistory } from './historySource'
 
 export const TEMPLATE_FILE_PATH = 'willpower-templates.json'
 const STORAGE_KEY = 'wp_templates_v1'
@@ -119,9 +120,12 @@ export const saveTemplates = (templates: WorkoutTemplate[]) => {
 export const saveTemplate = (template: WorkoutTemplate) => {
   const list = getTemplates().slice()
   const index = list.findIndex((item) => item.id === template.id)
+  const prev = index >= 0 ? list[index] : null
   if (index >= 0) list[index] = template
   else list.push(template)
   persist(list)
+  // 修改已有模版配色时，历史训练里由该模版产生的记录同步换色
+  if (prev && prev.color !== template.color) syncTemplateColorToHistory(template)
   return template
 }
 
